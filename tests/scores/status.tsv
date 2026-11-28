@@ -397,6 +397,8 @@ engines/djs/media/run-ms	0.202	d0bc2eef16	2026-11-21
 engines/djs/sequential/memory	524288	d0bc2eef16	2026-11-21
 engines/djs/sequential/run-ms	0.381	d0bc2eef16	2026-11-21
 engines/djs/startup-ms	0.07	d0bc2eef16	2026-11-21
+engines/djs/tarball-bytes	574668	ad446f4a79	2026-11-28
+engines/djs/tarball-unpacked	1458241	ad446f4a79	2026-11-28
 engines/djs/text/memory	917504	d0bc2eef16	2026-11-21
 engines/djs/text/run-ms	1.238	d0bc2eef16	2026-11-21
 engines/djs/ts/memory	1376256	d0bc2eef16	2026-11-21
@@ -422,9 +424,12 @@ engines/monty/loop/memory	5308416	d0bc2eef16	2026-11-21
 engines/monty/loop/run-ms	1.656	d0bc2eef16	2026-11-21
 engines/monty/media/memory	5767168	d0bc2eef16	2026-11-21
 engines/monty/media/run-ms	0.811	d0bc2eef16	2026-11-21
+engines/monty/native-tarball-bytes	18239201	ad446f4a79	2026-11-28
 engines/monty/sequential/memory	5308416	d0bc2eef16	2026-11-21
 engines/monty/sequential/run-ms	0.611	d0bc2eef16	2026-11-21
 engines/monty/startup-ms	0.558	d0bc2eef16	2026-11-21
+engines/monty/tarball-bytes	8178545	ad446f4a79	2026-11-28
+engines/monty/tarball-unpacked	26870041	ad446f4a79	2026-11-28
 engines/monty/text/memory	7405568	d0bc2eef16	2026-11-21
 engines/monty/text/run-ms	2.902	d0bc2eef16	2026-11-21
 engines/monty/ts/memory	6094848	d0bc2eef16	2026-11-21
@@ -556,6 +561,8 @@ engines/psychoscript/loop/run-ms	0.738	e78e71dd08	2026-11-28
 engines/psychoscript/media/run-ms	0.452	e78e71dd08	2026-11-28
 engines/psychoscript/sequential/run-ms	0.627	e78e71dd08	2026-11-28
 engines/psychoscript/startup-ms	0.001	e78e71dd08	2026-11-28
+engines/psychoscript/tarball-bytes	400915	ad446f4a79	2026-11-28
+engines/psychoscript/tarball-unpacked	1733501	ad446f4a79	2026-11-28
 engines/psychoscript/text/run-ms	1.707	e78e71dd08	2026-11-28
 engines/psychoscript/ts/run-ms	3.173	e78e71dd08	2026-11-28
 engines/psychoscript/wasm-brotli	0	e78e71dd08	2026-11-28
@@ -581,6 +588,8 @@ engines/quickjs-emscripten-ng/media/run-ms	0.977	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten-ng/sequential/memory	16777216	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten-ng/sequential/run-ms	0.374	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten-ng/startup-ms	0.282	d0bc2eef16	2026-11-21
+engines/quickjs-emscripten-ng/tarball-bytes	454464	ad446f4a79	2026-11-28
+engines/quickjs-emscripten-ng/tarball-unpacked	1550451	ad446f4a79	2026-11-28
 engines/quickjs-emscripten-ng/text/memory	16777216	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten-ng/text/run-ms	2.388	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten-ng/ts/memory	16777216	d0bc2eef16	2026-11-21
@@ -608,6 +617,8 @@ engines/quickjs-emscripten/media/run-ms	1.493	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten/sequential/memory	16777216	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten/sequential/run-ms	0.411	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten/startup-ms	0.243	d0bc2eef16	2026-11-21
+engines/quickjs-emscripten/tarball-bytes	438365	ad446f4a79	2026-11-28
+engines/quickjs-emscripten/tarball-unpacked	1524417	ad446f4a79	2026-11-28
 engines/quickjs-emscripten/text/memory	16777216	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten/text/run-ms	1.898	d0bc2eef16	2026-11-21
 engines/quickjs-emscripten/ts/memory	16777216	d0bc2eef16	2026-11-21
@@ -662,6 +673,8 @@ engines/quickjs-wasi/media/run-ms	0.466	d0bc2eef16	2026-11-21
 engines/quickjs-wasi/sequential/memory	1441792	d0bc2eef16	2026-11-21
 engines/quickjs-wasi/sequential/run-ms	0.37	d0bc2eef16	2026-11-21
 engines/quickjs-wasi/startup-ms	0.242	d0bc2eef16	2026-11-21
+engines/quickjs-wasi/tarball-bytes	568844	ad446f4a79	2026-11-28
+engines/quickjs-wasi/tarball-unpacked	1524119	ad446f4a79	2026-11-28
 engines/quickjs-wasi/text/memory	1703936	d0bc2eef16	2026-11-21
 engines/quickjs-wasi/text/run-ms	1.647	d0bc2eef16	2026-11-21
 engines/quickjs-wasi/ts/memory	2293760	d0bc2eef16	2026-11-21
