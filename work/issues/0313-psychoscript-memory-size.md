@@ -1,6 +1,6 @@
 # 0313: Psychoscript memory from V8 heap deltas; npm tarball sizes
 
-status: open
+status: in-progress
 agent: ppsycho
 branch: issue/0313-psychoscript-memory-size
 depends-on: 0312
