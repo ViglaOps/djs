@@ -75,7 +75,7 @@ invented tool data.
 ## Download size
 
 <!-- gen:status engines-size -->
-![Module size per engine, raw and with gzip, in KB on a logarithmic scale](gen/chart-engines-size.svg)
+![npm package size per engine, the tarball and unpacked on disk, in KB on a logarithmic scale](gen/chart-engines-size.svg)
 
 | engine | wasm | gzip | brotli | JS glue, gzip | npm tarball | unpacked |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -97,14 +97,18 @@ measured at ad446f4a79, 2026-11-28; c81310b606, 2026-11-21; c9c7cd537f, 2026-11-
 d0bc2eef16, 2026-11-21, load 3.1 (Psychoscript: 2.9).
 <!-- /gen -->
 
-Compressed, djs's module is the largest of the JavaScript engines. It carries the
-TypeScript front end and the base image of an initialized realm (every builtin object,
-coded to <!--n wasm/base-coded kb-->45 KB<!--/n-->), which spares each new VM from
-building them. monty's module is a Python interpreter with a standard library subset and
-a type checker. Installed from npm, djs's package is
+The chart compares what a host installs from npm, module and JavaScript together, so
+that engines with large glue code or none compare fairly; the QuickJS releases built
+here are not on npm. Installed, djs's package is
 <!--n engines/djs/tarball-bytes kb-->575 KB<!--/n-->, about quickjs-wasi's size;
 Psychoscript's is the smallest at <!--n engines/psychoscript/tarball-bytes kb-->401 KB<!--/n-->,
 as plain JavaScript compresses well.
+
+Compressed, djs's module alone is the largest of the JavaScript engines. It carries the
+TypeScript front end and the base image of an initialized realm (every builtin object,
+coded to <!--n wasm/base-coded kb-->45 KB<!--/n-->), which spares each new VM from
+building them. monty's module is a Python interpreter with a standard library subset and
+a type checker.
 
 ## Starting a VM
 
@@ -484,22 +488,31 @@ the run ends in a wasm trap instead of an error inside the script.
 monty runs the same scripts in Python.
 
 <!-- gen:status traps -->
-| case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| endless loop | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s |
-| endless promise jobs | stopped (time), 1.0 s | stopped (time), 1.0 s | no result, 1.0 s | stopped (time), 1.0 s | no result, 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s |
-| growing an array | caught InternalError (memory), 0.2 s | caught InternalError (memory), 0.2 s | caught (memory), 0.1 s | caught `null`, 0.1 s | caught InternalError (memory), 0.6 s | caught InternalError (memory), 0.7 s | stopped (memory), 0.2 s | stopped (time), 1.0 s |
-| a 1 GiB string | caught RangeError (length), 0.01 s | caught RangeError (length), 0.00 s | caught RangeError (length), 0.00 s | caught RangeError (length), 0.01 s | caught RangeError (length), 0.00 s | caught RangeError (length), 0.00 s | stopped (memory), 0.01 s | caught RangeError (length), 0.02 s |
-| a doubling string | caught RangeError (length), 0.01 s | caught InternalError (length), 0.00 s | caught InternalError (length), 0.00 s | stopped (length), 0.00 s | caught InternalError (length), 0.00 s | caught InternalError (length), 0.00 s | stopped (memory), 0.02 s | caught RangeError (length), 0.02 s |
-| unbounded recursion | caught RangeError (stack), 0.01 s | caught RangeError (stack), 0.00 s | caught InternalError (stack), 0.00 s | caught RangeError (stack), 0.01 s | caught InternalError (stack), 0.00 s | caught RangeError (stack), 0.00 s | caught RecursionError (stack), 0.02 s | caught RangeError (stack), 0.03 s |
-| `JSON.parse`, 10⁶ deep | caught SyntaxError (stack), 0.01 s | caught RangeError (stack), 0.01 s | caught SyntaxError (stack), 0.01 s | caught RangeError (stack), 0.01 s | caught SyntaxError (stack), 0.01 s | caught RangeError (stack), 0.01 s | caught JSONDecodeError (stack), 0.02 s | caught RangeError (stack), 0.07 s |
-| `JSON.stringify`, 10⁵ deep | caught RangeError (stack), 0.02 s | caught RangeError (stack), 0.03 s | caught InternalError (stack), 0.03 s | caught RangeError (stack), 0.03 s | caught InternalError (stack), 0.04 s | caught RangeError (stack), 0.05 s | caught RecursionError (stack), 0.06 s | caught RangeError (depth), 0.04 s |
-| `/(a+)+$/` backtracking | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | stopped (time), 1.0 s | completed, 0.02 s | hangs, killed at 10.1 s |
+| case | time | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |
+| endless loop | 1.0 s | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 |
+| endless promise jobs | 1.0 s | 🛑 | 🛑 | ⚠️ | 🛑 | ⚠️ | 🛑 | 🛑 | 🛑 |
+| growing an array | 0.1–1.0 s | ✅ InternalError | ✅ InternalError | ✅¹ | ✅² | ✅ InternalError | ✅ InternalError | 🛑 | 🛑³ |
+| a 1 GiB string | < 0.1 s | ✅ RangeError | ✅ RangeError | ✅ RangeError | ✅ RangeError | ✅ RangeError | ✅ RangeError | 🛑⁴ | ✅ RangeError |
+| a doubling string | < 0.1 s | ✅ RangeError | ✅ InternalError | ✅ InternalError | 🛑 | ✅ InternalError | ✅ InternalError | 🛑⁴ | ✅ RangeError |
+| unbounded recursion | < 0.1 s | ✅ RangeError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ RecursionError | ✅ RangeError |
+| `JSON.parse`, 10⁶ deep | < 0.1 s | ✅ SyntaxError | ✅ RangeError | ✅ SyntaxError | ✅ RangeError | ✅ SyntaxError | ✅ RangeError | ✅ JSONDecodeError | ✅ RangeError |
+| `JSON.stringify`, 10⁵ deep | < 0.1 s | ✅ RangeError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ RecursionError | ✅ RangeError⁵ |
+| `/(a+)+$/` backtracking | 0.02–1.0 s | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🏁 | ⏳ |
 
-What ended each run and when, under a 1 s time budget and a 64 MiB heap cap, by each
-engine's own mechanisms; caught: the script caught the error; stopped: the engine ended
-the run, the script could not catch it; measured at 08a272dbba, 2026-11-28; f662483e75,
-2026-11-28, load 4.0 (Psychoscript: 4.0).
+✅ caught: the script caught the error, of the class shown; 🛑 stopped: the engine
+ended the run, the script could not catch it; 🏁 completed: the script ran to its end;
+⚠️ no result: the run ended without one; ⏳ hung: killed from outside after 10 s.
+
+- ¹ caught, but the message names no error class
+- ² the script caught `null`, not an error object
+- ³ ended by the time budget, not the memory limit
+- ⁴ ended by the memory limit, not the string length limit
+- ⁵ thrown at a fixed cap on nesting depth, not the stack limit
+
+Under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; time:
+the fastest and slowest run, the killed ones left out; measured at 08a272dbba,
+2026-11-28; f662483e75, 2026-11-28, load 4.0 (Psychoscript: 4.0).
 <!-- /gen -->
 
 <!-- gen:status traps-memory -->

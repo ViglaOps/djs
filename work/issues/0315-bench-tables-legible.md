@@ -1,6 +1,6 @@
 # 0315: Benchmarks page: legible runaway-scripts table, size chart from npm
 
-status: in-progress
+status: done
 agent: coordinator
 branch: issue/0315-bench-tables-legible
 depends-on: -
@@ -16,6 +16,20 @@ instead of the wasm module's, so that every engine (Psychoscript too) compares.
 
 ## Log
 
+- status.rs `traps`: a cell is an outcome icon (✅ caught, 🛑 stopped, 🏁 completed,
+  ⚠️ no result, ⏳ hung, 💥 crashed/trapped/guard) plus the caught error's class; the
+  per-cell time moved to one `time` column (fastest–slowest run of the case, killed runs
+  left out). Each case names the limit it runs into; a run ended by another limit, a
+  caught `null` or classless error, a trap/crash cause or a failed fresh VM gets a
+  numbered superscript footnote, listed under the table with a legend of the icons used.
+- `chart engines-size`: panels npm tarball and unpacked, engines on npm only (the
+  QuickJS releases built here are not); the table keeps the wasm columns.
+- benchmarks.md: Download size prose leads with the npm comparison. Guide pages: only
+  benchmarks.md.
+
 ## Result
+
+Runaway-scripts table: icons and footnotes instead of spelled-out cells. Download-size
+chart: npm tarball and unpacked size. No new data recorded.
 
 ## Follow-ups

@@ -1020,17 +1020,18 @@ fn bridge(st: &Status, what: &str) -> Result<String, String> {
     Ok(s)
 }
 
-/// The cases of js/bench/engines/traps.ts, in the page's order: key, label.
-const TRAP_CASES: [(&str, &str); 9] = [
-    ("loop", "endless loop"),
-    ("microtasks", "endless promise jobs"),
-    ("grow", "growing an array"),
-    ("huge", "a 1 GiB string"),
-    ("double", "a doubling string"),
-    ("recursion", "unbounded recursion"),
-    ("json-parse", "`JSON.parse`, 10⁶ deep"),
-    ("json-stringify", "`JSON.stringify`, 10⁵ deep"),
-    ("regex", "`/(a+)+$/` backtracking"),
+/// The cases of js/bench/engines/traps.ts, in the page's order: key, label, and the limit
+/// the case runs into (`TrapResult.cause`); a cell names its cause only where it differs.
+const TRAP_CASES: [(&str, &str, &str); 9] = [
+    ("loop", "endless loop", "time"),
+    ("microtasks", "endless promise jobs", "time"),
+    ("grow", "growing an array", "memory"),
+    ("huge", "a 1 GiB string", "length"),
+    ("double", "a doubling string", "length"),
+    ("recursion", "unbounded recursion", "stack"),
+    ("json-parse", "`JSON.parse`, 10⁶ deep", "stack"),
+    ("json-stringify", "`JSON.stringify`, 10⁵ deep", "stack"),
+    ("regex", "`/(a+)+$/` backtracking", "time"),
 ];
 
 /// A trap case's time: two decimals below a tenth of a second.
@@ -1039,6 +1040,40 @@ fn trap_secs(ms: f64) -> String {
         format!("{:.2} s", ms / 1000.0)
     } else {
         format!("{:.1} s", ms / 1000.0)
+    }
+}
+
+/// The outcome icons of the runaway-scripts table, with the legend under it.
+const TRAP_ICONS: [(&str, &str, &str); 6] = [
+    (
+        "caught",
+        "✅",
+        "caught: the script caught the error, of the class shown",
+    ),
+    (
+        "stopped",
+        "🛑",
+        "stopped: the engine ended the run, the script could not catch it",
+    ),
+    ("completed", "🏁", "completed: the script ran to its end"),
+    ("unsettled", "⚠️", "no result: the run ended without one"),
+    ("hang", "⏳", "hung: killed from outside after 10 s"),
+    (
+        "crash",
+        "💥",
+        "crashed: the host process died or the wasm module trapped",
+    ),
+];
+
+/// What a limit is called in a footnote.
+fn trap_limit(cause: &str) -> String {
+    match cause {
+        "time" => "the time budget".into(),
+        "memory" => "the memory limit".into(),
+        "length" => "the string length limit".into(),
+        "stack" => "the stack limit".into(),
+        "depth" => "a fixed cap on nesting depth".into(),
+        c => format!("`{c}`"),
     }
 }
 
@@ -1055,24 +1090,47 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
         keys.push(k);
         Ok(v)
     };
-    let mut s = String::from("| case |");
+    let memory = what == "traps-memory";
+    let mut s = String::from(if memory {
+        "| case |"
+    } else {
+        "| case | time |"
+    });
     for (e, label) in ENGINES {
-        if what == "traps-memory" && !is_wasm(e) {
+        if memory && !is_wasm(e) {
             let _ = write!(s, " {label}, V8 heap |");
         } else {
             let _ = write!(s, " {label} |");
         }
     }
-    s.push_str("\n| --- |");
+    s.push_str(if memory {
+        "\n| --- |"
+    } else {
+        "\n| --- | ---: |"
+    });
     s.push_str(&" --- |".repeat(ENGINES.len()));
     s.push('\n');
-    for (c, label) in TRAP_CASES {
-        let _ = write!(s, "| {label} |");
-        for (e, _) in ENGINES {
+    // Footnotes, numbered in the order they first appear; the same text shares a number.
+    let mut notes: Vec<String> = Vec::new();
+    let mut mark = |text: String| -> String {
+        let n = match notes.iter().position(|t| *t == text) {
+            Some(i) => i + 1,
+            None => {
+                notes.push(text);
+                notes.len()
+            }
+        };
+        mark_digits(n)
+    };
+    for (c, label, limit) in TRAP_CASES {
+        let mut cells = Vec::new();
+        // The range of the runs' times, the killed ones left out.
+        let (mut lo, mut hi) = (f64::INFINITY, 0.0f64);
+        for (e, elabel) in ENGINES {
             let k = |m: &str| format!("traps/{e}/{c}/{m}");
             let outcome = get(k("outcome"))?;
             let gone = matches!(outcome.as_str(), "crash" | "hang" | "guard");
-            let cell = if what == "traps-memory" {
+            if memory {
                 // The process is gone: its last memory is not the run's.
                 let m = |k: String| st.num(&k).map(|v| format!("{:.1}", v / 1048576.0));
                 let v = if is_wasm(e) {
@@ -1083,44 +1141,110 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
                 } else {
                     m(k("heap"))
                 };
-                v.unwrap_or_else(|| "-".to_string())
-            } else {
-                let error = get(k("error"))?;
-                let cause = get(k("cause"))?;
-                let ms: f64 = get(k("ms"))?.parse().unwrap_or(f64::NAN);
-                let fresh = get(k("fresh"))? == "1";
-                let because = if cause == "-" {
-                    String::new()
-                } else {
-                    format!(" ({cause})")
-                };
-                let t = trap_secs(ms);
-                let mut cell = match outcome.as_str() {
-                    "completed" => format!("completed, {t}"),
-                    "caught" if error == "null" => format!("caught `null`, {t}"),
-                    "caught" if error == "-" => format!("caught{because}, {t}"),
-                    "caught" => format!("caught {error}{because}, {t}"),
-                    "stopped" => format!("stopped{because}, {t}"),
-                    "unsettled" => format!("no result, {t}"),
-                    "trap" => format!("wasm trap{because}, {t}"),
-                    "crash" => format!("host crash ({cause})"),
-                    "hang" => format!("hangs, killed at {}", trap_secs(ms)),
-                    "guard" => "killed by the memory guard".to_string(),
-                    o => o.to_string(),
-                };
-                if !fresh && !gone {
-                    cell.push_str(", no fresh VM");
-                }
-                cell
+                cells.push(v.unwrap_or_else(|| "-".to_string()));
+                continue;
+            }
+            let error = get(k("error"))?;
+            let cause = get(k("cause"))?;
+            let ms: f64 = get(k("ms"))?.parse().unwrap_or(f64::NAN);
+            let fresh = get(k("fresh"))? == "1";
+            if !gone {
+                lo = lo.min(ms);
+                hi = hi.max(ms);
+            }
+            let icon = |o: &str| {
+                TRAP_ICONS
+                    .iter()
+                    .find(|(k, ..)| *k == o)
+                    .map_or("", |(_, i, _)| i)
             };
+            let mut marks = String::new();
+            let mut cell = match outcome.as_str() {
+                "caught" if error == "null" => {
+                    marks += &mark("the script caught `null`, not an error object".into());
+                    icon("caught").to_string()
+                }
+                "caught" if error == "-" || error.is_empty() => {
+                    marks += &mark("caught, but the message names no error class".into());
+                    icon("caught").to_string()
+                }
+                "caught" => format!("{} {error}", icon("caught")),
+                "guard" => {
+                    marks += &mark("killed at the outer 4 GiB resident limit".into());
+                    icon("crash").to_string()
+                }
+                "trap" => {
+                    marks += &mark(format!("{elabel}: a wasm trap ({cause})"));
+                    icon("crash").to_string()
+                }
+                "crash" => {
+                    marks += &mark(format!("{elabel}: the host process crashed ({cause})"));
+                    icon("crash").to_string()
+                }
+                "hang" => icon("hang").to_string(),
+                o => match icon(o) {
+                    "" => o.to_string(),
+                    i => i.to_string(),
+                },
+            };
+            if !matches!(
+                outcome.as_str(),
+                "crash" | "trap" | "hang" | "completed" | "unsettled"
+            ) && cause != "-"
+                && !cause.is_empty()
+                && cause != limit
+            {
+                let by = if outcome == "caught" {
+                    "thrown at"
+                } else {
+                    "ended by"
+                };
+                marks += &mark(format!(
+                    "{by} {}, not {}",
+                    trap_limit(&cause),
+                    trap_limit(limit)
+                ));
+            }
+            if !fresh && !gone {
+                marks += &mark("a fresh VM in the same process failed afterwards".into());
+            }
+            cell.push_str(&marks);
+            cells.push(cell);
+        }
+        let _ = write!(s, "| {label} |");
+        if !memory {
+            let range = if hi < 100.0 {
+                "< 0.1 s".to_string()
+            } else if trap_secs(lo) == trap_secs(hi) {
+                trap_secs(hi)
+            } else {
+                format!("{}–{}", trap_secs(lo).trim_end_matches(" s"), trap_secs(hi))
+            };
+            let _ = write!(s, " {range} |");
+        }
+        for cell in cells {
             let _ = write!(s, " {cell} |");
         }
         s.push('\n');
     }
-    let note = if what == "traps-memory" {
-        "MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of the run, or where the process was killed its resident size then); - where the process was killed"
+    let note = if memory {
+        "MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of the run, or where the process was killed its resident size then); - where the process was killed".to_string()
     } else {
-        "What ended each run and when, under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; caught: the script caught the error; stopped: the engine ended the run, the script could not catch it"
+        // The legend lists only the icons the table uses.
+        let used: Vec<String> = TRAP_ICONS
+            .iter()
+            .filter(|(_, i, _)| s.contains(i))
+            .map(|(_, i, t)| format!("{i} {t}"))
+            .collect();
+        s.push('\n');
+        s += &wrap(&format!("{}.", used.join("; ")), "", "");
+        if !notes.is_empty() {
+            s.push('\n');
+            for (i, t) in notes.iter().enumerate() {
+                let _ = writeln!(s, "- {} {t}", mark_digits(i + 1));
+            }
+        }
+        "Under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; time: the fastest and slowest run, the killed ones left out".to_string()
     };
     let load = st.num("traps/load").unwrap_or(f64::NAN);
     let apart = apart_loads(st, "traps");
@@ -1132,6 +1256,14 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
         "",
     );
     Ok(s)
+}
+
+/// A footnote number in superscript digits.
+fn mark_digits(n: usize) -> String {
+    n.to_string()
+        .chars()
+        .map(|d| ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][d as usize - '0' as usize])
+        .collect()
 }
 
 /// Each engine's palette color in the charts (chart.rs), in `ENGINES` order: djs blue,
@@ -1179,24 +1311,42 @@ pub fn chart(st: &Status, what: &str) -> Result<Option<Chart>, String> {
     };
     let (alt, svg) = match what {
         "engines-size" => {
-            let alt = "Module size per engine, raw and with gzip, in KB on a logarithmic scale";
+            // What a host installs, for every engine on npm (the QuickJS releases built
+            // here are not): the wasm module alone leaves out the JS glue, and Psychoscript
+            // has none.
+            let on_npm: Vec<usize> = ENGINES
+                .iter()
+                .enumerate()
+                .filter(|(_, (e, _))| st.num(&format!("engines/{e}/tarball-bytes")).is_some())
+                .map(|(i, _)| i)
+                .collect();
+            let npm = |m: &str| -> Result<Vec<Option<f64>>, String> {
+                on_npm
+                    .iter()
+                    .map(|&i| {
+                        get(format!("engines/{}/{m}", ENGINES[i].0)).map(|v| Some(v / 1000.0))
+                    })
+                    .collect()
+            };
+            let rows: Vec<(&str, usize)> = on_npm.iter().map(|&i| rows[i]).collect();
+            let alt = "npm package size per engine, the tarball and unpacked on disk, in KB on a logarithmic scale";
             let svg = bars(
                 &Meta {
                     name: &name,
                     title: alt,
-                    desc: "Horizontal bars per engine: the wasm module's bytes and its gzip -9 size. The table below has the exact numbers.",
+                    desc: "Horizontal bars per engine on npm: the tarball npm install downloads, with the dependencies, and its size unpacked on disk. The table below has the exact numbers and the wasm modules' sizes.",
                 },
                 &rows,
                 &[
                     Panel {
-                        title: "wasm, KB",
-                        values: per_engine("wasm-bytes", 1000.0)?,
+                        title: "npm tarball, KB",
+                        values: npm("tarball-bytes")?,
                         log: true,
                         format: |v| short(v.round()),
                     },
                     Panel {
-                        title: "gzip, KB",
-                        values: per_engine("wasm-gzip", 1000.0)?,
+                        title: "unpacked, KB",
+                        values: npm("tarball-unpacked")?,
                         log: true,
                         format: |v| short(v.round()),
                     },
@@ -1448,7 +1598,7 @@ mod tests {
         }
         rec += "traps/load\t3.0\tabc\t2026-11-06\n";
         for (e, _) in ENGINES {
-            for (c, _) in TRAP_CASES {
+            for (c, _, _) in TRAP_CASES {
                 let (o, err, cause) = if c == "regex" && e == "psychoscript" {
                     ("hang", "-", "-")
                 } else {
@@ -1491,10 +1641,18 @@ mod tests {
         );
         let t = generate(&st, "traps", false).unwrap();
         assert!(
-            t.contains("| unbounded recursion | caught RangeError (stack), 0.02 s |"),
+            t.contains("| unbounded recursion | < 0.1 s | ✅ RangeError |"),
             "{t}"
         );
-        assert!(t.contains(" hangs, killed at 0.02 s |"), "{t}");
+        assert!(
+            t.contains("| endless loop | < 0.1 s | ✅ RangeError¹ |"),
+            "{t}"
+        );
+        assert!(
+            t.contains("- ¹ thrown at the stack limit, not the time budget"),
+            "{t}"
+        );
+        assert!(t.contains(" ⏳ |"), "{t}");
         let t = generate(&st, "traps-memory", false).unwrap();
         assert!(t.contains("| Psychoscript, V8 heap |"), "{t}");
         assert!(t.contains("| endless loop | 1.0 |"), "{t}");
