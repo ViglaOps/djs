@@ -54,6 +54,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0315 | Benchmarks page: runaway-scripts table with outcome icons and footnotes; download-size chart from npm tarball and unpacked size | 9ad47e63 (coordinator) |
 | 0314 | Guide cleanup: 1-3 word sidebar titles, pages checked against the code, ~25% less prose, snapshot example region fixed | 1459dfc2 (coordinator + 9 page agents + 2 reviewers) |
 | 0313 | Psychoscript memory from V8 heap deltas (separate pass: forced gc() doubles timings); npm tarball sizes for every npm engine | 69287e1d (agent ppsycho; D3764; status.py tarballs; Psychoscript 3.50x djs memory over the set) |
 | 0312 | Psychoscript in the engine benchmarks; runaway-script outcomes for every engine (traps.ts) | f9c3de7f (agent ppsycho; D3762, D3763; status.py --engines a,b records one engine; QuickJS release build: stack check and malloc_usable_size fixed) |
