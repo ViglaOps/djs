@@ -1,15 +1,13 @@
 # Determinism
 
-Sometimes a host has to run the same script again: when a newer build of djs refuses the
-snapshot of a waiting run, to debug what a model's script did, or to check one engine
-build against another. That works only if a run is a function of its inputs, which is
-the [determinism](goals.md#determinism) goal.
+A djs run is a function of its inputs, which is the [determinism](goals.md#determinism)
+goal. A host that runs a script again with the same inputs gets the same run.
 
 > **In short.** The VM reads nothing from its environment: the clock, the time zone, the
 > random seed and weak references are inputs the host sets, and host results take effect
 > one at a time in the order they were settled. The same inputs give the same run and
-> byte-identical heaps, however the run is sliced. A deterministic run begun again with
-> its recorded results comes back to where it was.
+> byte-identical heaps, however the run is sliced. The `Sandbox` passes in the host's
+> clock and entropy unless it is made with the `deterministic` option.
 
 ## Why it matters
 
@@ -20,9 +18,9 @@ the [determinism](goals.md#determinism) goal.
   ([below](#when-a-snapshot-is-refused)).
 - **Debugging.** A model's script that misbehaved can be run again with the recorded
   tool results, and it does what it did.
-- **Testing.** The suspension tests compare a run in one go with the same run stopped
-  and restored every 97 units of fuel, and demand identical results
-  ([testing](testing.md)).
+- **Testing.** The tests run every case in one go and again stopped and restored every
+  few units of fuel, natively and in wasm, and demand the same results and the same heap
+  ([testing](testing.md#stress-modes-the-same-answer-under-any-schedule)).
 
 ## Every source of nondeterminism is a host input
 
@@ -101,8 +99,8 @@ output. Several parts of the engine are designed to keep that:
 
 By default the `Sandbox` behaves like an ordinary engine: the clock and time zone follow
 the host's, `Math.random` is seeded from the host's entropy, and weak references are
-collected. With `deterministic: { startedAt, seed }` ([the JavaScript
-interface](js-api.md#deterministic-runs)):
+collected. With `deterministic: { startedAt, seed }` ([JavaScript
+API](js-api.md#deterministic-runs)):
 
 - `Math.random` and the string hash's key are seeded from `seed`; the time zone is UTC;
 - weak references are strong;
@@ -158,20 +156,6 @@ answers from the journal, and compares the hashes along the way. A difference is
 > small and says where a replay went wrong. The cost: a replay re-executes everything,
 > and it must run on the same engine build, since another build may do the same thing in
 > another number of steps.
-
-## What the gate compares
-
-- **Across schedules.** The end-to-end tests and the difftest corpus run each case in
-  one go and again in slices (1 and 997 fuel in the end-to-end tests, 97 and 1009 in the
-  corpus), restoring a fresh VM from its image at every stop. The raw image at the end
-  and the canonical hash must equal the plain run's.
-- **Across builds.** The same programs run in a native build and in djs-wasm, driven
-  through the same export calls. The build hash, the raw images, the images after a
-  final collection, the number of stops and the results must match. This is why djs
-  canonicalizes the NaN bits of an `f64` to `f32` conversion, which wasm leaves open.
-
-GC stress, collecting at every safepoint, is excluded from the image comparisons: it is
-another collection policy. Its output must still match.
 
 ## Where determinism ends
 

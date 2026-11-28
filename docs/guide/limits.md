@@ -39,8 +39,9 @@ Small work is free, as a small allocation is: a scan of up to 64 code units, a l
 up to 16 elements, a comparison or hash of up to 256 units. So `s.indexOf(c)` over a
 million characters, `a.join()` of 30,000 elements and `new Set(a)` cost what they do,
 and one instruction that parses a large tool result costs as much as the parsing. As a
-rough scale, a million units are a few milliseconds of a tight loop in wasm, and up to
-about twenty times that for the most expensive builtin work per unit.
+rough scale, a tight loop in wasm runs about a million units per millisecond
+([time](#time)), and the most expensive builtin work takes up to about twenty times as
+long per unit.
 
 The heap operations add their charge to a counter in sixteenths of a unit, which the
 interpreter takes into the run's fuel before its next fuel check. A run that is out of
@@ -59,8 +60,8 @@ at the same instruction however it is sliced ([suspension](suspension.md)).
 
 ## Slices and budgets
 
-The VM runs a **slice** of fuel and returns to the host. In [the JavaScript
-interface](js-api.md#limits), `fuelSlice` sets the slice (1,000,000 units by default)
+The VM runs a **slice** of fuel and returns to the host. In the [JavaScript
+API](js-api.md#limits), `fuelSlice` sets the slice (1,000,000 units by default)
 and `maxFuel` the budget of one run, which fails with a `fuel` error when it is used up:
 `out of fuel after 10000000 units`. The run is abandoned and the sandbox stays usable.
 Fuel is counted over the whole run, across host calls, promise jobs and the steps of a
@@ -72,10 +73,9 @@ loads. A run uses no fuel while it waits on async host calls.
 
 djs has no clock of its own, so a wall-clock limit is the host's: between two slices it
 looks at the time and decides whether to go on. A step of a host-driven `Sandbox` run
-takes a `signal`, checked before every slice (an aborted step fails with kind
-`aborted`), a `fuel` budget for the step, and `yieldMs`, which yields to the host's event
-loop between slices so that the host stays responsive while a script computes. The
-[Rust interface](rust-api.md#limits) has a deadline per call. A host that polls often
+takes an abort `signal`, a `fuel` budget and `yieldMs`, which lets the host's event loop
+run between slices ([bounded steps](js-api.md#runs-the-host-drives)). The
+[Rust API](rust-api.md#limits) has a deadline per call. A host that polls often
 keeps its latency low: a slice of 10,000 fuel is about <!--n fuel/slice-us .0-->9<!--/n-->
 microseconds of work in a tight loop in wasm.
 
@@ -100,7 +100,7 @@ and tries once more, so the error means that live data fills the cap. The cap is
 against the heap's own size, so where it is reached is a function of the program. An
 uncaught out-of-memory error ends the run as an ordinary exception (kind `threw`).
 
-A host can also make the cap final, as the [Rust interface](rust-api.md#limits) does for
+A host can also make the cap final, as the [Rust API](rust-api.md#limits) does for
 every VM. Reaching the cap then stops the run at once: no `catch` or `finally` block
 runs, the call is abandoned, and the VM is idle and usable. A policy script cannot then
 swallow its own exhaustion and answer from its error handler.

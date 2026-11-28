@@ -4,8 +4,7 @@ djs was built for pi, a coding agent, whose **codemode** lets the model write a 
 JavaScript or TypeScript program that calls pi's tools, instead of calling them one at a
 time. pi's released codemode runs those programs on QuickJS compiled to wasm. Its
 codemode package on djs runs each one as a host-driven run of a plain `Sandbox`, and its
-durable code mode keeps a waiting script as a snapshot. This page shows that setup, how
-djs compares on pi's workloads, and how another agent host can do the same.
+durable code mode keeps a waiting script as a snapshot.
 
 > **In short.** Every script is a [host-driven run](js-api.md#runs-the-host-drives) with
 > no prelude: tools and output helpers are host functions with stable names, so no code

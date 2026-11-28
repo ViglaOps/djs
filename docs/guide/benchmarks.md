@@ -329,7 +329,8 @@ text. A long ASCII string is one copy
 (<!--n engines/bridge/djs/text-10m/in-ms .1-->1.2<!--/n--> ms for 10 MB, against
 <!--n engines/bridge/quickjs/text-10m/in-ms .1-->3.8<!--/n--> ms for QuickJS); non-ASCII
 text gains less, as it is transcoded. Bytes are where djs is behind: a `Uint8Array` is
-copied three times on the way in, where the others copy it twice.
+copied three times on the way in (into the wire buffer, into the module's memory, into
+the heap), where the others copy it twice.
 
 ### Out
 

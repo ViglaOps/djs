@@ -460,17 +460,18 @@ const resumed = again.loadSnapshot(bytes);               // resumed.calls[0].sta
 [Snapshots](snapshots.md) explains what a snapshot holds and what a later build can
 load. What matters for the API:
 
-- The sandbox's own values are named, not written: host functions, namespaces (with
-  their aliases and `missingMember`), `values`, module namespaces and the JSON boundary's
-  functions. The loading sandbox must be made with options that give the same names, and
-  a script's `tools` becomes the loading sandbox's `tools`. A name it lacks is a `misuse`
-  error before anything is loaded. The script texts are in the snapshot.
+- The sandbox's own values (host functions, namespaces, `values`, module namespaces, the
+  JSON boundary's functions) are named, not written, so the loading sandbox must be made
+  with options that give the same names ([host values](snapshots.md#host-values)). A
+  name it lacks is a `misuse` error before anything is loaded. The script texts are in
+  the snapshot.
 - The loading sandbox must agree in `deterministic` and `frozenBuiltins`, and its build
   must compile every function the run waits in the same way. A refused load names the
   reason and leaves the sandbox unusable: dispose it.
 - A run that holds a `WeakRef` or a `FinalizationRegistry`, or whose script changed a
   builtin object, cannot be snapshotted: `snapshot()` throws a `misuse` error naming
-  what it met, and the run goes on.
+  what it met, and the run goes on
+  ([what cannot be snapshotted](snapshots.md#what-cannot-be-snapshotted)).
 - A snapshot is trusted input: load only snapshots you wrote.
 
 Three methods are tools for people and need the docs module
@@ -506,7 +507,9 @@ const rerun = again.begin(code, params, { deliveries });   // idle where the run
 
 With `deterministic`, `Math.random` is seeded from `seed`, the time zone is UTC, weak
 references are strong, and the clock starts at `startedAt` and moves only when an async
-result is applied, to the time of `now` when it was settled. `run.deliveries` lists the
+result is applied, to the time of `now` when it was settled
+([deterministic mode](determinism.md#deterministic-mode)). Without it, a sandbox takes
+the clock, the time zone and the seed from the host. `run.deliveries` lists the
 results the run applied, in order, each with its call (`id`, `fn`, `args`), its outcome
 and its clock. `begin` with `deliveries` (and without `start: false`) applies them
 again, each once its call is open, and returns the run idle where the earlier one was.

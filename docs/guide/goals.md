@@ -2,8 +2,7 @@
 
 Every unusual choice in djs serves one of the goals below. Five are ranked: when two
 pull in different directions, the one listed first wins. Four requirements hold under
-all of them. Each section says what the goal means for a user, why djs chose it, how it
-is met and what it costs.
+all of them.
 
 > **In short.** In priority order: **cheap data passing** between the sandbox and its
 > host, **fast startup in wasm**, compiling with **no syntax tree**, **persistence** of a
@@ -120,8 +119,9 @@ writes, and the engine has no timers or event loop of its own.
 
 **For you:** the VM reads nothing from its environment, so the same script with the same
 inputs, delivered in the same order, does the same thing however it was sliced, stopped
-and resumed. In deterministic mode a run can be recorded and replayed, and a waiting run
-whose snapshot a newer build refuses can be run again to where it was.
+and resumed. A sandbox made with the `deterministic` option fixes those inputs itself,
+so its runs can be recorded and replayed, and a waiting run whose snapshot a newer build
+refuses can be run again to where it was.
 
 **Why:** it makes suspension testable (a run stopped a thousand times must equal a run
 in one go), makes a misbehaving script reproducible, and gives a host a way back when a
@@ -167,7 +167,7 @@ clearer.
 
 djs is always strict. It has no `with`, no direct `eval`, no `Intl`, `Temporal`,
 `SharedArrayBuffer` or workers, and no JIT. A codemode body may import the host's modules
-but is not a module itself, and `import()` in it rejects; native hosts can load
+but is not a module itself, and `import()` in it rejects; Rust hosts can load
 [modules](language.md#modules). Each of these would cost size or complexity for scripts
 that do not need them ([the language](language.md) lists what is left out and why). The
 conformance target is the part of test262 that codemode scripts can reach.

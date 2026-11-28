@@ -18,9 +18,10 @@ outlives the process.
 
 ## A run that waits
 
-On this site, a `debugger;` statement in a live example makes the run wait: the
-statement awaits a host call that the page settles when you continue, as if the run
-waited for a tool. At the pause the page writes the run out as a snapshot and throws its
+On this site, a `debugger;` statement in a live example makes the run wait: with the
+sandbox's `debugger` option ([pauses](js-api.md#runs-the-host-drives)), the statement
+awaits a host call that the page settles when you continue, as if the run waited for a
+tool. At the pause the page writes the run out as a snapshot and throws its
 sandbox away. Open the **Snapshot** tab at the pause to see what it holds. **Continue**
 loads the snapshot into a fresh sandbox, which runs on to the next `debugger;` or the
 end:
@@ -150,8 +151,8 @@ heap the original was.
 
 **Copy** gives the snapshot's bytes as base64, **Download** as a file, and **Link** puts
 them in the fragment of a link to [this page's restore box](#restoring-a-snapshot-here),
-which no server sees. **Continue** is a load and a settled call. With the JavaScript
-interface ([runs the host drives](js-api.md#runs-the-host-drives)), in node:
+which no server sees. **Continue** is a load and a settled call. With the
+[JavaScript API](js-api.md#runs-the-host-drives), in node:
 
 ```ts
 const options = { debugger: true, console };          // the setup of this site's examples
@@ -228,12 +229,9 @@ computing has frames on the interpreter's stack and may be inside a builtin. A h
 must persist such a run gives it fuel until it reaches an idle point, or keeps the last
 snapshot it took.
 
-Inside one process, a run can stop between any two instructions and be kept as an image
-([suspension](suspension.md)); a snapshot is for keeping a run beyond the process.
-
 ## Taking and loading a snapshot
 
-- **A run the host drives** ([the JavaScript interface](js-api.md#runs-the-host-drives)):
+- **A run the host drives** ([JavaScript API](js-api.md#runs-the-host-drives)):
   while it is idle, `run.snapshot({ states })` writes it. `sandbox.loadSnapshot(bytes)`
   loads it into a fresh sandbox made with the same options and returns the run with its
   open calls. Snapshotting a run that is not idle is a `misuse` error.
@@ -360,7 +358,7 @@ holds:
 - a builtin it changed, such as a property written to `Array.prototype` (`the builtins
   were written`): the loading engine has its own builtins, and the snapshot names them.
   In a sandbox created with `frozenBuiltins: true` such a write fails where the script
-  makes it ([frozen builtins](builtins.md#frozen-builtins));
+  makes it ([frozen builtins](language.md#frozen-builtins));
 - a host value the host has no name for.
 
 The run goes on, and the host can snapshot it at a later idle point.
@@ -383,13 +381,6 @@ column of the innermost `await` waiting on it, also after any number of loads. T
 examples' pause lines come from it. `describeSnapshot`, `inspectSnapshot` and `callSite`
 are in the docs module only ([the module builds](host.md#the-module-builds)); the
 shipped module throws a `misuse` error for them.
-
-## Pauses at `debugger;`
-
-With the sandbox's `debugger` option, `debugger;` in an async function awaits a call of
-the async host function `debugger`, so the run is idle there and can be snapshotted. The
-live examples and the command line's `--debugger` work this way. Without the option, or
-outside an async function, `debugger;` does nothing.
 
 ## Where to look
 

@@ -5,8 +5,7 @@
 
 djs is a small JavaScript and TypeScript engine written in Rust. It runs the short
 scripts that call tools, written by a language model or a person, inside a WebAssembly
-sandbox. It can stop such a script at any instruction, write it out while it waits for a
-tool, and continue it later in another process.
+sandbox.
 
 > **In short.** djs is an engine for an agent's *codemode*: small programs that call a
 > host's tools and return what matters. All of a run's state lives in one byte array, so
@@ -49,9 +48,10 @@ one of djs's [goals](goals.md):
 | waits for tools that may take minutes | [persistence](goals.md#persistence) |
 | may loop forever, hog the host or be cancelled | [suspend anywhere](goals.md#suspend-anywhere) |
 
-Under all of them, a script is [isolated](goals.md#isolation), a run is
-[deterministic](goals.md#determinism), [wasm32 comes first](goals.md#wasm32-first), and
-behavior [matches QuickJS](goals.md#quickjss-behavior), down to the error messages.
+Under all of them, a script is [isolated](goals.md#isolation), the engine reads nothing
+from its environment, so a host can make a run [deterministic](goals.md#determinism),
+[wasm32 comes first](goals.md#wasm32-first), and behavior
+[matches QuickJS](goals.md#quickjss-behavior), down to the error messages.
 
 ## The shape of the system
 

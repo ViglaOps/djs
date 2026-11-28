@@ -5,8 +5,8 @@ library, in strict mode.
 
 > **In short.** Code is always strict. A host runs a script as the body of an async
 > function, so `await` and `return` work at the top level. Left out are sloppy mode,
-> direct `eval`, `Intl`, `Temporal`, shared memory, timers and I/O; ES modules exist only
-> for Rust hosts. The rest of the standard library is there, with QuickJS's behavior and
+> direct `eval`, `Intl`, `Temporal`, shared memory, timers and I/O. A body may import the
+> host's modules; module code runs only in Rust hosts. The rest of the standard library is there, with QuickJS's behavior and
 > error messages.
 
 ## Always strict
@@ -70,6 +70,12 @@ return total;
 A body's declarations are local to it: two runs in the same sandbox share only what the
 first one put on `globalThis`.
 
+The second kind of code is a **Script** in the specification's sense: top-level `var`
+and function declarations become properties of the global object, `let`, `const` and
+`class` go into a global lexical scope that later Scripts see, and there is no top-level
+`await`. [`djs run`](cli.md#djs-run) without `--body`, the [REPL](cli.md#the-repl) and
+the test suites run Scripts.
+
 ### Imports in a body
 
 A body may start with import declarations of **host modules**, whose exports are the
@@ -100,11 +106,6 @@ A body that imports is still a body, not a module:
 
 A run that imported functions [snapshots](snapshots.md) like any other: the snapshot
 names the imported functions and namespaces as the host's values.
-
-The second kind of code is a **Script** in the specification's sense: top-level `var`
-and function declarations become properties of the global object, `let`, `const` and
-`class` go into a global lexical scope that later Scripts see, and there is no top-level
-`await`. The [REPL](cli.md#the-repl) and the test suites run Scripts.
 
 ## Modules
 
