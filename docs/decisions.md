@@ -14967,3 +14967,25 @@ caught that `#if` along with CONFIG_ATOMICS) and uses wasi-libc's malloc_usable_
 had 0, so the memory limit and the GC's allocation count saw only per-block overhead);
 driver.c sets the 48 KiB stack limit always, as the check needs it. Run times measured
 with the changed build were within noise of the recorded ones.
+
+## D3764: Psychoscript's memory as V8 heap deltas; npm tarball sizes
+date: 2026-11-28 · by: ppsycho · issue: 0313
+Supersedes D3762's "n/a" memory. An engine with `memoryKind: "heap"` (Psychoscript) is
+measured by engines.ts `heapPeak`: two full collections (`gc` exposed at run time through
+`v8.setFlagsFromString` and a fresh context, so no `--expose-gc` flag), the used heap as
+base, a `v8.GCProfiler` over the run; peak = max(used size before each collection, used
+size at the end) minus the base, plus the growth of external memory; also `allocated`
+(the end delta plus what every collection freed). Idle = `heapIdle`: the heap a held
+`Runtime` keeps after collections, median of five, at least 0 (8 bytes). The forced
+collections roughly double the next run's time (the profiler alone does not: measured),
+so the heap is measured in a pass of its own after the engine's timed runs: nine runs
+per workload (median), the bridge's put/get once each per payload after its timings,
+traps.ts around the one run (RSS kept where the process is killed). Recompiled code
+during such a run is small (code+trusted space ~0.5 MiB on heavy's 29.6 MiB peak). The
+tool answers' string predates the run and is shared, so it is not counted, unlike the
+wasm engines' copies. The tables label the column "V8 heap" and keep it in the memory
+geometric mean. Sizes: `status.py tarballs` sums npm's cached tarballs (found by
+package-lock.json's integrity hashes; `npm cache add` if missing) over each engine's
+dependency closure, optional packages out (monty's native build recorded apart as
+`engines/monty/native-tarball-bytes`), unpacked = the installed files; djs = the tarball
+of scripts/npm-pack.sh and its `unpackedSize`. Keys `engines/<e>/tarball-{bytes,unpacked}`.

@@ -9,8 +9,9 @@
 // outer kill after KILL_MS and a memory guard on the child's resident size, so a crash, an
 // out-of-memory death or a hang of one engine cannot take the harness down. The child
 // reports what happened to the run, its time, its memory high-water (the instance's linear
-// memory; the process's peak RSS growth too, the only measure for psychoscript, which runs
-// in the host's own heap), and whether a fresh VM in the same process still runs a script.
+// memory; for psychoscript, which runs in the host's own heap, the V8 heap's peak above the
+// run's start; the process's peak RSS growth for all), and whether a fresh VM in the same
+// process still runs a script.
 // Not timed like run.ts: a case is one run, and its time is how long the engine took to
 // stop it.
 

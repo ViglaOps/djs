@@ -120,7 +120,7 @@
 <rect class="s5" x="142.0" y="194.9" width="5.2" height="53.1"/>
 <rect class="s6" x="148.2" y="189.1" width="5.2" height="58.9"/>
 <rect class="s4" x="154.5" y="175.6" width="5.2" height="72.4"/>
-<rect class="s7" x="160.8" y="209.2" width="5.2" height="38.8"/>
+<rect class="s7" x="160.8" y="209.0" width="5.2" height="39.0"/>
 <text class="" x="142.0" y="264.0" text-anchor="middle">JSON,</text>
 <text class="" x="142.0" y="278.0" text-anchor="middle">1 KB</text>
 <rect class="s0" x="177.0" y="147.9" width="5.2" height="100.1"/>
@@ -130,7 +130,7 @@
 <rect class="s5" x="202.0" y="128.8" width="5.2" height="119.2"/>
 <rect class="s6" x="208.2" y="127.7" width="5.2" height="120.3"/>
 <rect class="s4" x="214.5" y="133.1" width="5.2" height="114.9"/>
-<rect class="s7" x="220.8" y="143.8" width="5.2" height="104.2"/>
+<rect class="s7" x="220.8" y="143.4" width="5.2" height="104.6"/>
 <text class="" x="202.0" y="264.0" text-anchor="middle">JSON,</text>
 <text class="" x="202.0" y="278.0" text-anchor="middle">100 KB</text>
 <rect class="s0" x="237.0" y="112.4" width="5.2" height="135.6"/>
@@ -140,7 +140,7 @@
 <rect class="s5" x="262.0" y="92.9" width="5.2" height="155.1"/>
 <rect class="s6" x="268.2" y="91.7" width="5.2" height="156.3"/>
 <rect class="s4" x="274.5" y="98.2" width="5.2" height="149.8"/>
-<rect class="s7" x="280.8" y="106.2" width="5.2" height="141.8"/>
+<rect class="s7" x="280.8" y="106.0" width="5.2" height="142.0"/>
 <text class="" x="262.0" y="264.0" text-anchor="middle">JSON,</text>
 <text class="" x="262.0" y="278.0" text-anchor="middle">1 MB</text>
 <rect class="s0" x="297.0" y="76.6" width="5.2" height="171.4"/>
@@ -150,7 +150,7 @@
 <rect class="s5" x="322.0" y="56.2" width="5.2" height="191.8"/>
 <rect class="s6" x="328.2" y="54.9" width="5.2" height="193.1"/>
 <rect class="s4" x="334.5" y="59.0" width="5.2" height="189.0"/>
-<rect class="s7" x="340.8" y="68.1" width="5.2" height="179.9"/>
+<rect class="s7" x="340.8" y="67.2" width="5.2" height="180.8"/>
 <text class="" x="322.0" y="264.0" text-anchor="middle">JSON,</text>
 <text class="" x="322.0" y="278.0" text-anchor="middle">10 MB</text>
 <rect class="s0" x="357.0" y="160.5" width="5.2" height="87.5"/>
@@ -187,7 +187,7 @@
 <rect class="s5" x="562.0" y="97.1" width="5.2" height="150.9"/>
 <rect class="s6" x="568.2" y="89.4" width="5.2" height="158.6"/>
 <rect class="s4" x="574.5" y="101.0" width="5.2" height="147.0"/>
-<rect class="s7" x="580.8" y="113.5" width="5.2" height="134.5"/>
+<rect class="s7" x="580.8" y="113.9" width="5.2" height="134.1"/>
 <text class="" x="562.0" y="264.0" text-anchor="middle">100k</text>
 <text class="" x="562.0" y="278.0" text-anchor="middle">numbers</text>
 <rect class="s0" x="597.0" y="152.8" width="5.2" height="95.2"/>
@@ -197,7 +197,7 @@
 <rect class="s5" x="622.0" y="168.5" width="5.2" height="79.5"/>
 <rect class="s6" x="628.2" y="167.9" width="5.2" height="80.1"/>
 <rect class="s4" x="634.5" y="167.7" width="5.2" height="80.3"/>
-<rect class="s7" x="640.8" y="186.5" width="5.2" height="61.5"/>
+<rect class="s7" x="640.8" y="190.1" width="5.2" height="57.9"/>
 <text class="" x="622.0" y="264.0" text-anchor="middle">bytes,</text>
 <text class="" x="622.0" y="278.0" text-anchor="middle">1 MiB</text>
 <rect class="s0" x="657.0" y="191.0" width="5.2" height="57.0"/>

@@ -888,7 +888,8 @@ export function monty(): Engine {
 
 /**
  * Psychoscript: no wasm. Its compiler and bytecode VM are JavaScript that runs in the host's
- * own engine, so `load` is importing the package, and there is no linear memory to measure.
+ * own engine, so `load` is importing the package, and there is no linear memory: its memory
+ * is measured as V8 heap deltas (`memoryKind`, `heapPeak`).
  * A VM is a `Runtime`: a fresh one per run, though its realm is built inside every
  * `execute` anyway. It runs codemode bodies as given (top-level await and return); the tool
  * answers go in as a binding, the run's result string comes back as its value.

@@ -116,7 +116,7 @@
 <rect class="s5" x="88.7" y="202.5" width="6.9" height="45.5"/>
 <rect class="s6" x="96.6" y="205.5" width="6.9" height="42.5"/>
 <rect class="s4" x="104.5" y="189.8" width="6.9" height="58.2"/>
-<rect class="s7" x="112.4" y="188.9" width="6.9" height="59.1"/>
+<rect class="s7" x="112.4" y="191.8" width="6.9" height="56.2"/>
 <text class="" x="88.7" y="264.0" text-anchor="middle">sequential</text>
 <rect class="s0" x="130.3" y="179.3" width="6.9" height="68.7"/>
 <rect class="s3" x="138.3" y="159.4" width="6.9" height="88.6"/>
@@ -125,7 +125,7 @@
 <rect class="s5" x="162.0" y="155.3" width="6.9" height="92.7"/>
 <rect class="s6" x="169.9" y="157.8" width="6.9" height="90.2"/>
 <rect class="s4" x="177.8" y="162.3" width="6.9" height="85.7"/>
-<rect class="s7" x="185.8" y="174.6" width="6.9" height="73.4"/>
+<rect class="s7" x="185.8" y="172.9" width="6.9" height="75.1"/>
 <text class="" x="162.0" y="264.0" text-anchor="middle">fanout</text>
 <rect class="s0" x="203.7" y="225.4" width="6.9" height="22.6"/>
 <rect class="s3" x="211.6" y="198.5" width="6.9" height="49.5"/>
@@ -134,7 +134,7 @@
 <rect class="s5" x="235.3" y="161.0" width="6.9" height="87.0"/>
 <rect class="s6" x="243.2" y="174.6" width="6.9" height="73.4"/>
 <rect class="s4" x="251.2" y="180.6" width="6.9" height="67.4"/>
-<rect class="s7" x="259.1" y="199.5" width="6.9" height="48.5"/>
+<rect class="s7" x="259.1" y="199.7" width="6.9" height="48.3"/>
 <text class="" x="235.3" y="264.0" text-anchor="middle">media</text>
 <rect class="s0" x="277.0" y="219.2" width="6.9" height="28.8"/>
 <rect class="s3" x="284.9" y="221.9" width="6.9" height="26.1"/>
@@ -143,7 +143,7 @@
 <rect class="s5" x="308.7" y="214.1" width="6.9" height="33.9"/>
 <rect class="s6" x="316.6" y="211.2" width="6.9" height="36.8"/>
 <rect class="s4" x="324.5" y="187.6" width="6.9" height="60.4"/>
-<rect class="s7" x="332.4" y="199.7" width="6.9" height="48.3"/>
+<rect class="s7" x="332.4" y="199.2" width="6.9" height="48.8"/>
 <text class="" x="308.7" y="264.0" text-anchor="middle">inspect</text>
 <rect class="s0" x="350.3" y="185.6" width="6.9" height="62.4"/>
 <rect class="s3" x="358.2" y="143.1" width="6.9" height="104.9"/>
@@ -152,7 +152,7 @@
 <rect class="s5" x="382.0" y="170.6" width="6.9" height="77.4"/>
 <rect class="s6" x="389.9" y="126.3" width="6.9" height="121.7"/>
 <rect class="s4" x="397.8" y="157.7" width="6.9" height="90.3"/>
-<rect class="s7" x="405.8" y="183.7" width="6.9" height="64.3"/>
+<rect class="s7" x="405.8" y="183.9" width="6.9" height="64.1"/>
 <text class="" x="382.0" y="264.0" text-anchor="middle">loop</text>
 <rect class="s0" x="423.7" y="167.0" width="6.9" height="81.0"/>
 <rect class="s3" x="431.6" y="157.8" width="6.9" height="90.2"/>
@@ -161,7 +161,7 @@
 <rect class="s5" x="455.3" y="153.3" width="6.9" height="94.7"/>
 <rect class="s6" x="463.3" y="145.9" width="6.9" height="102.1"/>
 <rect class="s4" x="471.2" y="139.6" width="6.9" height="108.4"/>
-<rect class="s7" x="479.1" y="156.7" width="6.9" height="91.3"/>
+<rect class="s7" x="479.1" y="158.0" width="6.9" height="90.0"/>
 <text class="" x="455.3" y="264.0" text-anchor="middle">text</text>
 <rect class="s0" x="497.0" y="163.4" width="6.9" height="84.6"/>
 <rect class="s3" x="504.9" y="149.6" width="6.9" height="98.4"/>
@@ -170,7 +170,7 @@
 <rect class="s5" x="528.7" y="142.5" width="6.9" height="105.5"/>
 <rect class="s6" x="536.6" y="141.4" width="6.9" height="106.6"/>
 <rect class="s4" x="544.5" y="133.2" width="6.9" height="114.8"/>
-<rect class="s7" x="552.4" y="146.8" width="6.9" height="101.2"/>
+<rect class="s7" x="552.4" y="146.7" width="6.9" height="101.3"/>
 <text class="" x="528.7" y="264.0" text-anchor="middle">json</text>
 <rect class="s0" x="570.3" y="156.0" width="6.9" height="92.0"/>
 <rect class="s3" x="578.3" y="147.0" width="6.9" height="101.0"/>
@@ -179,7 +179,7 @@
 <rect class="s5" x="602.0" y="139.2" width="6.9" height="108.8"/>
 <rect class="s6" x="609.9" y="138.7" width="6.9" height="109.3"/>
 <rect class="s4" x="617.8" y="141.5" width="6.9" height="106.5"/>
-<rect class="s7" x="625.8" y="136.7" width="6.9" height="111.3"/>
+<rect class="s7" x="625.8" y="136.5" width="6.9" height="111.5"/>
 <text class="" x="602.0" y="264.0" text-anchor="middle">ts</text>
 <rect class="s0" x="643.7" y="103.7" width="6.9" height="144.3"/>
 <rect class="s3" x="651.6" y="85.5" width="6.9" height="162.5"/>
@@ -188,7 +188,7 @@
 <rect class="s5" x="675.3" y="79.2" width="6.9" height="168.8"/>
 <rect class="s6" x="683.2" y="65.1" width="6.9" height="182.9"/>
 <rect class="s4" x="691.2" y="94.3" width="6.9" height="153.7"/>
-<rect class="s7" x="699.1" y="77.3" width="6.9" height="170.7"/>
+<rect class="s7" x="699.1" y="77.0" width="6.9" height="171.0"/>
 <text class="" x="675.3" y="264.0" text-anchor="middle">heavy</text>
 <line class="axis" x1="52.0" y1="248.0" x2="712.0" y2="248.0"/>
 </svg>

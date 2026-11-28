@@ -21,7 +21,7 @@ scripts that never end or exhaust memory, and says how to re-run every number.
 > budget and a 64 MiB heap cap, djs and the other wasm engines end every runaway script
 > they were given and go on with a fresh VM (two builds overshoot the heap cap);
 > Psychoscript, which has no memory limit and cannot interrupt a regular expression
-> match, lets a growing array take <!--n traps/psychoscript/grow/rss mib.0-->1,430 MiB<!--/n-->
+> match, lets a growing array take <!--n traps/psychoscript/grow/rss mib.0-->1,420 MiB<!--/n-->
 > of the host's memory and blocks its host on a backtracking pattern until it is killed.
 > `scripts/bench-engines.sh` fetches, builds and runs everything; the tables and charts
 > are generated from the recorded results.
@@ -54,8 +54,9 @@ body and assembling strings. The comparison measures exactly that, as an embedde
   script, or the run fails.
 - **Memory** is the instance's linear memory after the run. Wasm memory never shrinks, so
   that is the run's high-water mark, allocator overhead included. Psychoscript's values
-  live in the host's heap among the host's own, where no measure would compare, so it has
-  no memory numbers (except where a runaway script makes the host's memory grow).
+  live in the host's own heap, so its memory is measured from V8: the used heap's peak
+  during the run above where it started, in runs of their own ([Memory](#memory) says
+  how and what it leaves out).
 
 Times depend on the machine and its load; the tables say when and at what load they were
 taken. Instruction counts would not compare across engines with different hosts, so the
@@ -112,26 +113,30 @@ a little above their cluster's median, so that the engines' work shows.
 
 ## Download size
 
-What a host ships: the wasm module, and the JavaScript some builds need around it.
+What a host ships: the wasm module, and the JavaScript some builds need around it; and,
+for the engines that come from npm, the tarballs `npm install` downloads.
 
 <!-- gen:status engines-size -->
 ![Module size per engine, raw and with gzip, in KB on a logarithmic scale](gen/chart-engines-size.svg)
 
-| engine | wasm | gzip | brotli | JS glue, gzip |
-| --- | ---: | ---: | ---: | ---: |
-| djs | 995 KB | 431 KB | 364 KB | none |
-| quickjs-wasi | 637 KB | 287 KB | 247 KB | 28 KB |
-| QuickJS | 966 KB | 332 KB | 262 KB | none |
-| QuickJS-NG | 1,087 KB | 371 KB | 295 KB | none |
-| quickjs-emscripten | 503 KB | 231 KB | 199 KB | 8 KB |
-| quickjs-emscripten (NG) | 529 KB | 247 KB | 212 KB | 8 KB |
-| monty | 24,593 KB | 7,628 KB | 4,804 KB | 55 KB |
-| Psychoscript | none | | | 303 KB |
+| engine | wasm | gzip | brotli | JS glue, gzip | npm tarball | unpacked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| djs | 995 KB | 431 KB | 364 KB | none | 575 KB | 1,458 KB |
+| quickjs-wasi | 637 KB | 287 KB | 247 KB | 28 KB | 569 KB | 1,524 KB |
+| QuickJS | 966 KB | 332 KB | 262 KB | none | - | - |
+| QuickJS-NG | 1,087 KB | 371 KB | 295 KB | none | - | - |
+| quickjs-emscripten | 503 KB | 231 KB | 199 KB | 8 KB | 438 KB | 1,524 KB |
+| quickjs-emscripten (NG) | 529 KB | 247 KB | 212 KB | 8 KB | 454 KB | 1,550 KB |
+| monty | 24,593 KB | 7,628 KB | 4,804 KB | 55 KB | 8,179 KB | 26,870 KB |
+| Psychoscript | none | | | 303 KB | 401 KB | 1,734 KB |
 
 Module bytes as shipped; gzip -9, brotli quality 11. Psychoscript has no wasm: its
-column of JS is all of its code, its package's modules and acorn's as published (1,199
-KB raw, 254 KB with brotli); measured at c81310b606, 2026-11-21; d0bc2eef16, 2026-11-21;
-e78e71dd08, 2026-11-28, load 3.1 (Psychoscript: 3.5).
+column of JS is what its import loads, its package's modules and acorn's as published
+(1,199 KB raw, 254 KB with brotli). npm tarball: what `npm install` downloads, the
+packages with their dependencies (monty's without the native build npm also fetches for
+the platform), and their size unpacked; djs's is the package this repository builds;
+measured at ad446f4a79, 2026-11-28; c81310b606, 2026-11-21; c9c7cd537f, 2026-11-28;
+d0bc2eef16, 2026-11-21, load 3.1 (Psychoscript: 2.9).
 <!-- /gen -->
 
 djs's module is the largest of the JavaScript engines: it carries the TypeScript front
@@ -143,6 +148,19 @@ order of size altogether: a Python interpreter with its standard library subset 
 type checker. Psychoscript ships no wasm: what a host downloads is its JavaScript, the
 package's modules with its prelude's bytecode and the acorn parser, unminified as
 published; a bundler's minifier would make it smaller.
+
+The tarballs are a second view of the same question, for a host that installs the engine
+from npm: the packages with their dependencies, compressed by npm. djs's package, the
+module with its JavaScript interface, is
+<!--n engines/djs/tarball-bytes kb-->575 KB<!--/n-->, about quickjs-wasi's size and
+some 30% more than the emscripten builds' core and variant together. Psychoscript's, with
+acorn, is the smallest at <!--n engines/psychoscript/tarball-bytes kb-->401 KB<!--/n-->,
+<!--n engines/psychoscript/tarball-unpacked kb-->1,734 KB<!--/n--> unpacked, as plain
+JavaScript compresses well. monty's is
+<!--n engines/monty/tarball-bytes kb-->8,179 KB<!--/n-->, and npm also downloads its
+native build for the platform unless optional dependencies are left out
+(<!--n engines/monty/native-tarball-bytes kb-->18,239 KB<!--/n--> more here), which a host
+that uses the wasm build does not need. The QuickJS releases built here are not on npm.
 
 ## Starting a VM
 
@@ -160,13 +178,13 @@ A host that gives every call a fresh VM pays this on every call.
 | quickjs-emscripten | 1.15 | 0.24 | 16.0 |
 | quickjs-emscripten (NG) | 6.82 | 0.28 | 16.0 |
 | monty | 31.7 | 0.56 | 3.9 |
-| Psychoscript | 18.0 | 0.00 | n/a |
+| Psychoscript | 17.5 | 0.00 | 0.0, V8 heap |
 
 Compile: the module, once per process (Psychoscript: importing its JavaScript). New VM:
 a new instance and VM, ready to evaluate (median; Psychoscript: a `Runtime`, which
-builds the realm in each run). Memory: linear memory (Psychoscript has none: it lives in
-the host's heap); measured at d0bc2eef16, 2026-11-21; e78e71dd08, 2026-11-28, load 3.1
-(Psychoscript: 3.5).
+builds the realm in each run). Memory: linear memory (Psychoscript: the V8 heap a
+`Runtime` keeps alive, which holds only its options); measured at c9c7cd537f,
+2026-11-28; d0bc2eef16, 2026-11-21, load 3.1 (Psychoscript: 2.9).
 <!-- /gen -->
 
 A new djs VM is ready in <!--n engines/djs/startup-ms .2-->0.07<!--/n--> ms, against
@@ -181,8 +199,9 @@ builds start at 16 MiB, emscripten's initial heap, whatever runs in them.
 Psychoscript's two numbers mean something else. Its *compile* is importing its
 JavaScript, which node parses and compiles as it goes. Its *new VM* is creating a
 `Runtime`, an object that holds the options: the realm of a run is built when the run
-starts, so that cost is part of its run times below, and it has no memory of its own to
-show.
+starts, so that cost is part of its run times and memory below. An idle `Runtime` keeps
+next to nothing of the heap alive, <!--n engines/psychoscript/idle-memory-->8<!--/n-->
+bytes.
 
 ## Run time
 
@@ -194,20 +213,20 @@ parsing and compiling the body, the tool calls through the bridge, and the scrip
 
 | workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| sequential | 0.38 | 0.37 | 0.37 | 0.38 | 0.41 | 0.37 | 0.61 | 0.63 |
-| fanout | 0.84 | 1.57 | 1.22 | 1.13 | 1.78 | 1.65 | 1.43 | 0.98 |
+| sequential | 0.38 | 0.37 | 0.37 | 0.38 | 0.41 | 0.37 | 0.61 | 0.57 |
+| fanout | 0.84 | 1.57 | 1.22 | 1.13 | 1.78 | 1.65 | 1.43 | 1.03 |
 | media | 0.20 | 0.47 | 0.91 | 0.43 | 1.49 | 0.98 | 0.81 | 0.45 |
-| inspect | 0.24 | 0.23 | 0.20 | 0.19 | 0.29 | 0.31 | 0.65 | 0.45 |
-| loop | 0.70 | 2.60 | 0.83 | 2.10 | 1.11 | 4.38 | 1.66 | 0.74 |
-| text | 1.24 | 1.65 | 1.49 | 1.44 | 1.90 | 2.39 | 2.90 | 1.71 |
-| json | 1.39 | 2.12 | 1.79 | 1.88 | 2.65 | 2.74 | 3.54 | 2.32 |
-| ts | 1.75 | 2.31 | 1.97 | 2.10 | 2.94 | 2.99 | 2.74 | 3.17 |
-| heavy | 8.87 | 15.6 | 15.0 | 16.3 | 19.0 | 29.4 | 11.9 | 20.1 |
-| relative to djs | 1.00× | 1.60× | 1.38× | 1.42× | 1.90× | 2.27× | 2.12× | 1.62× |
+| inspect | 0.24 | 0.23 | 0.20 | 0.19 | 0.29 | 0.31 | 0.65 | 0.46 |
+| loop | 0.70 | 2.60 | 0.83 | 2.10 | 1.11 | 4.38 | 1.66 | 0.73 |
+| text | 1.24 | 1.65 | 1.49 | 1.44 | 1.90 | 2.39 | 2.90 | 1.64 |
+| json | 1.39 | 2.12 | 1.79 | 1.88 | 2.65 | 2.74 | 3.54 | 2.33 |
+| ts | 1.75 | 2.31 | 1.97 | 2.10 | 2.94 | 2.99 | 2.74 | 3.20 |
+| heavy | 8.87 | 15.6 | 15.0 | 16.3 | 19.0 | 29.4 | 11.9 | 20.3 |
+| relative to djs | 1.00× | 1.60× | 1.38× | 1.42× | 1.90× | 2.27× | 2.12× | 1.61× |
 
 Milliseconds per run (median), in a warm process; the last row is the geometric mean of
-each engine's time over djs's; measured at d0bc2eef16, 2026-11-21; e78e71dd08,
-2026-11-28, load 3.1 (Psychoscript: 3.5).
+each engine's time over djs's; measured at c9c7cd537f, 2026-11-28; d0bc2eef16,
+2026-11-21, load 3.1 (Psychoscript: 2.9).
 <!-- /gen -->
 
 djs has the lowest time over the set, and the largest leads where a body moves data:
@@ -234,27 +253,28 @@ where building the realm of every run shows.
 ## Memory
 
 The instance's linear memory after the run: what the run cost, since wasm memory does not
-shrink.
+shrink. For Psychoscript, the V8 heap's peak during the run above where it started.
 
 <!-- gen:status engines-memory -->
-![Linear memory after the run per workload and engine, in MiB on a logarithmic scale](gen/chart-engines-memory.svg)
+![Linear memory after the run per workload and engine (Psychoscript: V8 heap peak), in MiB on a logarithmic scale](gen/chart-engines-memory.svg)
 
-| workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript, V8 heap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| sequential | 0.5 | 1.4 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | n/a |
-| fanout | 1.4 | 2.5 | 1.6 | 1.6 | 16.0 | 16.0 | 5.6 | n/a |
-| media | 0.8 | 2.1 | 1.1 | 1.1 | 16.0 | 16.0 | 5.5 | n/a |
-| inspect | 0.4 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | n/a |
-| loop | 0.6 | 1.5 | 0.5 | 0.6 | 16.0 | 16.0 | 5.1 | n/a |
-| text | 0.9 | 1.6 | 0.6 | 0.7 | 16.0 | 16.0 | 7.1 | n/a |
-| json | 1.2 | 2.2 | 1.1 | 1.3 | 16.0 | 16.0 | 5.9 | n/a |
-| ts | 1.3 | 2.2 | 1.1 | 1.2 | 16.0 | 16.0 | 5.8 | n/a |
-| heavy | 3.9 | 3.4 | 2.4 | 2.4 | 16.0 | 16.0 | 7.2 | n/a |
-| relative to djs | 1.00× | 1.99× | 0.89× | 0.94× | 16.45× | 16.45× | 5.92× | n/a |
+| sequential | 0.5 | 1.4 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.1 |
+| fanout | 1.4 | 2.5 | 1.6 | 1.6 | 16.0 | 16.0 | 5.6 | 2.0 |
+| media | 0.8 | 2.1 | 1.1 | 1.1 | 16.0 | 16.0 | 5.5 | 1.4 |
+| inspect | 0.4 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.4 |
+| loop | 0.6 | 1.5 | 0.5 | 0.6 | 16.0 | 16.0 | 5.1 | 2.3 |
+| text | 0.9 | 1.6 | 0.6 | 0.7 | 16.0 | 16.0 | 7.1 | 3.9 |
+| json | 1.2 | 2.2 | 1.1 | 1.3 | 16.0 | 16.0 | 5.9 | 5.9 |
+| ts | 1.3 | 2.2 | 1.1 | 1.2 | 16.0 | 16.0 | 5.8 | 8.5 |
+| heavy | 3.9 | 3.4 | 2.4 | 2.4 | 16.0 | 16.0 | 7.2 | 29.6 |
+| relative to djs | 1.00× | 1.99× | 0.89× | 0.94× | 16.45× | 16.45× | 5.92× | 3.50× |
 
-Linear memory after the run, MiB; the last row is the geometric mean of each engine's
-over djs's; Psychoscript has no linear memory; measured at d0bc2eef16, 2026-11-21, load
-3.1 (Psychoscript: 3.5).
+Linear memory after the run, MiB (Psychoscript: the V8 heap's peak above the start of
+the run, median of nine separate runs); the last row is the geometric mean of each
+engine's over djs's; measured at c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load
+3.1 (Psychoscript: 2.9).
 <!-- /gen -->
 
 Over the set djs needs about a tenth more memory than the QuickJS releases built here,
@@ -267,10 +287,27 @@ again as what survived, so garbage stays until then; QuickJS counts references a
 most garbage the moment it is dropped. `heavy`, which allocates a few megabytes of
 short-lived lines and strings, shows it most.
 
-Psychoscript has no column of numbers here: its objects are the host's JavaScript
-objects in the host's heap, collected by the host's collector, and the only measure,
-the growth of the whole process's heap, would mix them with the host's own allocation
-and depend on when node's collector ran.
+Psychoscript's objects are JavaScript objects in the host's heap, so its column is
+measured from V8, as differences. Before a run, two full collections, and the used heap
+as the base; during it, V8's GC profiler. The used heap falls only at a collection, so
+its peak is the largest size before one or the size at the end; the peak above the base,
+with the growth of external memory (the bytes of a `Uint8Array`), is the counterpart of
+the linear memory's high-water mark, which also holds garbage not yet collected. It
+counts what the host allocates during the run too, which the harness keeps to the run
+itself, and it does not count the tool answers' JSON string: the host made it before
+the run and the run shares it, where every wasm engine copies it into its memory. A run
+right after the collections takes up to twice as long, so the peaks come from nine runs
+of their own after the timed ones, whose times were checked to be the same with and
+without them; the peaks vary by a few percent, and the code V8 compiles again in such a
+run is a small part of them (about half a MiB on `heavy`).
+
+Measured this way, Psychoscript takes about what quickjs-wasi does on the small bodies,
+a realm of its own being part of every run, and more as a body does more: on `heavy` its
+peak is <!--n engines/psychoscript/heavy/memory mib-->29.6 MiB<!--/n--> of the
+<!--n engines/psychoscript/heavy/allocated mib-->89.6 MiB<!--/n--> the run allocates in
+all, against <!--n engines/djs/heavy/memory mib-->3.9 MiB<!--/n--> of linear memory for
+djs. V8 lets the garbage of short-lived objects pile up in its young generation, megabytes
+at a time, before it collects it.
 
 ## Operation by operation
 
@@ -383,22 +420,22 @@ are differences rather than operations, so the geometric means leave it out.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | call arguments | 102 B | 0.002 | 0.002 | 0.001 | 0.001 | 0.003 | 0.003 | 0.025 | 0.001 |
 | JSON, 1 KB | 1 KB | 0.006 | 0.009 | 0.008 | 0.008 | 0.015 | 0.022 | 0.053 | 0.006 |
-| JSON, 100 KB | 100 KB | 0.317 | 0.763 | 0.645 | 0.699 | 1.09 | 1.17 | 0.828 | 0.413 |
-| JSON, 1 MB | 1,000 KB | 3.14 | 7.35 | 6.4 | 6.95 | 11 | 11.9 | 7.86 | 4.69 |
-| JSON, 10 MB | 10,000 KB | 31.5 | 81.6 | 72.6 | 78.4 | 118 | 128 | 98.4 | 54.9 |
+| JSON, 100 KB | 100 KB | 0.317 | 0.763 | 0.645 | 0.699 | 1.09 | 1.17 | 0.828 | 0.425 |
+| JSON, 1 MB | 1,000 KB | 3.14 | 7.35 | 6.4 | 6.95 | 11 | 11.9 | 7.86 | 4.76 |
+| JSON, 10 MB | 10,000 KB | 31.5 | 81.6 | 72.6 | 78.4 | 118 | 128 | 98.4 | 57.9 |
 | ASCII, 1 MB | 1,000 KB | 0.141 | 0.413 | 0.382 | 0.387 | 3.7 | 3.71 | 2.26 | no copy |
 | ASCII, 10 MB | 10,000 KB | 1.21 | 4.19 | 3.79 | 3.84 | 36.6 | 37 | 23.8 | no copy |
 | non-ASCII, 1 MB | 1,000 KB | 1.96 | 5.04 | 2.67 | 3.27 | 5.41 | 6.16 | 2.31 | no copy |
-| 100k numbers | 1,076 KB | 1.01 | 3.45 | 8.82 | 19.5 | 8.43 | 13.8 | 6.54 | 2.92 |
-| bytes, 1 MiB | 1,049 KB | 0.232 | 0.14 | 0.134 | 0.148 | 0.084 | 0.088 | 0.089 | 0.026 |
+| 100k numbers | 1,076 KB | 1.01 | 3.45 | 8.82 | 19.5 | 8.43 | 13.8 | 6.54 | 2.86 |
+| bytes, 1 MiB | 1,049 KB | 0.232 | 0.14 | 0.134 | 0.148 | 0.084 | 0.088 | 0.089 | 0.021 |
 | nested 100 deep | 4 KB | 0.02 | 0.036 | 0.029 | 0.032 | 0.051 | 0.053 | 0.088 | fails |
 | relative to djs | | 1.0× | 2.0× | 1.8× | 2.0× | 3.8× | 4.2× | 4.2× | n/a |
 
 Milliseconds per value put into a fresh VM (median), each engine's best path
 (Psychoscript: a run that takes the value from a host function, less the same run
 without it); the last row is the geometric mean of each engine's time over djs's;
-measured at d0bc2eef16, 2026-11-21; e78e71dd08, 2026-11-28, load 3.3 (Psychoscript:
-4.2).
+measured at c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript:
+3.8).
 <!-- /gen -->
 
 djs takes JSON-like values in about half the time of the fastest QuickJS path: a 1 MB
@@ -418,7 +455,7 @@ make two. The emscripten builds pay the most for strings, because their glue
 encodes them to UTF-8 in JavaScript, byte by byte.
 
 Psychoscript copies a 1 MB search result in in
-<!--n engines/bridge/psychoscript/json-1m/in-ms .1-->4.7<!--/n--> ms, between djs and the
+<!--n engines/bridge/psychoscript/json-1m/in-ms .1-->4.8<!--/n--> ms, between djs and the
 QuickJS builds: the copy is a walk over the host's objects that builds the interpreter's,
 with no text in between. Strings cost it nothing, as they are the host's own, and bytes
 are one copy within the host's heap.
@@ -430,23 +467,23 @@ are one copy within the host's heap.
 
 | payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| call arguments | 102 B | 0.001 | 0.004 | 0.002 | 0.002 | 0.004 | 0.005 | 0.022 | 0.001 |
+| call arguments | 102 B | 0.001 | 0.004 | 0.002 | 0.002 | 0.004 | 0.005 | 0.022 | 0.002 |
 | JSON, 1 KB | 1 KB | 0.003 | 0.017 | 0.011 | 0.015 | 0.036 | 0.044 | 0.027 | 0.004 |
-| JSON, 100 KB | 100 KB | 0.128 | 1.31 | 0.901 | 1.21 | 2.76 | 3.4 | 0.531 | 0.217 |
-| JSON, 1 MB | 1,000 KB | 1.24 | 12.6 | 8.58 | 12.1 | 28.8 | 35 | 5.21 | 1.22 |
-| JSON, 10 MB | 10,000 KB | 13.3 | 128 | 90.4 | 123 | 287 | 354 | 52.5 | 32.9 |
+| JSON, 100 KB | 100 KB | 0.128 | 1.31 | 0.901 | 1.21 | 2.76 | 3.4 | 0.531 | 0.214 |
+| JSON, 1 MB | 1,000 KB | 1.24 | 12.6 | 8.58 | 12.1 | 28.8 | 35 | 5.21 | 1.25 |
+| JSON, 10 MB | 10,000 KB | 13.3 | 128 | 90.4 | 123 | 287 | 354 | 52.5 | 32.7 |
 | ASCII, 1 MB | 1,000 KB | 0.075 | 1.2 | 0.322 | 0.265 | 0.675 | 0.909 | 0.216 | no copy |
 | ASCII, 10 MB | 10,000 KB | 0.146 | 11.5 | 2.64 | 2.65 | 6.47 | 8.94 | 1.4 | no copy |
 | non-ASCII, 1 MB | 1,000 KB | 0.124 | 2.58 | 1.76 | 1.72 | 2.01 | 2.27 | 0.814 | no copy |
-| 100k numbers | 1,076 KB | 0.459 | 8.07 | 17.9 | 19.5 | 52.8 | 101 | 8.83 | 0.893 |
-| bytes, 1 MiB | 1,049 KB | 0.073 | 0.033 | 0.03 | 0.03 | 0.092 | 0.095 | 0.201 | 0.282 |
+| 100k numbers | 1,076 KB | 0.459 | 8.07 | 17.9 | 19.5 | 52.8 | 101 | 8.83 | 0.791 |
+| bytes, 1 MiB | 1,049 KB | 0.073 | 0.033 | 0.03 | 0.03 | 0.092 | 0.095 | 0.201 | 0.247 |
 | nested 100 deep | 4 KB | 0.011 | 0.077 | 0.059 | 0.07 | 0.18 | 0.233 | 0.053 | fails |
 | relative to djs | | 1.0× | 9.1× | 5.8× | 6.6× | 15.3× | 19.4× | 6.4× | n/a |
 
 Milliseconds per value read out of a VM (median), each engine's best path (Psychoscript:
 a run that returns the value, less the run that only takes it in); the last row is the
-geometric mean of each engine's time over djs's; measured at d0bc2eef16, 2026-11-21;
-e78e71dd08, 2026-11-28, load 3.3 (Psychoscript: 4.2).
+geometric mean of each engine's time over djs's; measured at c9c7cd537f, 2026-11-28;
+d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
 <!-- /gen -->
 
 Reading out is where the designs differ most. djs's reader decodes the value straight out
@@ -460,7 +497,7 @@ memory copy, since its characters are already in the form a host string needs. A
 millisecond more than reading the bytes in place by a pointer.
 
 Psychoscript's copy out is level with djs's reader for a 1 MB result
-(<!--n engines/bridge/psychoscript/json-1m/out-ms .2-->1.22<!--/n--> ms) and falls behind
+(<!--n engines/bridge/psychoscript/json-1m/out-ms .2-->1.25<!--/n--> ms) and falls behind
 for 10 MB (<!--n engines/bridge/psychoscript/json-10m/out-ms .0-->33<!--/n--> ms against
 <!--n engines/bridge/djs/json-10m/out-ms .0-->13<!--/n--> ms), where the copy's garbage
 is the host's to collect. Its bytes come out slowest of all, as base64 text.
@@ -477,10 +514,10 @@ is the host's to collect. Its bytes come out slowest of all, as base64 text.
 | quickjs-emscripten | 91 | 35 | 85 | 35 | 273 | 1,546 | 185 | 498 | 12,424 | 11,361 |
 | quickjs-emscripten (NG) | 84 | 29 | 78 | 28 | 270 | 1,118 | 162 | 441 | 11,970 | 11,049 |
 | monty | 127 | 192 | 102 | 190 | 420 | 7,127 | 432 | 1,229 | 11,782 | 5,230 |
-| Psychoscript | 213 | 819 | 182 | 304 | no copy | no copy | no copy | no copy | 39,719 | 3,722 |
+| Psychoscript | 210 | 801 | 173 | 306 | no copy | no copy | no copy | no copy | 50,171 | 4,242 |
 
-MB per second: the payload's size over the median time; measured at d0bc2eef16,
-2026-11-21; e78e71dd08, 2026-11-28, load 3.3 (Psychoscript: 4.2).
+MB per second: the payload's size over the median time; measured at c9c7cd537f,
+2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
 <!-- /gen -->
 
 <!-- gen:status bridge-memory -->
@@ -493,11 +530,12 @@ MB per second: the payload's size over the median time; measured at d0bc2eef16,
 | quickjs-emscripten | 16.0 | 42.0 | 83.1 | 24.2 | 24.2 |
 | quickjs-emscripten (NG) | 16.0 | 50.4 | 83.1 | 24.2 | 24.2 |
 | monty | 5.0 | 82.6 | 108.6 | 14.5 | 32.6 |
-| Psychoscript | n/a | n/a | n/a | n/a | n/a |
+| Psychoscript, V8 heap | 0.0 | 90.7 | 115.3 | 0.8 | 0.7 |
 
 Linear memory, MiB: of a fresh VM, after putting the value in, and after reading it back
-out (Psychoscript has none); measured at d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript:
-4.2).
+out (Psychoscript: the V8 heap's peak above the start of a run that takes the value in,
+and of one that takes it in and returns it); measured at c9c7cd537f, 2026-11-28;
+d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
 <!-- /gen -->
 
 The memory after putting a 10 MB value in is mostly the value itself in each engine's
@@ -506,7 +544,9 @@ as large as the largest wire encoding it was given. Reading the value out adds n
 in djs, while the engines that go through JSON text need room for the text, which in the
 emscripten builds doubles their memory. A 10 MB ASCII string takes about its own size in
 djs, one copy; in QuickJS it is there twice, as the UTF-8 the host wrote and as the
-string.
+string. Psychoscript, measured as the V8 heap's peak during the run that takes the
+value in, needs about twice djs's for JSON, its copy of the value made of the host's
+objects; a string costs it only the run's realm, as the string is the host's own.
 
 ### End to end
 
@@ -520,13 +560,13 @@ with small arguments and results.
 
 | case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| one field of 1 MB | 3.26 | 7.36 | 6.69 | 7.45 | 11.8 | 12.8 | 29.8 | 5.6 |
-| edit a 1 MB file | 0.37 | 1.7 | 4.04 | 5.56 | 11.8 | 11.8 | 2.89 | 0.172 |
-| 1,000 small calls | 3.22 | 3.05 | 1.69 | 2.05 | 5.28 | 5.6 | 20.1 | 1.68 |
+| one field of 1 MB | 3.26 | 7.36 | 6.69 | 7.45 | 11.8 | 12.8 | 29.8 | 5.75 |
+| edit a 1 MB file | 0.37 | 1.7 | 4.04 | 5.56 | 11.8 | 11.8 | 2.89 | 0.175 |
+| 1,000 small calls | 3.22 | 3.05 | 1.69 | 2.05 | 5.28 | 5.6 | 20.1 | 1.73 |
 
 Milliseconds per run in a fresh VM (median): compiling and running the script, its tool
-calls through each engine's host function; measured at d0bc2eef16, 2026-11-21;
-e78e71dd08, 2026-11-28, load 3.3 (Psychoscript: 4.2).
+calls through each engine's host function; measured at c9c7cd537f, 2026-11-28;
+d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
 <!-- /gen -->
 
 The case of a 1 MB result of which the script reads one field is decided by putting the
@@ -548,7 +588,7 @@ are slower than djs). monty stops and resumes its run for every call, which cost
 Psychoscript is fastest on two of the three cases: a thousand calls take it
 <!--n engines/bridge/psychoscript/e2e/calls-1000-ms .1-->1.7<!--/n--> ms, as a host
 function is called in the host's own engine, and the edited file is the host's string
-both ways, <!--n engines/bridge/psychoscript/e2e/edit-1m-ms .2-->0.17<!--/n--> ms. The
+both ways, <!--n engines/bridge/psychoscript/e2e/edit-1m-ms .2-->0.18<!--/n--> ms. The
 field of a 1 MB result costs it what copying the result in does.
 
 In short, djs's two halves pay off differently. The wire format makes the way in about
@@ -614,25 +654,27 @@ monty runs the same scripts in Python.
 
 What ended each run and when, under a 1 s time budget and a 64 MiB heap cap, by each
 engine's own mechanisms; caught: the script caught the error; stopped: the engine ended
-the run, the script could not catch it; measured at 08a272dbba, 2026-11-28, load 4.0.
+the run, the script could not catch it; measured at 08a272dbba, 2026-11-28; f662483e75,
+2026-11-28, load 4.0 (Psychoscript: 4.0).
 <!-- /gen -->
 
 <!-- gen:status traps-memory -->
-| case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript, host RSS |
+| case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript, V8 heap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| endless loop | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 8.6 |
-| endless promise jobs | 0.8 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 69.8 |
-| growing an array | 62.1 | 65.2 | 64.2 | 64.8 | 357.5 | 357.5 | 72.3 | 1430.3 |
-| a 1 GiB string | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 10.7 |
-| a doubling string | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 68.5 | 11.3 |
-| unbounded recursion | 15.2 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.0 | 9.4 |
-| `JSON.parse`, 10⁶ deep | 3.2 | 5.3 | 4.1 | 4.4 | 16.0 | 16.0 | 9.8 | 164.4 |
-| `JSON.stringify`, 10⁵ deep | 8.2 | 8.6 | 7.6 | 7.7 | 16.0 | 16.0 | 32.7 | 59.3 |
-| `/(a+)+$/` backtracking | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | - |
+| endless loop | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 6.2 |
+| endless promise jobs | 0.8 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 37.0 |
+| growing an array | 62.1 | 65.2 | 64.2 | 64.8 | 357.5 | 357.5 | 72.3 | 1337.3 |
+| a 1 GiB string | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 7.3 |
+| a doubling string | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 68.5 | 7.3 |
+| unbounded recursion | 15.2 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.0 | 8.2 |
+| `JSON.parse`, 10⁶ deep | 3.2 | 5.3 | 4.1 | 4.4 | 16.0 | 16.0 | 9.8 | 59.8 |
+| `JSON.stringify`, 10⁵ deep | 8.2 | 8.6 | 7.6 | 7.7 | 16.0 | 16.0 | 32.7 | 34.2 |
+| `/(a+)+$/` backtracking | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 102.2 RSS |
 
-MiB: linear memory after the run (Psychoscript: the growth of the host process's peak
-resident size during it); - where the process was killed; measured at 08a272dbba,
-2026-11-28, load 4.0.
+MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of
+the run, or where the process was killed its resident size then); - where the process
+was killed; measured at 08a272dbba, 2026-11-28; f662483e75, 2026-11-28, load 4.0
+(Psychoscript: 4.0).
 <!-- /gen -->
 
 Every engine stops the endless loop and the endless promise jobs at the budget, and all
@@ -652,7 +694,7 @@ allocates nothing gets to report it. The emscripten builds overshoot their limit
 reach out of memory at <!--n traps/quickjs-emscripten/grow/memory mib.0-->358 MiB<!--/n-->
 of linear memory under the 64 MiB limit. monty ends the run, uncatchably, when its limit
 is passed. Psychoscript has no memory limit: the growing array takes
-<!--n traps/psychoscript/grow/rss mib.0-->1,430 MiB<!--/n--> of the host's memory before
+<!--n traps/psychoscript/grow/rss mib.0-->1,420 MiB<!--/n--> of the host's memory before
 the time budget ends the run, and with a longer budget it would take what the host has.
 
 The single huge allocations are refused before they happen, as a catchable error, except
