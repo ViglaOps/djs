@@ -1,31 +1,26 @@
 # Values
 
-Every JavaScript value djs handles (a number, a string, an object, `undefined`) fits in
-64 bits. Local variables, the operand stack, array elements and object slots in the
-[arena](arena.md) all hold these 64-bit words, and the host reads them straight out of
-wasm memory. This page explains the encoding, why it looks the way it does, and what it
-costs. The [next chapter](heap.md) is about the cells a reference points to.
+Every JavaScript value djs handles fits in 64 bits. Local variables, the operand stack,
+array elements and object slots in the [arena](arena.md) all hold these words, and the
+host reads them straight out of wasm memory. [The heap](heap.md) describes the cells a
+reference points to.
 
 > **In short.** A value is a `u64`. Unless it is one particular kind of NaN, it is a
 > plain `f64`. Otherwise its upper half says what it is and its lower half carries the
-> payload: a small immediate, or the byte offset of a cell in the arena. There are no
-> pointers in values.
+> payload: a small immediate, or the byte offset of a cell in the arena.
 
 ## Two readings of 64 bits
 
-IEEE-754 doubles spend a large space of bit patterns on NaN: any value with all exponent
-bits set and a non-zero fraction is "not a number", and JavaScript cannot tell them
-apart. djs claims one corner of that space for everything that is not a number:
+IEEE-754 doubles spend many bit patterns on NaN, and JavaScript cannot tell them apart.
+djs claims one corner of that space for everything that is not a number:
 
 <!-- gen:value-bits -->
 ![The two encodings of a 64-bit value](gen/value-bits.svg)
 <!-- /gen -->
 
-Whenever arithmetic produces a NaN, djs stores the one canonical NaN
-(`0x7FF8_0000_0000_0000`). The tagged corner (`0xFFF8…`) is therefore never produced by
-arithmetic, and the test "is this a number?" is a single compare of the top 16 bits.
-
-The tags, generated from the engine's layout export:
+Every NaN is stored as the one canonical NaN (`0x7FF8_0000_0000_0000`), so no number
+lands in the tagged corner (`0xFFF8…`), and "is this a number?" is one compare of the top
+16 bits. The tags:
 
 <!-- gen:value-tags -->
 | tag | name | high word | payload |
@@ -44,8 +39,7 @@ The tags, generated from the engine's layout export:
 | 13 | `INTERNAL` | `0xFFF8_000D` | `u32` arena offset of a cell |
 <!-- /gen -->
 
-Tags from 8 up are references; the collector traces exactly those. A few tags deserve a
-word:
+Tags from 8 up are references, and the collector traces exactly those.
 
 - **`INT`** is a second form of Number: an `i32` in the payload. Loop counters, array
   indices and lengths stay in this form, and the interpreter has fast paths for it. `1`
@@ -54,18 +48,13 @@ word:
 - **`HOLE`** and **`UNINITIALIZED`** are internal markers: an empty slot in an array's
   elements, and a `let` binding still in its temporal dead zone. Neither can reach
   JavaScript code.
-- **`BIGINT`** is always a cell, even for small values, and compares by value. BigInt is
-  rare in codemode scripts, so a second, inline form would double every BigInt code path
-  for little gain.
+- **`BIGINT`** is always a cell, even for small values. BigInt is rare in codemode
+  scripts, so an inline form would double every BigInt code path for little gain.
 - **`HOST_REF`** is reserved; no value carries it.
 - **`INTERNAL`** lets VM-internal cells (a closure's function template, a captured
   variable's box, the realm record) sit in ordinary value slots, so the collector traces
   them like any other reference. Every operation that could hand a value to JavaScript
   treats an internal reference as a VM bug.
-
-Try it. On the docs site this example runs in djs-wasm, right in the page; the output
-below was generated when the docs were built, by running it in a djs VM that was
-stopped every 50 units of fuel and continued:
 
 ```js live
 const xs = [1, 2.5, -0, NaN, 2 ** 31, 10n ** 20n];
@@ -128,13 +117,11 @@ function 0 <anonymous>: params=0 locals=4 stack=1 captures=0
 
 ## References are offsets
 
-A reference's payload is a `u32` byte offset into the VM's arena, and it always points at
-the header of a cell. Offset 0 is the `Roots` cell, which nothing refers to, so a
-reference is never 0, and the all-zero word is the number `+0`, not a reference. Zeroed
-memory is therefore a valid value everywhere, which is what makes freshly allocated
-cells safe for the collector to scan. Because a value holds an offset and not an
-address, it means the same thing after the arena is reallocated, copied into an image
-or restored in another process ([why offsets](arena.md#offsets-not-pointers)).
+A reference's payload is a `u32` byte offset into the VM's arena, pointing at the header
+of a cell. Offset 0 is the `Roots` cell, which nothing refers to, so a reference is never
+0 and the all-zero word is the number `+0`: zeroed memory is a valid value everywhere.
+An offset means the same thing after the arena is reallocated or copied into an image
+([why offsets](arena.md#offsets-not-pointers)).
 
 ## How the host reads a value
 
@@ -150,10 +137,9 @@ if (hi >>> 16 !== TAG_PREFIX) {
 }
 ```
 
-That is what makes passing data out of the sandbox cheap ([cheap data
-passing](goals.md#cheap-data-passing)): a tool result that became a large array of
-objects in the VM is read by walking cells in wasm memory, with no serialization step
-inside the VM ([the reader](host.md#values-out-the-reader)).
+That is what makes [passing data](goals.md#cheap-data-passing) out of the sandbox cheap:
+the host reads a large array of objects by walking cells in wasm memory, with no
+serialization inside the VM ([the reader](host.md#values-out-the-reader)).
 
 ## Trade-offs
 
@@ -163,10 +149,9 @@ inside the VM ([the reader](host.md#values-out-the-reader)).
 > or store. The cost: NaNs must be canonicalized wherever a computation could produce
 > one, and type tests decode bits instead of reading a tag field.
 
-> **Trade-off.** NaN-boxing over pointer tagging (V8's small integers). With a tagged
-> pointer word, every double that is not a small integer becomes a heap allocation.
-> Codemode scripts handle JSON with many non-integral numbers, and boxing them would put
-> pressure on the collector. NaN-boxing keeps every Number inline.
+> **Trade-off.** NaN-boxing over pointer tagging (V8's small integers). With tagged
+> pointers, every double that is not a small integer is a heap allocation, and codemode
+> scripts handle JSON full of them. NaN-boxing keeps every Number inline.
 
 ## Where to look
 
