@@ -2,7 +2,7 @@
 // in a djs VM. Values go in through the wire format (wire.ts) and come out through direct
 // heap reads (reader.ts).
 
-import { IN_PLACE_MIN, asciiInPlace, encode, stringInPlace } from "./wire.ts";
+import { IN_PLACE_MIN, asciiInPlace, encodeTransient, stringInPlace } from "./wire.ts";
 import { elasticStack, trapText } from "./trap.ts";
 import { djsExports } from "./abi.ts";
 import { Opaque, readValue } from "./reader.ts";
@@ -793,6 +793,9 @@ export class Sandbox {
   private dead: string | null = null;
   /** Deterministic mode: the VM's clock, moved only by async results (never backwards). */
   private clock: number | undefined;
+  /** `setClock`'s time zone offset (minutes east of UTC) and the time it is for. */
+  private tz = 0;
+  private tzAt = Number.NaN;
   /** The journal of the current run, being recorded or replayed (D1730). */
   private journal: Journal | null = null;
   /**
@@ -1815,7 +1818,7 @@ export class Sandbox {
   /** Copies bytes into the staging buffer. */
   private stage(bytes: Uint8Array): void {
     const at = this.x.djs_staging(bytes.length);
-    new Uint8Array(this.x.memory.buffer).set(bytes, at);
+    memoryBytes(this.x).set(bytes, at);
   }
 
   /** Stages `s` as UTF-8: a short one (names) encoded in place, without a copy. */
@@ -1827,7 +1830,7 @@ export class Sandbox {
     }
     // At most 3 bytes per UTF-16 unit.
     const at = this.x.djs_staging(3 * s.length);
-    return textEncoder.encodeInto(s, new Uint8Array(this.x.memory.buffer, at, 3 * s.length)).written;
+    return textEncoder.encodeInto(s, memoryBytes(this.x).subarray(at, at + 3 * s.length)).written;
   }
 
   /** Defines `name` on `obj`; `flags`: `DEFINE_ENUMERABLE`, `DEFINE_FREEZE`. */
@@ -1845,7 +1848,7 @@ export class Sandbox {
       const h = stringInPlace(this.x, this.vm, v);
       if (h !== 0) return h;
     }
-    const bytes = encode(v);
+    const bytes = encodeTransient(v);
     if (long) {
       const h = asciiInPlace(this.x, this.vm, v as string, bytes);
       if (h !== 0) return h;
@@ -2103,7 +2106,17 @@ export class Sandbox {
     const { now, timeZoneOffset } = this.opts;
     const ms = typeof now === "number" ? now : (now ?? Date.now)();
     this.x.vm_set_now(this.vm, ms);
-    this.x.vm_set_time_zone_offset(this.vm, timeZoneOffset ?? -new Date(ms).getTimezoneOffset());
+    let tz = timeZoneOffset;
+    if (tz === undefined) {
+      // The zone's offset of a second ago still holds (a slice runs longer than that with
+      // one anyway): a Date per slice was a few percent of a small host call (D3770).
+      if (!(ms >= this.tzAt && ms - this.tzAt < 1000)) {
+        this.tzAt = ms;
+        this.tz = -new Date(ms).getTimezoneOffset();
+      }
+      tz = this.tz;
+    }
+    this.x.vm_set_time_zone_offset(this.vm, tz);
   }
 
   /** Calls host function `fnId` with arguments read from the VM. */
@@ -2350,10 +2363,35 @@ function consoleArg(a: unknown): unknown {
   return a instanceof Opaque ? `[${a.className ?? a.type}]` : a;
 }
 
+// A DataView over a whole memory, kept until the memory grows: making one per read of the
+// out buffer was a sixth of a small host call (D3770).
+let viewOf: ArrayBufferLike | null = null;
+let viewOver: DataView | null = null;
+let bytesOver: Uint8Array | null = null;
+function memoryView(x: Exports): DataView {
+  const ab = x.memory.buffer;
+  if (ab !== viewOf) {
+    viewOver = new DataView(ab);
+    bytesOver = new Uint8Array(ab);
+    viewOf = ab;
+  }
+  return viewOver!;
+}
+
+/** The bytes of the whole memory, as `memoryView`. */
+function memoryBytes(x: Exports): Uint8Array {
+  memoryView(x);
+  return bytesOver!;
+}
+
 /** The first `n` u32 (LE) words of the out buffer, which need not be aligned. */
 function outWords(x: Exports, n: number): number[] {
-  const dv = new DataView(x.memory.buffer, x.djs_out_ptr(), 4 * n);
-  return Array.from({ length: n }, (_, i) => dv.getUint32(4 * i, true));
+  const w: number[] = [];
+  if (n === 0) return w;
+  const at = x.djs_out_ptr();
+  const dv = memoryView(x);
+  for (let i = 0; i < n; i++) w.push(dv.getUint32(at + 4 * i, true));
+  return w;
 }
 
 function outText(x: Exports): string {

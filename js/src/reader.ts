@@ -128,6 +128,18 @@ const hasNodeBuffer =
   NodeBuffer !== undefined &&
   typeof (NodeBuffer.from(new ArrayBuffer(2), 0, 2) as Partial<NodeBuffer>).latin1Slice === "function";
 
+// One Buffer over a whole memory, kept for the reads that follow (a host call's arguments,
+// then its next call's): making one per read was a tenth of a small host call (D3770).
+let bufferOf: ArrayBufferLike | null = null;
+let bufferOver: NodeBuffer | null = null;
+function wholeBuffer(ab: ArrayBufferLike): NodeBuffer {
+  if (ab !== bufferOf) {
+    bufferOver = NodeBuffer!.from(ab, 0, ab.byteLength);
+    bufferOf = ab;
+  }
+  return bufferOver!;
+}
+
 const utf16Decoder = new TextDecoder("utf-16le", { fatal: true, ignoreBOM: true });
 // "latin1" is windows-1252 in the Encoding standard. It agrees with Latin-1 everywhere but
 // 0x80..0x9F, so it is only used for data without bytes in that range.
@@ -198,9 +210,8 @@ export class LayoutMismatch extends Error {}
  * Checks that `memory` holds a djs heap with the layout this reader was generated for
  * (the magic and `LAYOUT_HASH` in the roots cell).
  */
-export function checkHeap(memory: Uint8Array): void {
+export function checkHeap(memory: Uint8Array, view = new DataView(memory.buffer, memory.byteOffset, memory.byteLength)): void {
   if (memory.length < cells.Roots.minSize) throw new LayoutMismatch("not a djs heap: too small");
-  const view = new DataView(memory.buffer, memory.byteOffset, memory.byteLength);
   if (view.getUint32(ROOTS_MAGIC, true) !== LAYOUT.magic) {
     throw new LayoutMismatch("not a djs heap: bad magic");
   }
@@ -230,7 +241,8 @@ export function readValue(
   value: bigint | readonly [number, number],
   opts: ReadOptions = {},
 ): unknown {
-  checkHeap(memory);
+  const view = new DataView(memory.buffer, memory.byteOffset, memory.byteLength);
+  checkHeap(memory, view);
   let lo: number, hi: number;
   if (typeof value === "bigint") {
     lo = Number(value & 0xffffffffn);
@@ -239,7 +251,7 @@ export function readValue(
     [lo, hi] = value;
   }
   const budget = opts.maxValues ?? 4 * (memory.length >>> 3) + 1_000_000;
-  const r = new Reader(memory, opts.atomCache ?? [], opts.portable === true, budget);
+  const r = new Reader(memory, view, opts.atomCache ?? [], opts.portable === true, budget);
   if (hi >>> 16 !== TAG_PREFIX) {
     const scratch = new DataView(new ArrayBuffer(8));
     scratch.setUint32(0, lo, true);
@@ -257,12 +269,13 @@ export function readValue(
 class Reader {
   mem: Uint8Array;
   view: DataView;
-  u16: Uint16Array | null;
-  /** u32 and f64 views over the arena when its base is 8-aligned (for element loops). */
-  w32: Uint32Array | null;
-  f64: Float64Array | null;
-  /** A Buffer over the arena, when running on node. */
+  /** The typed views below, made when first needed (most reads need none of them). */
+  private u16_: Uint16Array | null | undefined;
+  private w32_: Uint32Array | null | undefined;
+  private f64_: Float64Array | null | undefined;
+  /** A Buffer over the whole memory, when running on node; `base` is the arena's offset in it. */
   buf: NodeBuffer | null;
+  base: number;
   atoms: (string | undefined)[];
   atomEntries: number;
   atomBaseEntries: number;
@@ -273,21 +286,42 @@ class Reader {
   /** Values left in the budget. */
   budget: number;
 
-  constructor(mem: Uint8Array, atoms: (string | undefined)[], portable: boolean, budget: number) {
+  constructor(mem: Uint8Array, view: DataView, atoms: (string | undefined)[], portable: boolean, budget: number) {
     this.budget = budget;
     this.mem = mem;
-    this.view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
-    // Two-byte string data is 2-aligned within the arena; a view needs the base aligned too.
-    this.u16 = mem.byteOffset % 2 === 0 ? new Uint16Array(mem.buffer, mem.byteOffset, mem.length >> 1) : null;
-    const aligned = mem.byteOffset % 8 === 0;
-    this.w32 = aligned ? new Uint32Array(mem.buffer, mem.byteOffset, mem.length >>> 2) : null;
-    this.f64 = aligned ? new Float64Array(mem.buffer, mem.byteOffset, mem.length >>> 3) : null;
-    this.buf = hasNodeBuffer && !portable ? NodeBuffer!.from(mem.buffer, mem.byteOffset, mem.byteLength) : null;
+    this.view = view;
+    this.buf = hasNodeBuffer && !portable ? wholeBuffer(mem.buffer) : null;
+    this.base = mem.byteOffset;
     this.atoms = atoms;
     const table = this.view.getUint32(ROOTS_ATOMS, true);
     this.atomEntries = table === 0 ? 0 : this.view.getUint32(table + ATOMS_ENTRIES, true);
     this.atomBaseEntries = table === 0 ? 0 : this.view.getUint32(table + ATOMS_BASE_ENTRIES, true);
     this.atomBaseCount = table === 0 ? 0 : this.view.getUint32(table + ATOMS_BASE_COUNT, true);
+  }
+
+  /** A u16 view over the arena (two-byte string data is 2-aligned within it), if its base is 2-aligned. */
+  get u16(): Uint16Array | null {
+    const m = this.mem;
+    if (this.u16_ === undefined) this.u16_ = m.byteOffset % 2 === 0 ? new Uint16Array(m.buffer, m.byteOffset, m.length >> 1) : null;
+    return this.u16_;
+  }
+
+  /** u32 and f64 views over the arena when its base is 8-aligned (for element loops). */
+  get w32(): Uint32Array | null {
+    const m = this.mem;
+    if (this.w32_ === undefined) this.w32_ = m.byteOffset % 8 === 0 ? new Uint32Array(m.buffer, m.byteOffset, m.length >>> 2) : null;
+    return this.w32_;
+  }
+
+  get f64(): Float64Array | null {
+    const m = this.mem;
+    if (this.f64_ === undefined) this.f64_ = m.byteOffset % 8 === 0 ? new Float64Array(m.buffer, m.byteOffset, m.length >>> 3) : null;
+    return this.f64_;
+  }
+
+  /** Throws unless arena bytes [at, at + n) exist (the Buffer spans the whole memory). */
+  inArena(at: number, n: number): void {
+    if (at + n > this.mem.length) throw new RangeError("djs heap read: string data past the arena");
   }
 
   /** The value stored at arena offset `off`. */
@@ -395,7 +429,10 @@ class Reader {
       for (let i = 0; i < n; i++) s += String.fromCharCode(mem[at + i]);
       return s;
     }
-    if (this.buf !== null) return this.buf.latin1Slice(at, at + n);
+    if (this.buf !== null) {
+      this.inArena(at, n);
+      return this.buf.latin1Slice(this.base + at, this.base + at + n);
+    }
     if (n < SHORT) return fromCodes(mem, at, n);
     const bytes = mem.subarray(at, at + n);
     // Without bytes in 0x80..0x9F, windows-1252 is Latin-1.
@@ -411,7 +448,10 @@ class Reader {
   }
 
   utf16(at: number, n: number): string {
-    if (this.buf !== null && n > TINY) return this.buf.ucs2Slice(at, at + 2 * n);
+    if (this.buf !== null && n > TINY) {
+      this.inArena(at, 2 * n);
+      return this.buf.ucs2Slice(this.base + at, this.base + at + 2 * n);
+    }
     const u16 = this.u16;
     if (u16 === null) {
       const copy = new Uint16Array(n);

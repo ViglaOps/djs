@@ -313,9 +313,41 @@ class Encoder {
  * Anything else, and cycles, throw a TypeError naming the path. `toJSON` is not called.
  */
 export function encode(value: unknown, buffer?: Uint8Array): Uint8Array {
-  const e = new Encoder(buffer);
+  return run(new Encoder(buffer), value);
+}
+
+/** The Encoder `encodeTransient` reuses: its buffer, key table and stack. */
+let spare: Encoder | null = null;
+/** The largest buffer `spare` keeps; a larger one goes back to the default size. */
+const SPARE_MAX = 64 * 1024;
+
+/**
+ * Like `encode`, but into a buffer that the next call reuses: the bytes are valid until
+ * then. Saves a small value the allocations of a fresh encoder (a buffer, a key table and
+ * views), about a tenth of a small host call (D3770).
+ */
+export function encodeTransient(value: unknown): Uint8Array {
+  // Taken while in use: a getter that encodes meanwhile gets a fresh encoder.
+  const e = spare ?? new Encoder();
+  spare = null;
+  e.pos = 0;
+  e.depth = 0;
+  e.keys.clear();
+  try {
+    return run(e, value);
+  } finally {
+    e.stack.length = 0;
+    spare = e.buf.length <= SPARE_MAX ? e : null;
+  }
+}
+
+function run(e: Encoder, value: unknown): Uint8Array {
   e.ensure(4);
-  e.buf.set([0x44, 0x4a, 0x57, VERSION], 0);
+  const b = e.buf;
+  b[0] = 0x44;
+  b[1] = 0x4a;
+  b[2] = 0x57;
+  b[3] = VERSION;
   e.pos = 4;
   try {
     e.value(value);
