@@ -3,19 +3,15 @@
 A Rust program embeds djs natively, without wasm, through the
 [`crates/djs-embed`](../../crates/djs-embed) crate: a server that runs user-supplied
 JavaScript policies on each request, a tool that evaluates configuration scripts, any
-host that wants a small sandboxed interpreter in its own process. The crate has its own
-version and an API that exposes nothing of the engine's internals, so the engine can
-change underneath it. Its crate documentation
+host that wants a small sandboxed interpreter in its own process. The API exposes none
+of the engine's internals. Its crate documentation
 ([`crates/djs-embed/src/lib.rs`](../../crates/djs-embed/src/lib.rs)) is the reference;
 this page is the overview.
 
-> **In short.** The host compiles its setup (host functions, data, scripts and modules)
-> once into an image of a VM after that setup. Each call runs in an instance made from
-> the image by copying it, or in one reset to it. A call is stepped in slices:
-> the host answers host calls, starts async work while the script waits, and gets the
-> settled value of the function's promise as typed data. Fuel, memory and a deadline
-> bound every call, and no script can catch them; every failure is one error type, and a
-> bug in the engine poisons only the instance it happened in.
+> **In short.** The host compiles its setup once into an image. Each call runs in an
+> instance copied from the image, or reset to it, and is stepped in slices while the host
+> answers host calls. Fuel, memory and a deadline bound every call, every failure is one
+> error type, and an engine bug poisons only its own instance.
 
 ## Images
 
@@ -33,28 +29,28 @@ let image = Image::builder()
 ```
 
 A syntax error, a module that cannot be loaded or linked, or a top-level exception fails
-the build, so a bad policy is rejected
-when it is loaded rather than on its first request. The builtins are frozen by default:
-a script cannot patch `Array.prototype` or `JSON` to influence the next call. The
-image is the VM's heap at the end of setup: immutable, shared by reference
-counting, safe to use from any thread. It lives in memory only; building it again from
-the sources is how a host gets it back.
+the build, so a bad policy is rejected when it is loaded, not on its first request.
+Setup code must not call host functions. The builtins are frozen by default
+(`frozen_builtins(false)` turns that off), so a script cannot patch `Array.prototype` or
+`JSON` to influence the next call. Setup has its own heap cap and fuel budget
+(`memory`, `fuel`; 64 MiB and 10⁹ by default).
 
-An instance starts from it by copying the image: there is no parsing, no compiling and
-no setup code to run, so making one costs about as much as copying a few hundred
-kilobytes. Resetting an instance copies the image into the heap memory the instance
-already has, which also saves the allocation. A host chooses per use:
+The image is the VM's heap at the end of setup ([images](images.md)): immutable, shared
+by reference counting, and safe to use from any thread. It lives in memory only;
+building it again from the sources is how a host gets it back.
 
-- **A fresh or reset instance per call.** Nothing of one call is visible to the next,
-  and results do not depend on which instance served a call.
-- **A long-lived instance.** Globals persist from call to call, so a script can cache
-  or count. Calls are cheaper by the reset, but the state is per instance.
+An instance starts by copying the image, with no parsing, compiling or setup code, so
+making one costs about as much as copying a few hundred kilobytes. `reset` copies the
+image into the heap memory the instance already has, which also saves the allocation. A
+host chooses per use:
 
-A reset keeps the heap memory as large as calls grew it, so the next call does not
-allocate again. A pool that does not want an instance to hold on to what one large call
-needed (a big request body) reads `heap_size` after the reset and gives the rest back
-with `shrink_heap`; the instance then holds what a fresh one does and grows again when a
-call needs it.
+- A fresh or reset instance per call: nothing of one call is visible to the next.
+- A long-lived instance: globals persist from call to call, so a script can cache or
+  count, and calls skip the reset.
+
+A reset keeps the heap memory as large as calls grew it. A pool that does not want an
+instance to hold on to what one large call needed calls `shrink_heap` after the reset;
+the instance then holds what a fresh one does and grows again when a call needs it.
 
 ## Calls
 
@@ -85,22 +81,21 @@ let decision = loop {
 };
 ```
 
-- **Done.** The call settled. For an `async` function this is when its promise settled,
-  however many times the script waited on the host before. The value is kept safe from
-  the collector until the next call starts. Async host calls that nothing awaited any
-  more are dropped with the rest of the call.
-- **A host call.** A sync host function was called, and the script waits for the answer
-  at the call: for short, bounded work such as parsing or logging.
-- **Wait.** The script waits on async host functions: each call returned a promise and
-  the script went on until nothing else could run. The step lists the calls made since
+- `Done`: the call settled. For an `async` function that is when its promise settled.
+  The value stays readable until the next call starts. Async host calls nothing awaits
+  any more are dropped with the rest of the call.
+- `HostCall`: a sync host function was called, and the script waits at the call for the
+  answer. Use these for short, bounded work such as parsing or logging.
+- `Wait`: the script waits on async host functions. The step lists the calls made since
   the last wait; the host starts their work and answers them in any order, at any time.
   Each answer settles its promise as a separate task, in the order the host delivered
-  them, so the script's view does not depend on how the host's work interleaved.
-- **Yield.** A slice of fuel is used up. The host can give its thread to other work and
-  step again; a slow script never holds a worker for long.
+  them.
+- `Yield`: a slice of fuel is used up. The host can give its thread to other work and
+  step again, so a slow script never holds a worker for long.
 
-For a host that answers everything at once (no I/O), `call` runs this loop with a
-closure and returns the result as data.
+For a host that answers everything at once, with no I/O, `call` runs this loop with a
+closure and returns the result as data. `abort` abandons a call in progress. The VM
+reads no clock of its own: `set_now` sets the time `Date` sees.
 
 ## Modules
 
@@ -122,68 +117,63 @@ let mut vm = image.instantiate(Limits::default())?;
 vm.start_export("policy.js", "onRequest", &[Value::Data(&request)])?;
 ```
 
-A **synthetic module** has no source: its exports are host functions, answered by id like
-any other, and plain data. Modules import it by its exact key. Every other import goes
-to the image's **loader**, a trait with two calls, one that resolves a specifier
-against the importing module's key and one that returns a key's source, JavaScript,
-TypeScript or JSON. A JSON module is imported `with { type: "json" }` and has the parsed
-text as its default export: policy data in its own file. The crate's in-memory map is one: its keys are names such as
-`lib/hosts.js`, and `./` and `../` specifiers are taken relative to the importer's key.
-The engine itself reads no files.
+A synthetic module has no source: its exports are host functions, answered by id like
+any other, and plain data, and modules import it by its exact key. Every other import
+goes to the image's loader, a trait with two calls: one resolves a specifier against the
+importing module's key, the other returns a key's source as JavaScript, TypeScript or
+JSON. A JSON module is imported `with { type: "json" }` and has the parsed text as its
+default export. The crate's `ModuleMap` is an in-memory loader whose keys are names such
+as `lib/hosts.js`, with `./` and `../` taken relative to the importer's key. The engine
+itself reads no files. `Source::typescript_module` makes a setup module TypeScript.
 
 Setup loads the module and everything it imports, links the graph (a missing export
-fails the build) and evaluates it, so the image holds the evaluated graph and an
-instance starts with it, without running module code again. `start_export` and
-`call_export` call an exported function as `start` and `call` call a global one, and
-`export` reads an export's current value.
+fails the build) and evaluates it, so an instance starts with the evaluated graph.
+`start_export` and `call_export` call an exported function as `start` and `call` call a
+global one, and `export` reads an export's current value.
 
 An `import()` in a module or a script goes to the same loader. The instance answers it
-inside `step`, between two slices, so the host sees no step for it: the graph is loaded,
-compiled and linked, then evaluated, and the promise gets the namespace; a module that
-cannot be found, does not compile or throws rejects it instead. Modules loaded this way
-stay in the instance until it is reset. Loading and compiling run no JavaScript, so they
-use no fuel, but they count against the heap cap.
+inside `step`, between two slices, and settles the promise with the namespace, or
+rejects it when the module cannot be found, does not compile or throws. Modules loaded
+this way stay in the instance until it is reset. Loading and compiling use no fuel, but
+they count against the heap cap.
 
 ## Values
 
-Arguments and answers go in as typed values: undefined, null, booleans, numbers,
-strings, text as UTF-8 bytes, bytes (which become a `Uint8Array`), arrays and objects of
-such values, plain data (`Data`, an owned tree of the same) and wire bytes, djs's binary
-encoding of the same values. Arrays and objects of values borrow their parts, so a host
-passes a request head built from the strings it already holds, with no allocation per
-header; the VM builds the objects straight in its heap, as it does for a `Data` tree.
-A string or byte slice is copied into the VM's heap once, and ASCII is copied as it is:
-text given as bytes (a body) is checked and copied in one pass, and invalid UTF-8 in it
-becomes U+FFFD. The heap is a single block of memory that the VM owns and moves as it
-grows, so the VM cannot wrap a host's buffer in place: bytes are always that one copy.
+Arguments and answers go in as `Value`s: undefined, null, booleans, numbers, strings,
+text as UTF-8 bytes (`Utf8`, with invalid sequences replaced by U+FFFD), bytes (a new
+`Uint8Array`), arrays and objects of values, plain data (`Data`, an owned tree of the
+same) and wire bytes, djs's binary encoding of the same values
+([the wire format](host.md#values-in-the-wire-format)). Arrays and objects of values
+borrow their parts, so a host passes a request head built from the strings it already
+holds, with no allocation per header; the VM builds the objects straight in its heap.
+Strings and bytes are copied into the heap once. The VM owns its heap as one block that
+moves as it grows ([the arena](arena.md)), so it cannot wrap a host's buffer in place.
 
-Values come out as references into the heap: a host call's arguments and a call's
+Values come out as `ValueRef`s into the heap: a host call's arguments and a call's
 result. A string reads as `&str` straight from the heap when it is ASCII and in one
-piece, and is converted otherwise; a `Uint8Array` reads as a `&[u8]` slice of the heap.
-`to_data` and `to_wire` read plain data without running any JavaScript, so a script
-cannot run code during the read: they take primitives, arrays, `Uint8Array`s and plain
-objects (with their own enumerable data properties, in order), and refuse everything
-else with an error that names where it was found, such as
-`cannot encode a function at $.headers[2]`. That covers accessors, proxies, class
-instances, `Map`, `Date`, symbols, BigInts and cycles. A result object is therefore
-exactly what the script built, and a host never parses JSON text.
+piece, and a `Uint8Array` as a `&[u8]` slice. `to_data` and `to_wire` read plain data
+without running any JavaScript: primitives, arrays, `Uint8Array`s and plain objects with
+their own enumerable data properties, in order. Everything else is refused with an error
+that names where it was found, such as `cannot encode a function at $.headers[2]`: that
+covers accessors, proxies, class instances, `Map`, `Date`, symbols, BigInts and cycles.
+A result object is what the script built, and a host never parses JSON text.
 
 ## Limits
 
-Each instance has its budgets: a heap cap, fuel per call, the fuel per slice, and an
-optional wall-clock deadline per call. None of them can be caught or evaded by a script.
-Fuel and the deadline are checked between slices, outside the script. Reaching the heap
-cap ends the run on the spot, before any `catch` or `finally` block can run, so a policy
-cannot swallow its own exhaustion and carry on with a decision; this is the same limit
-as for other hosts, with the catchable form turned off (see
-[Limits and resource control](limits.md#memory)). The deadline is also there for the
-host to read while it awaits async work, so that slow I/O cannot outlast the call.
+`Limits`, given to `instantiate` and changed with `set_limits`, holds an instance's
+budgets: a heap cap (default 64 MiB), fuel per call (default 50 million), fuel per slice
+(default 200,000) and an optional wall-clock deadline per call. A script can neither
+catch nor evade them. Fuel and the deadline are checked between slices. Reaching the
+heap cap ends the run on the spot, before any `catch` or `finally` block can run, so a
+policy cannot swallow its own exhaustion and carry on with a decision
+([limits](limits.md#memory)). `deadline()` gives the host the call's deadline to use
+while it awaits async work, so slow I/O cannot outlast the call.
 
 ## Failures
 
 Every outcome that is not a settled value is an error, and the call is then over: the
-VM is idle, its pending host calls are gone, and the instance takes the next call. The
-host can treat all of them alike, and fail closed:
+VM is idle, its pending host calls are gone, and the instance takes the next call. A
+host can treat all of them alike and fail closed:
 
 | outcome | error |
 | --- | --- |
@@ -196,23 +186,25 @@ host can treat all of them alike, and fail closed:
 | the host misused the API | `Usage` |
 | a bug in djs | `Panicked`, then `Poisoned` |
 
-An instance that failed may hold half-updated globals; a host that reuses instances
-resets one after a failure. A bug in the engine shows as a panic, which the crate
-catches at every entry into the engine. It poisons that instance (drop it and make a new
-one) and nothing else: djs keeps no state outside the VM's own heap, so the image and
-every other instance are untouched. This relies on Rust's default unwinding panics; a
-program built to abort on panic ends instead.
+Building an image can also fail with `Syntax` (a source did not compile) or `Load` (the
+loader could not supply a module).
+
+An instance that failed may hold half-updated globals, so a host that reuses instances
+resets one after a failure. The crate catches a panic at every entry into the engine. It
+poisons that instance (drop it and make a new one) and nothing else: djs keeps no state
+outside the VM's own heap. This needs Rust's default unwinding panics; a program built
+with `panic = "abort"` ends instead.
 
 ## Threads
 
-An image is shared across threads freely. An instance serves one call at a time and
-can move between threads, between calls or between steps of one call, which is what an
-async host does when a task resumes on another worker. Parallel calls take one instance
-each.
+An `Image` is `Send + Sync` and shared across threads freely. An `Instance` is `Send`:
+it serves one call at a time and can move between threads between calls or between
+steps of one call, as an async task does when it resumes on another worker. Parallel
+calls take one instance each.
 
 ## Adding it to a project
 
-djs is not on crates.io yet, so a project depends on the repository: by path while it
+djs publishes no crates, so a project depends on the repository: by path while it
 develops against a local checkout, and by a pinned revision otherwise:
 
 ```toml
@@ -225,33 +217,28 @@ opt-level = 1
 ```
 
 The profile line is for debug builds: unoptimized, the engine runs several times slower.
-The crate's one feature is `unicode`, on by default: Unicode property escapes in regular
-expressions and `String.prototype.normalize`, about 60 KB of native code. The engine's
-other build options (snapshots, the compile cache) stay off, since an
-embedder does not use them. What the build pulls in at run time is four crates of the
-repository, the engine, its base image, its math functions and the embedding crate,
-and no third-party crate.
+The crate's API changes with djs, so pin a revision. Its one feature is `unicode`, on by
+default: Unicode property escapes in regular expressions and `String.prototype.normalize`,
+about 60 KB of native code. At run time the build pulls in four crates of the repository
+(the engine, its base image, its math functions and the embedding crate) and no
+third-party crate.
 
 The engine is plain Rust with no C code and no target-specific build step, so it
-cross-compiles with nothing but a linker for the target, for example `zig cc` for
-static linux-musl binaries. The base image, the engine's realm with all builtins that
-every image of a setup starts from, is made at build time on the build machine and embedded;
-its format is the same on every target (little-endian cells, 32-bit offsets, the same
-math results), so a cross build embeds exactly the image the target would have made.
-[`scripts/cross-check.sh`](../../scripts/cross-check.sh) checks this: it builds a small
-program for aarch64 and x86_64 macOS and linux-musl, runs each (x86_64 macOS under
-Rosetta, linux in a container), and compares their output, the embedded image and an
-image each makes itself.
+cross-compiles with nothing but a linker for the target, for example `zig cc` for static
+linux-musl binaries. The base image, the realm with all builtins that every image starts
+from, is made at build time on the build machine. Its format is the same on every target
+(little-endian cells, 32-bit offsets, the same math results), so a cross build embeds the
+image the target would have made. [`scripts/cross-check.sh`](../../scripts/cross-check.sh)
+checks this on aarch64 and x86_64 macOS and linux-musl.
 
 ## Costs
 
 [`crates/djs-embed/examples/hooks-bench/main.rs`](../../crates/djs-embed/examples/hooks-bench/main.rs)
 measures a network hook: a shim of about 330 lines that gives policies `Request`,
-`Response` and `Headers` over three host functions (URL parsing, the body as an async
-read, logging), a request head with eight headers going in as borrowed values, and the
-decision coming out as plain data. `cargo run --release -p djs-embed --example
-hooks-bench -- 10000` prints the table. On an Apple M-series machine shared with other
-work (load average 30 to 70), the median per call was:
+`Response` and `Headers` over three host functions, a request head with eight headers
+going in as borrowed values, and the decision coming out as plain data
+(`cargo run --release -p djs-embed --example hooks-bench -- 10000`). The median per call
+on an Apple M-series machine:
 
 | policy | instance | median | fuel |
 | --- | --- | ---: | ---: |
@@ -264,20 +251,12 @@ work (load average 30 to 70), the median per call was:
 | 64 KiB body read and searched | long-lived | 26 µs | 1,158 |
 
 The same allowlist as a native Rust closure takes 1 µs. Compiling the shim and a policy
-into an image takes about 6 ms, and the image is 237 KiB. Where the time goes:
-
-- **The script.** Running the policy and the shim is most of every call: about 60% of
-  the empty policy (wrapper objects, private fields, the promise chain) and 75% of the
-  header policy, at roughly 4 to 5 ns per unit of fuel. A policy written with plain
-  loops costs less than one built on iterators and sorting.
-- **A fresh or reset instance** costs one copy of the image, about 3 µs for this
-  one: the copy runs at memory speed, and a smaller setup makes a smaller image. A
-  long-lived instance skips it.
-- **Values in and out** take well under a microsecond for a request head and its
-  decision: no buffer in between, no JSON.
-- **Bytes and text** are one copy into the heap, plus a check for text. A long-lived
-  instance that takes large bodies collects garbage every few calls, and each
-  collection reads all of the image's memory.
+into an image takes about 6 ms, and the image is 237 KiB. Most of every call is running
+the script, at roughly 4 to 5 ns per unit of fuel, so a policy written with plain loops
+costs less than one built on iterators and sorting. A fresh or reset instance adds one
+copy of the image, about 3 µs here. Values in and out take well under a microsecond for
+a request head and its decision. A long-lived instance that takes large bodies collects
+garbage every few calls, and each collection reads all of the image's memory.
 
 ## Where to look
 
@@ -285,16 +264,14 @@ into an image takes about 6 ms, and the image is 237 KiB. Where the time goes:
   with an example that
   [`crates/djs-embed/tests/it/example.rs`](../../crates/djs-embed/tests/it/example.rs)
   runs.
-- [`crates/djs-embed/examples/cross_check.rs`](../../crates/djs-embed/examples/cross_check.rs):
-  the program the cross-build check runs on each target.
 - [`crates/djs-embed/src/instance.rs`](../../crates/djs-embed/src/instance.rs): the call
   protocol and the failure handling.
 - [`crates/djs-embed/tests/it/failures.rs`](../../crates/djs-embed/tests/it/failures.rs):
   each failure mode.
 - [`crates/djs-embed/examples/hooks-bench/shim.js`](../../crates/djs-embed/examples/hooks-bench/shim.js):
-  the hook shim the benchmark runs, an example of a host environment written in
-  JavaScript over a few host functions.
+  the benchmark's shim, a host environment written in JavaScript over a few host
+  functions.
+- [`crates/djs-embed/examples/cross_check.rs`](../../crates/djs-embed/examples/cross_check.rs):
+  the program the cross-build check runs on each target.
 - [`crates/djs-core/src/wire/encode.rs`](../../crates/djs-core/src/wire/encode.rs): the
-  reading of plain data out of the heap;
-  [`crates/djs-core/src/wire/writer.rs`](../../crates/djs-core/src/wire/writer.rs): the
-  Rust encoder of the wire format.
+  reading of plain data out of the heap.

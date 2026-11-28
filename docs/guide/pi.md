@@ -1,72 +1,71 @@
 # djs in pi
 
 djs was built for pi, a coding agent, whose **codemode** lets the model write a small
-JavaScript program that calls pi's tools instead of calling them one at a time. pi runs
-those programs on QuickJS, compiled to wasm. This page shows how pi's durable code mode
-runs them on djs instead, how djs compares on pi's workloads, and how another agent host
-could wire djs up the same way. It is the one page of the guide about a particular host;
-everywhere else, hosts are described in general.
+JavaScript or TypeScript program that calls pi's tools, instead of calling them one at a
+time. pi's released codemode runs those programs on QuickJS compiled to wasm. Its
+codemode package on djs runs each one as a host-driven run of a plain `Sandbox`, and its
+durable code mode keeps a waiting script as a snapshot. This page shows that setup, how
+djs compares on pi's workloads, and how another agent host can do the same.
 
-> **In short.** pi's durable code mode runs each script as a host-driven run of a plain
-> `Sandbox`: no prelude, every tool and output helper a host function with a stable
-> identity, and the latest snapshot of the idle run is the script's state.
+> **In short.** Every script is a [host-driven run](js-api.md#runs-the-host-drives) with
+> no prelude: tools and output helpers are host functions with stable names, so no code
+> of pi's sits in the VM or in a snapshot. The latest snapshot of the idle run, with its
+> deliveries, is the script's state.
 
-## Durable code mode on host-driven runs
+## Codemode on host-driven runs
 
-pi's durable code mode, being built on djs, drops the prelude altogether: a script runs as
-a [host-driven run](js-api.md#runs-the-host-drives) of a plain `Sandbox`, and everything it
-can reach outside the language is a host function named by a stable identity. No code
-of pi's sits in the VM, so none is in a snapshot.
-
-- **One module.** pi's code mode (the coding agent's, rollups) and its durable code mode
-  load the same file, the package's one module: it has
-  [snapshots](snapshots.md), so the durable mode writes its snapshots in the VM the
-  script runs in, and the other modes carry them unused.
-- **Tools and globals are async host functions** with identities such as `tools.read`,
+- **One module.** Every codemode host in pi, the coding agent's, rollups and the durable
+  code mode, loads the package's one module, which has [snapshots](snapshots.md). Hosts
+  that do not persist runs never take one.
+- **Tools and globals are async host functions** with names such as `tools.read`,
   `searchTools` or `@mcp/github#search_issues`, bound as the `tools` namespace, as
   globals, or as exports of host modules. The run never calls them: they show up in
-  `run.calls`, and pi answers each one as a nested task of its own, keyed by the call's
-  id, so that a call can outlive the process that issued it.
+  `run.calls`, and pi settles each by its id. The durable code mode runs each call as a
+  nested task of its own, keyed by the call's id, so a call can outlive the process that
+  issued it.
 - **Output and the store are sync host functions** (`text`, `image`, `store`, `load`,
   `console.*`); their checks and limits live on pi's side. `exit()` throws `RunExit`, so
   the script cannot catch it.
 - **MCP servers are host modules** (`modules`): a script imports their tools
   (`import { search_issues } from "@mcp/github"`) after reading the module's `.d.ts`,
-  which pi writes from the same descriptor, and `tools.*` stays for pi's own tools.
-- **`ALL_TOOLS` is host data** (`values`): a snapshot names it instead of carrying the tool
-  list, and the resuming process gives it again.
-- **The JSON boundary** makes what a script passes to tools, stores and returns what
-  pi's prelude made of it: JSON, with a `TypeError` at the call for a cycle or a BigInt.
-  The output and store functions are left out of it (`jsonBoundary: { except }`), so pi
-  formats `NaN`, errors and maps itself, as the prelude did. Errors of tools carry their
-  `structuredOutput` into the script's `catch`.
-- **What the model sees** of a failure comes from the run as data: a thrown error's
-  name, message and stack, and `console` arguments as host values. The `tools` namespace
-  is frozen, lists its tools, reaches a tool by its own name too (`aliases`), and a
-  misspelled tool throws pi's hint at the read (`missingMember`). A script ends when its
-  body does: calls still running then are in `run.dropped`, and pi cancels them.
-- **Saving.** Before a call leaves the VM, and before the script parks to wait for a
-  person or a slow job, pi writes the idle run as a snapshot (`run.snapshot()`), with
-  the output and store writes so far. A restart or a wake, maybe weeks later, loads it
-  with `loadSnapshot` and the same scope, finds each open call's task by its id and goes
-  on. The latest snapshot is the script's state. The namespaces with their aliases and hints, `ALL_TOOLS`, the converting
-  functions and the imported modules are named in the snapshot and are the resuming
-  sandbox's own, and the fuel used travels with it. djs's tests move every harvested
-  script of pi's through a snapshot at each of its idle points in this setup. [Later
-  builds](snapshots.md#later-builds) says what a snapshot relies on: an upgrade of djs
-  that compiles a waiting function differently refuses the snapshots waiting in it, with
-  the reason. For that case a run can be made deterministic and its results kept with
-  its snapshots, so that a refused snapshot's run is begun again from its script and
-  results in the new build ([determinism](determinism.md#when-a-snapshot-is-refused)).
-- **Steps.** pi runs code mode on its own thread, so each `advance` is bounded:
-  `yieldMs` keeps pi responsive while a script computes, and pi's abort signal stops
-  the step.
+  which pi writes from the same descriptor.
+- **`ALL_TOOLS` is host data** (`values`): a snapshot names it instead of carrying the
+  tool list, and the resuming process gives it again.
+- **The JSON boundary** gives tools and the run's result JSON values, with a `TypeError`
+  at the call for a cycle or a BigInt. `text`, `image` and `store` are left out
+  (`jsonBoundary: { except }`), so `text(NaN)` prints `NaN` and `store()` reports what
+  JSON cannot hold. A tool's error carries its `structuredOutput` into the script's
+  `catch`.
+- **The `tools` namespace** is frozen, lists its tools, reaches a tool by its own name
+  too (`aliases`), and a misspelled tool throws pi's hint, with the close matches, at the
+  read (`missingMember`). Builtins are frozen, and scripts compile as TypeScript.
+- **A script ends when its body does.** Calls still running then are in `run.dropped`,
+  and pi cancels them. Unhandled rejections are ignored: the result is what counts.
+- **Steps.** Each `advance` is bounded: `yieldMs` (10 ms) keeps pi's thread responsive
+  while a script computes, and pi's abort signal stops the step.
+
+## Saving and resuming
+
+Before a call leaves the VM, and before the script parks to wait for a person or a slow
+job, the durable code mode writes the idle run as a snapshot (`run.snapshot()`), with
+the output and store writes so far. A restart or a wake, maybe weeks later, loads it with
+`loadSnapshot` and the same scope, finds each open call's task by its id, and goes on.
+The namespaces, `ALL_TOOLS`, the JSON boundary's functions and the imported modules are
+named in the snapshot and are the resuming sandbox's own, and the fuel used travels with
+it. djs's tests move every harvested script of pi's through a snapshot at each of its
+idle points in this setup ([`js/test/pi-setup.ts`](../../js/test/pi-setup.ts)).
+
+Every run is deterministic from its start, and each save keeps the run's deliveries
+beside the snapshot. A newer djs that compiles a waiting function differently refuses
+the snapshot ([later builds](snapshots.md#later-builds)); pi then begins the script
+again from its code and deliveries, and the run is back where it was
+([determinism](determinism.md#when-a-snapshot-is-refused)). If that diverges too, the
+call ends with an error that gives both reasons.
 
 ## pi's workloads on djs
 
-Speed, measured in machine instructions for the same workloads on djs-wasm and on the
-QuickJS build pi uses (lower is better; "a pi-like script" is a typical codemode
-script):
+Speed in machine instructions for the same workloads on djs-wasm and on the QuickJS
+build pi uses (lower is better; "a pi-like script" is a typical codemode script):
 
 <!-- gen:status speed -->
 | workload | djs-wasm | quickjs-wasi | ratio |
@@ -88,8 +87,7 @@ Machine instructions per workload (`scripts/perf/w/`), measured at edd129067f,
 2026-11-21; lower is better.
 <!-- /gen -->
 
-The measurements behind this section, from `tests/scores/status.tsv`
-(`scripts/status.py speed`):
+The measurements that name pi, from `tests/scores/status.tsv`:
 
 <!-- gen:status recorded -->
 | measurement | value | measured at |
@@ -100,25 +98,23 @@ The measurements behind this section, from `tests/scores/status.tsv`
 
 ## Wiring up another agent host
 
-An agent host that wants djs for its codemode builds on the `Sandbox`:
+An agent host that wants djs for its codemode builds on the `Sandbox` the same way:
 
-1. **Tools as async host functions.** Give each tool a name (`tools.search`) and make it
-   an async host function, so a script can run several at once
-   (`Promise.all(queries.map(tools.search))`). Bind them as a `tools` namespace, or as
-   exports of host modules ([host functions](js-api.md#host-functions)).
-2. **Output as sync host functions.** Helpers such as `text(...)` that only record
-   output are sync host functions: cheap, and they keep the order of output.
-3. **Limits.** Choose a heap cap, a fuel budget and a slice ([limits](limits.md)); in a
-   host-driven run, bound each step with a signal, a fuel budget and yields to your
-   event loop ([bounded steps](js-api.md#runs-the-host-drives)).
-4. **Frozen builtins** instead of a lockdown in a prelude: a script that writes a builtin
-   fails at the write, and the run stays one a snapshot can hold.
-5. **Persistence.** Drive the run yourself, as pi's durable code mode does: when the
-   agent must wait long (a person, a slow job), write the idle run as a snapshot with
-   the open calls' state, and load it later with `loadSnapshot`
-   ([snapshots](snapshots.md)). Make it deterministic and keep its deliveries too, and
-   a snapshot a newer djs refuses can be run again from its script
+1. Make each tool an async host function with a name such as `tools.search`, so a
+   script can run several at once (`Promise.all(queries.map(tools.search))`). Bind them
+   as a `tools` namespace or as exports of host modules
+   ([host functions](js-api.md#host-functions)).
+2. Make helpers that only record output, such as `text(...)`, sync host functions: they
+   are cheap and keep the order of output.
+3. Choose a heap cap, a fuel budget and a slice ([limits](limits.md)), and bound each
+   step of a host-driven run with a signal, a fuel budget and yields to your event loop
+   ([bounded steps](js-api.md#runs-the-host-drives)).
+4. Use `frozenBuiltins` instead of a lockdown in a prelude: a script that writes a
+   builtin fails at the write, and the run stays one a snapshot can hold.
+5. Use `jsonBoundary` to give tools JSON without a prelude that stringifies arguments
+   ([the JSON boundary](js-api.md#the-json-boundary)).
+6. To persist runs, drive them yourself: when the agent must wait long, write the idle
+   run as a snapshot with the open calls' state and load it later
+   ([snapshots](snapshots.md)). Make the run deterministic and keep its deliveries, so a
+   snapshot a newer djs refuses can be run again from its script
    ([determinism](determinism.md#when-a-snapshot-is-refused)).
-6. **Values at the boundary.** `jsonBoundary` gives tools JSON, as a prelude that
-   stringifies arguments would, without a prelude ([the JSON
-   boundary](js-api.md#the-json-boundary)).
