@@ -320,11 +320,38 @@ impl Heap {
         let size = Bytes::DATA
             .cell_size(len)
             .ok_or(super::HeapError::OutOfMemory)?;
+        // The data written once, not zeroed first.
+        let bytes =
+            self.alloc_cell_init(super::CellKind::Bytes, size, Bytes::DATA.at(0, 0), data)?;
+        self.uint8_array_over(bytes, len, buffer_proto, proto)
+    }
+
+    /// Like [`Heap::new_uint8_array`] with `len` zero bytes, for an embedder that writes
+    /// them in place (D3770): also the arena offset of the data, which stays valid until
+    /// something else allocates.
+    pub fn reserve_uint8_array(
+        &mut self,
+        len: u32,
+        buffer_proto: Option<Obj>,
+        proto: Option<Obj>,
+    ) -> Result<(Obj, u32), super::HeapError> {
+        let size = Bytes::DATA
+            .cell_size(len)
+            .ok_or(super::HeapError::OutOfMemory)?;
         let bytes = self.alloc_cell(super::CellKind::Bytes, size)?;
+        let o = self.uint8_array_over(bytes, len, buffer_proto, proto)?;
+        Ok((o, Bytes::DATA.at(bytes, 0)))
+    }
+
+    /// The ArrayBuffer over Bytes cell `bytes` of `len` bytes and a Uint8Array over all of it.
+    fn uint8_array_over(
+        &mut self,
+        bytes: u32,
+        len: u32,
+        buffer_proto: Option<Obj>,
+        proto: Option<Obj>,
+    ) -> Result<Obj, super::HeapError> {
         self.arena_mut().set(bytes, Bytes::LEN, len);
-        self.arena_mut()
-            .slice_mut(Bytes::DATA.at(bytes, 0), len)
-            .copy_from_slice(data);
         let buffer = self.alloc_object(ObjectClass::ArrayBuffer, buffer_proto, 2)?;
         self.set_object_slot(buffer, 0, Value::internal(bytes));
         self.set_object_slot(buffer, 1, Value::UNDEFINED);

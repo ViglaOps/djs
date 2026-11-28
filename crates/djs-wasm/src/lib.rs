@@ -1057,6 +1057,25 @@ pub extern "C" fn vm_string_reserve(vm: u32, len: u32, two_byte: u32) -> u32 {
     })
 }
 
+/// A handle to a new Uint8Array over a fresh ArrayBuffer of `len` zero bytes for the host
+/// to fill in place (D3770), or 0 if the heap is full; the out buffer holds the arena
+/// offset of its data (add `vm_arena_ptr`). The host fills it before its next call into
+/// the module. A large host Uint8Array so skips the staging copy.
+pub extern "C" fn vm_bytes_reserve(vm: u32, len: u32) -> u32 {
+    with(|s| {
+        let slot = s.slot(vm);
+        let heap = slot.vm.heap_mut();
+        let bp = intrinsic(heap, Intrinsic::ArrayBufferProto).as_object();
+        let p = intrinsic(heap, Intrinsic::Uint8ArrayProto).as_object();
+        let Ok((o, at)) = heap.reserve_uint8_array(len, bp, p) else {
+            return 0;
+        };
+        let h = slot.handle(Value::object(o));
+        s.set_out_words(&[at]);
+        h
+    })
+}
+
 /// A handle to a new Error of `kind` (0 Error, 1 TypeError, 2 RangeError, 3
 /// ReferenceError, 4 SyntaxError, 5 InternalError) with message staging[0..msg_len].
 pub extern "C" fn vm_new_error(vm: u32, kind: u32, msg_len: usize) -> u32 {
@@ -1560,6 +1579,7 @@ ops! {
     60 djs_snapshot_needs(a);
     #[cfg(feature = "docs")] 61 djs_snapshot_describe(a);
     #[cfg(feature = "docs")] 62 djs_snapshot_inspect(a);
+    63 vm_bytes_reserve(a, b);
 }
 
 // ---- Logical snapshots (D3700, D3720) ---------------------------------

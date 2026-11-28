@@ -516,6 +516,7 @@ interface Exports {
   vm_define(vm: number, obj: number, nameLen: number, value: number, flags?: number): number;
   vm_decode_wire(vm: number, len: number): number;
   vm_string_reserve(vm: number, len: number, twoByte: number): number;
+  vm_bytes_reserve(vm: number, len: number): number;
   vm_new_error(vm: number, kind: number, msgLen: number): number;
   vm_handle_bits(vm: number, h: number): void;
   vm_handle_free(vm: number, h: number): void;
@@ -1847,6 +1848,15 @@ export class Sandbox {
     if (long) {
       const h = stringInPlace(this.x, this.vm, v);
       if (h !== 0) return h;
+    }
+    if (v instanceof Uint8Array && v.length >= IN_PLACE_MIN) {
+      // Copied once, straight into a reserved Uint8Array (D3770): no wire buffer or staging.
+      const h = this.x.vm_bytes_reserve(this.vm, v.length);
+      if (h !== 0) {
+        const at = this.x.vm_arena_ptr(this.vm) + outWords(this.x, 1)[0];
+        memoryBytes(this.x).set(v, at);
+        return h;
+      }
     }
     const bytes = encodeTransient(v);
     if (long) {

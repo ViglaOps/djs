@@ -453,6 +453,26 @@ test("large host strings land in the heap in place, one-byte and two-byte (D2551
   sb.dispose();
 });
 
+test("large host Uint8Arrays land in the heap in place (D3770)", async () => {
+  const big = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) & 0xff);
+  const cases = [big, big.subarray(1000, 1000 + 1024), new Uint8Array(1023).fill(9), new Uint8Array(0)];
+  const sb = await Sandbox.create({ functions: { get: (i: unknown) => cases[i as number] } });
+  for (let i = 0; i < cases.length; i++) {
+    const b = cases[i];
+    const sum = b.reduce((a, x) => (a + x) | 0, 0);
+    const r = sb.run(
+      `const a = get(${i}); const c = get(${i}); const sum = a.reduce((s, x) => (s + x) | 0, 0); a[0] ^= 1; ` +
+        "return [a.length, a.buffer.byteLength, a.byteOffset, sum, c[0], Object.getPrototypeOf(a) === Uint8Array.prototype, a.buffer instanceof ArrayBuffer]",
+    ) as unknown[];
+    assert.deepEqual(r, [b.length, b.length, 0, sum, b.length ? b[0] : undefined, true, true], `case ${i}`);
+    assert.deepEqual(sb.run(`return get(${i})`), b, `case ${i} back`);
+  }
+  // Survives a collection with its contents.
+  sb.run(`globalThis.keep = get(0); for (let i = 0; i < 2000; i++) globalThis.junk = new Array(100).fill(i);`);
+  assert.deepEqual(sb.run("return keep"), big);
+  sb.dispose();
+});
+
 test("slices of a long text reach the host and survive snapshots (D2542)", async () => {
   const text = Array.from({ length: 200 }, (_, i) => `line ${i} `.padEnd(60, "x")).join("\n");
   const seen: unknown[] = [];
