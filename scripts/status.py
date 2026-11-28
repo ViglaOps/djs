@@ -46,6 +46,10 @@ usage:
                                       js/bench/engines/traps.ts once: per engine and runaway
                                       case its outcome, error, cause, time, memory and whether
                                       a fresh VM still runs (outcomes, not timings: one run)
+  scripts/status.py tarballs          the npm tarball (with its dependencies) of every engine of
+                                      the benchmarks page that ships through npm, from npm's
+                                      cache by package-lock.json's integrity hashes, and its
+                                      unpacked size; djs's from scripts/npm-pack.sh
   scripts/status.py all               size, speed, startup, bounds, heap, engines, bench
   scripts/status.py set [--at WHEN] KEY VALUE...
                                       record values measured elsewhere, for example
@@ -352,6 +356,8 @@ def engines(only=None):
             for w, x in e["workloads"].items():
                 put(f"{k}/{w}/run-ms", x["runMs"])
                 put(f"{k}/{w}/memory", x["memory"])
+                # The V8 heap engine (psychoscript): everything the run allocated too.
+                put(f"{k}/{w}/allocated", x.get("allocated"))
     new = {}
     for k, xs in vals.items():
         v = median(xs)
@@ -456,10 +462,74 @@ def traps(only=None):
             for m in ("outcome", "error", "cause"):
                 new[f"{k}/{c}/{m}"] = x[m] or "-"
             new[f"{k}/{c}/ms"] = round(x["ms"], 1)
-            for m in ("memory", "rss"):
+            for m in ("memory", "heap", "rss"):
                 if x[m] is not None:
                     new[f"{k}/{c}/{m}"] = int(x[m])
             new[f"{k}/{c}/fresh"] = 1 if x["fresh"] else 0
+    return new
+
+
+# The npm packages each engine of the benchmarks page installs (with their dependencies in
+# js/bench/engines/package-lock.json; optional ones, monty's native builds, left out).
+TARBALLS = {
+    "quickjs-wasi": ["quickjs-wasi"],
+    "quickjs-emscripten": ["quickjs-emscripten-core", "@jitl/quickjs-wasmfile-release-sync"],
+    "quickjs-emscripten-ng": ["quickjs-emscripten-core", "@jitl/quickjs-ng-wasmfile-release-sync"],
+    "monty": ["@pydantic/monty"],
+    "psychoscript": ["psychoscript"],
+}
+
+
+def tarballs():
+    """`engines/<engine>/tarball-bytes` and `tarball-unpacked` for every npm engine and djs,
+    and `engines/monty/native-tarball-bytes`: the native package npm also fetches for
+    this platform, which the wasm build does not need."""
+    import base64
+    import json
+    subprocess.run([os.path.join(ROOT, "scripts/bench-engines.sh"), "--setup"], cwd=ROOT, check=True)
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                            capture_output=True, text=True, check=True).stdout.strip()
+    npm = os.path.join(os.environ.get("DJS_ENGINES", os.path.join(os.path.dirname(common), "vendor/engines")), "npm")
+    lock = json.load(open(os.path.join(ROOT, "js/bench/engines/package-lock.json")))["packages"]
+    cache = subprocess.run(["npm", "config", "get", "cache"], capture_output=True, text=True, check=True).stdout.strip()
+
+    def tarball(name):
+        entry = lock[f"node_modules/{name}"]
+        alg, b64 = entry["integrity"].split("-", 1)
+        h = base64.b64decode(b64).hex()
+        f = os.path.join(cache, "_cacache/content-v2", alg, h[:2], h[2:4], h[4:])
+        if not os.path.exists(f):
+            subprocess.run(["npm", "cache", "add", f"{name}@{entry['version']}"], check=True, capture_output=True)
+        return os.path.getsize(f)
+
+    def unpacked(d):
+        return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs)
+
+    def closure(names):
+        seen = []
+        todo = list(names)
+        while todo:
+            n = todo.pop()
+            if n not in seen:
+                seen.append(n)
+                todo += list(lock[f"node_modules/{n}"].get("dependencies", {}))
+        return seen
+    new = {}
+    for e, names in TARBALLS.items():
+        pkgs = closure(names)
+        new[f"engines/{e}/tarball-bytes"] = sum(tarball(n) for n in pkgs)
+        new[f"engines/{e}/tarball-unpacked"] = sum(unpacked(os.path.join(npm, "node_modules", n)) for n in pkgs)
+        print(f"{e}: {', '.join(pkgs)}", file=sys.stderr)
+    native = [k[len("node_modules/"):] for k, v in lock.items()
+              if k.startswith("node_modules/@pydantic/monty-") and os.path.isdir(os.path.join(npm, k))]
+    if native:
+        new["engines/monty/native-tarball-bytes"] = sum(tarball(n) for n in native)
+    out = os.path.join(ROOT, "work/scratch/status-engines/npm")
+    r = subprocess.run([os.path.join(ROOT, "scripts/npm-pack.sh"), "--out", out], cwd=ROOT,
+                       capture_output=True, text=True, check=True)
+    tgz = r.stdout.strip().splitlines()[-1]
+    new["engines/djs/tarball-bytes"] = os.path.getsize(tgz)
+    new["engines/djs/tarball-unpacked"] = json.load(open(os.path.join(out, "pack.json")))[0]["unpackedSize"]
     return new
 
 
@@ -509,6 +579,8 @@ def main():
     elif args[0] == "traps":
         subprocess.run([os.path.join(ROOT, "scripts/bench-engines.sh"), "--setup"], cwd=ROOT, check=True)
         save(rows, traps(only_engines(args)))
+    elif args[0] == "tarballs":
+        save(rows, tarballs())
     elif args[0] == "ops":
         build()
         save(rows, ops())
