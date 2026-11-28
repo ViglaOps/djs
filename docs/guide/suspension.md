@@ -1,20 +1,16 @@
 # Suspension
 
-A codemode script may loop forever by mistake, wait minutes for a tool, or be cancelled.
-The host must be able to take control back at any moment. The goal to [suspend
-anywhere](goals.md#suspend-anywhere) means that execution can stop **between any two
-instructions**: in the middle of a `map` callback, inside a getter, in a promise job,
-three generators deep, and continue later in the same process. This chapter shows what
-stops a run, what a stop looks like inside the engine, how host calls, the job queue,
-generators, async functions and builtins fit in, and how a run that waits is kept beyond
-the process.
+A codemode script may loop forever by mistake, wait minutes for a tool, or be cancelled,
+so the host must be able to take control back at any moment. To [suspend
+anywhere](goals.md#suspend-anywhere), execution can stop between any two instructions,
+even inside a `map` callback, a getter, a promise job or three generators deep, and
+continue later.
 
 > **In short.** `run` executes until its fuel is used up, a sync host function is
-> called, or nothing is left to do, and then returns a status. Every piece of state is
-> already in the arena, so a stop is just a return: nothing to unwind, nothing to save.
-> Fuel is charged before each instruction and in proportion to the work inside builtins,
-> an overshoot carries to the next run, and generators and async functions suspend by
-> copying their frame into a heap object.
+> called, or nothing is left to do, and then returns a status. All state is already in the
+> arena, so a stop is a plain return. Fuel is charged per instruction and for the work
+> inside builtins. Generators and async functions suspend by copying their frame into a
+> heap object.
 
 ## What a stop looks like
 
@@ -30,15 +26,14 @@ The host calls `run` with an amount of fuel. It returns one of:
 | `HostOutOfMemory` | the host allocator refused memory | discards the call; the VM is still usable |
 
 Whatever the status, the interpreter has written its registers to the `Interp` cell, and
-the arena is a complete description of the VM ([one arena](arena.md)). Copying it gives
-an image, and a fresh VM restored from that image in the same process continues exactly
-where the old one stopped. The stress tests rely on it: they stop runs every few
-instructions and continue each in a VM restored from its image ([how djs is
-tested](testing.md)). A host has no need to: a stopped run goes on in the same VM, and one
-that must outlive the process is written as a [snapshot](snapshots.md). Every output
-on these pages comes from a VM that was stopped every 50 units of fuel and continued; on
-the docs site, the *Suspend* tab of a live example shows the slices of a run in your
-browser.
+the arena is a complete description of the VM ([one arena](arena.md)). A copy of it is an
+image, and a VM restored from that image in the same process continues where the old one
+stopped. The stress tests stop runs every few instructions and continue each in a VM
+restored from its image ([how djs is tested](testing.md)). A host normally continues in
+the same VM, and writes a [snapshot](snapshots.md) for a run that must outlive the
+process. Every output in this guide comes from a VM that was stopped every 50 units of
+fuel and continued; on the docs site, the status line under a live example's output says
+how many fuel slices its run took in your browser.
 
 ```js live
 const words = ["fuel", "frames", "arena", "image"];
@@ -57,108 +52,103 @@ console.log(lengths.join(" "), lengths.reduce((a, b) => a + b, 0));
 
 ## Fuel
 
-Fuel is a counter in the run loop. What it costs a script, and how a host sets slices and
-budgets, is on [limits](limits.md#fuel); this section is about where the engine charges
-it.
+Fuel is a counter in the run loop. How a host sets slices and budgets is on
+[limits](limits.md#fuel); this section is about where the engine charges it.
 
 - **Every instruction** subtracts the fuel of its cost class (0 to 5, from the
   instruction table) before it runs, and the loop checks the counter at every
-  instruction boundary. The tight inner loop for the hottest instructions charges and
-  checks exactly the same way, so it is invisible in fuel.
+  instruction boundary. The tier-0 loop for the hottest instructions charges and checks
+  the same way.
 - **Leaf intrinsics** charge for the work they do: a string copy for its units,
   `JSON.parse` for the bytes it reads, the regex matcher for each step.
 - **Native builtins**, the generated Rust state machines, charge 4 per loop back-edge
   and 2 per call they make.
-- **Resuming** a generator or async function charges for the slots it copies back.
+- **Suspending and resuming** a generator or async function charges one unit per 8
+  slots of the frame it copies.
 
-So fuel bounds the *work* a slice does, not its instruction count.
+Fuel therefore bounds the work a slice does, not its instruction count.
 
 An instruction is charged before it runs, so a slice can end below zero when its last
 instruction was expensive. `run` stores that overshoot in the heap as a debt
-(`Interp::FUEL_DEBT`), and the next run pays it first; a debt larger than the next
-slice stops that run at once and carries the rest. Once the VM is done or idle nothing
-is owed, since those states do not depend on how the run was sliced. The result: a
-budget of a million fuel stops at the same instruction whether it is given as one run or
-as a thousand slices of a thousand, with or without images in between.
+(`Interp::FUEL_DEBT`), and the next run pays it first. Once the VM is done or idle,
+nothing is owed. So a budget of a million fuel stops at the same instruction whether it
+is given as one run or as a thousand slices of a thousand, with or without images in
+between.
 
 > **Trade-off.** A fuel counter over preemption. Native engines stop a script from
-> outside: a watchdog thread, a signal, an interrupt flag. In wasm there are no signals,
-> and the only way to stop a module from another thread is to terminate it, which loses
-> the run. A counter needs nothing from the platform, costs a subtraction and a compare
-> per instruction, and makes the stopping point a function of the program, which
-> [determinism](determinism.md) needs. The cost: fuel only approximates time, the
-> weights are coarse, and every native operation must charge for its work or it becomes
-> a way to stall the host. A host that needs a time limit reads its clock between slices
-> ([limits](limits.md#time)).
+> outside with a watchdog thread, a signal or an interrupt flag. Wasm has no signals, and
+> stopping a module from another thread means terminating it. A counter costs a
+> subtraction and a compare per instruction, needs nothing from the platform, and makes
+> the stopping point a function of the program, which [determinism](determinism.md)
+> needs. The cost: fuel only approximates time, and every native operation must charge
+> for its work or it becomes a way to stall the host. A host that needs a time limit
+> reads its clock between slices ([limits](limits.md#time)).
 
 ## Safepoints
 
 Fuel can stop a run at any instruction boundary. Garbage is collected only at
-**safepoints**, the boundaries where the interpreter checks whether a collection is
-pending: backward jumps, frame entry, returns, the loop back-edges of native builtins,
-and the handler of an out-of-memory error. At a safepoint every live value is on the
-value stack or in a heap cell; the interpreter flushes its registers, clears the stack
-above its top so that popped values keep nothing alive, collects, and re-derives its
-cached offsets into the code and the stack. Between safepoints allocation only bumps
-([the arena](arena.md#allocation-is-a-bump)), which is what lets Rust code keep heap
-values in local variables.
+**safepoints**, where the interpreter checks whether a collection is pending: backward
+jumps, frame entry, returns, the loop back-edges of native builtins, and the retry of an
+instruction that ran out of memory. There every live value is on the value stack or in a
+heap cell. The interpreter flushes its registers, clears the stack above its top so that
+popped values keep nothing alive, collects, and reloads its cached offsets into the code
+and the stack. Between safepoints allocation only bumps
+([the arena](arena.md#allocation-is-a-bump)), so Rust code can keep heap values in local
+variables.
 
-The start of a run is not a safepoint. A collection that became pending waits for the
-next safepoint in the program, so collection points depend only on the program, never on
-where a slice ended. That is why two runs with different slicing leave byte-identical
-images ([the garbage collector](gc.md#when-it-runs)).
+The start of a run is not a safepoint. A pending collection waits for the next safepoint
+in the program, so collection points depend only on the program and never on where a
+slice ended. Two runs with different slicing leave byte-identical images
+([the garbage collector](gc.md#when-it-runs)).
 
 ## Host calls
 
 A **sync** host function parks the VM. The call instruction copies the arguments into a
-pending host call record in the heap, pops the callee and the arguments, records which
-call the VM is parked on and where to continue, and `run` returns `HostCall`. The host
-reads the arguments, does whatever it needs (asynchronously on its side, if it likes),
-and resolves the call. The next `run` pushes the result where a JavaScript callee's
-return value would go and continues after the call instruction; an error result is
-thrown at the call, so the script can catch it.
+pending host call record in the heap, pops the callee and the arguments, records where
+to continue, and `run` returns `HostCall`. The host does whatever it needs, asynchronously
+on its side if it likes, and resolves the call. The next `run` pushes the result where a
+JavaScript callee's return value would go and continues after the call instruction. An
+error result is thrown at the call, so the script can catch it.
 
 An **async** host function does not park. The call creates a promise, records the call
-id, the function, the arguments and the promise in the pending host call table, and the
-script continues with the promise. The host collects new calls after each `run` and
-resolves them whenever their results arrive. A result does not settle its promise at
-once: it goes into an **inbox** in the heap, and the run loop takes it from there only
-when the job queue is empty, as the next section describes.
+in the pending host call table, and the script continues with the promise. The host
+collects new calls after each `run` and resolves them whenever their results arrive. A
+result goes into an **inbox** in the heap, and the run loop takes it from there only when
+the job queue is empty.
 
-Both kinds are heap state, so a VM that waits for ten tools is as complete a description
-of the run as any other stop. [The wasm boundary](host.md#host-calls) has the protocol
-from the host's side, and [the JavaScript interface](js-api.md#host-functions) how a
-`Sandbox` defines both kinds.
+Both kinds are heap state, so a VM waiting for ten tools is as complete a description of
+the run as any other stop. [The wasm boundary](host.md#host-calls) has the protocol from
+the host's side, and [the JavaScript interface](js-api.md#host-functions) how a `Sandbox`
+defines both kinds.
 
 ## The job queue
 
 Promise reactions run as **jobs**, and so does every resumption of an async function
-after an `await`. The queue is a value array hanging off the `Roots` cell; each
-entry is a function and four arguments, and a job runs in a frame of its own like any
-call, so it can run out of fuel halfway as well. The run loop works like an event loop:
+after an `await`. The queue is a value array referenced from the `Roots` cell, each entry
+a function and four arguments. A job runs in a frame of its own like any call, so it can
+run out of fuel halfway. The run loop works like an event loop:
 
-1. When the entry call returns, `run` takes the oldest job and runs it, and so on until
-   the queue is empty.
+1. When the entry call returns, `run` runs the oldest job, and so on until the queue is
+   empty.
 2. With the queue empty, it notes unhandled rejections, then takes the oldest result
    from the inbox and settles its promise, which queues the reactions, and goes back to
-   step 1. One result at a time, each followed by everything it triggers, like an I/O
-   callback.
+   step 1. One result at a time, each followed by everything it triggers.
 3. With the queue and the inbox empty, it returns `Done` or `Threw` if no async call is
    pending, else `Idle`.
 
-So what a script does depends on the order of the results, never on when they arrived
-relative to the fuel slices. A host that delivers the same results in the same order
-gets the same run, which [deterministic runs and replays](determinism.md) build on.
+What a script does depends on the order of the results, never on when they arrived
+relative to the fuel slices. A host that delivers the same results in the same order gets
+the same run ([deterministic runs and replays](determinism.md)).
 
 ## Generators and async functions
 
 A generator's frame must outlive the call that created it, and an async function's frame
-must survive every `await`. djs does not give them stacks of their own. When a generator
+must survive every `await`. djs gives them no stacks of their own. When a generator
 yields or an async function awaits, the interpreter copies the frame's slice of the value
 stack (callee, `this`, arguments, header, locals, operand stack) into a `Generator`
-object in the heap, and pops the frame. Resuming copies the slice back onto the top of
-the stack and rewrites the four header words that link it to its new caller. A frame
-holds no absolute stack positions besides those links ([the
+object in the heap and pops the frame. Resuming copies the slice back onto the top of the
+stack and rewrites the header words that link it to its new caller. A frame holds no
+other absolute stack positions ([the
 interpreter](interpreter.md#frames-on-the-value-stack)), so it can be resumed at any
 depth.
 
@@ -201,18 +191,16 @@ function 0.0 twice: params=1 locals=2 stack=2 captures=0
 
 In `twice`, `async_start` creates the function's result promise in a hidden local
 (`<state>`). The first `await` replaces it there with the async state object, which holds
-the promise, so a call that returns without awaiting allocates nothing but its promise.
-`await` saves the frame into the state, subscribes the state to the promise and returns the
-function's result promise to whoever ran the frame: the caller the first time, a job
-later. When the promise settles, a promise job resumes the state as the job's own
-bottom frame, and `await` pushes the value. The common cases need no builtin call: a
-promise made by `Promise` itself, or a value with no callable `then`, is subscribed by
-the instruction directly, and `async_return` of such a value settles the result promise
-in place. Only where the spec's steps could run user code, a `then` method or getter, a
-patched `constructor`, a Proxy, does `await` hand the value to the builtin `%AsyncAwait`
-in a tail call (and `async_return` to `%AsyncFunctionReturn`), so the order of jobs is
-the spec's in every case. Closures capture boxes and never point into frames, so
-nothing else has to change when a frame moves.
+the promise, so a call that returns without awaiting allocates only its promise. `await`
+saves the frame into the state, subscribes the state to the promise and returns the
+result promise to whoever ran the frame: the caller the first time, a job later. When the
+promise settles, a job resumes the state as its bottom frame, and `await` pushes the
+value. A promise made by `Promise` itself, or a value with no callable `then`, is
+subscribed by the instruction directly, and `async_return` settles the result promise in
+place. Only where the specification's steps could run user code (a `then` getter, a
+patched `constructor`, a Proxy) does `await` tail-call the builtin `%AsyncAwait` (and
+`async_return` `%AsyncFunctionReturn`), so the order of jobs is the specification's in
+every case.
 
 ```js live
 function* counter() {
@@ -235,56 +223,50 @@ console.log(squares.join(" "));
 <!-- /gen -->
 
 > **Trade-off.** Copying frames over a stack per generator. Separate stacks would make
-> yield and resume free, but a stack is a large growable region per generator, and the
-> collector and images would need to know about many of them. Copying keeps one value
-> stack and makes a suspended generator an ordinary heap object. The cost is a copy of
-> the frame on every `yield` and `await` and back on every resume, proportional to the
-> frame's size, which is small for the generators and async functions scripts write.
+> yield and resume free, but each would be a large growable region that the collector and
+> images must know about. Copying keeps one value stack and makes a suspended generator an
+> ordinary heap object. The cost is a copy of the frame on every `yield` and `await` and
+> back on every resume, which is small for the frames scripts write.
 
 ## Builtins in the middle
 
-The hardest stops are the ones inside builtins: a `map` over a million elements, a
-`sort` with a comparator, a regular expression that backtracks. The [leaf
-rule](builtins.md) handles the first two: hand-written Rust never runs user code, and a
-builtin that does is either bytecode or a generated state machine whose every resume
-point and loop back-edge is a place it can stop. The regex matcher keeps its
-backtracking state in the arena and can suspend in the middle of a match, so
-catastrophic backtracking runs out of fuel instead of hanging the host. The remaining
-leaf operations (a big `join`, `JSON.parse` of a large tool result) do not stop in the
-middle, but they are bounded by their input and charge fuel for it.
+The hardest stops are inside builtins: a `map` over a million elements, a `sort` with a
+comparator, a regular expression that backtracks. Hand-written Rust never runs user code
+([builtins](builtins.md)): a builtin that does is bytecode or a generated state machine,
+and can stop at every resume point and loop back-edge. The regex matcher saves its
+backtracking state in a heap cell when its fuel runs out, so catastrophic backtracking
+runs out of fuel instead of hanging the host. The remaining leaf operations, such as a
+big `join` or `JSON.parse` of a large tool result, do not stop in the middle, but they
+are bounded by their input and charge fuel for it.
 
 > **Trade-off.** Long leaf operations are not resumable. A 10 MB `JSON.parse` runs to
 > completion inside one instruction and then charges its fuel, overshooting the slice.
 > Making every leaf resumable would need a state machine per operation, as the regex
-> matcher has. Since the overshoot is carried as debt, the budget is still exact; only
-> the latency of one slice grows.
+> matcher has. Since the overshoot is carried as debt, the budget stays exact; only the
+> latency of one slice grows.
 
 ## Persisting a waiting run
 
-Suspension costs nothing inside a process, but an image is a poor way to keep a run
-beyond it: it holds the engine's own numbering (cell layouts, opcodes, internal ids),
-so it restores only into a djs that numbers everything the same way, and that numbering
-changes between builds ([images](images.md#what-an-image-depends-on)). A run that
-waits minutes for a tool or a person must survive restarts. That is
-[persistence](goals.md#persistence), and it uses a different form: a
-[**snapshot**](snapshots.md), the run's state as records with named fields, the
-builtins by name and the functions by their place in the script, checked by their
-bytecode hash when the loading engine compiles the script again.
+An image holds the engine's own numbering (cell layouts, opcodes, internal ids), so it
+restores only into the build that made it ([images](images.md#what-an-image-depends-on)).
+A run that waits minutes for a tool or a person must survive restarts and upgrades, which
+is [persistence](goals.md#persistence). For that djs writes a
+[snapshot](snapshots.md): the run's state as records with named fields, the builtins by
+name and the functions by their place in the script, checked by bytecode hash when the
+loading engine compiles the script again.
 
-A snapshot is taken only at an **idle point**: `run` returned `Idle`, no job is queued
-and no frame is on the stack. There, every suspended piece of the run is an async
-function or generator stopped at an `await` or `yield`, whose frame is a record in the
-heap, as this chapter showed, and whose code the loading engine finds again by its span
-of source text. A run in the middle of a computation has frames on the stack, which a
-snapshot does not hold; [idle points](snapshots.md#idle-points) says what a host does
-about that.
+A snapshot is taken at an **idle point**: `run` returned `Idle`, no job is queued and no
+frame is on the stack. Every suspended part of the run is then an async function or
+generator stopped at an `await` or `yield`, whose frame is a heap record and whose code
+the loading engine finds again by its span of source text. [Idle
+points](snapshots.md#idle-points) says what a host does about a run that is in the middle
+of a computation.
 
-On the docs site, a `debugger;` statement in a live example makes such an idle point:
-the page binds an async host function `debugger` that the statement awaits, so the run
-stops there and waits for it. The page then writes the run out as a snapshot, shows a
-pause line that gives the line and column where it stopped and the snapshot in the
-Snapshot tab ([what it shows](snapshots.md#a-run-that-waits)), and on Continue loads the
-snapshot into a fresh sandbox, which goes on from there:
+On the docs site, a `debugger;` statement in a live example makes such an idle point: the
+page binds an async host function `debugger` that the statement awaits. The page then
+writes the run out as a snapshot, shows where it stopped and the snapshot in the Snapshot
+tab ([what it shows](snapshots.md#a-run-that-waits)), and on Continue loads the snapshot
+into a fresh sandbox:
 
 ```js live
 let total = 0;
@@ -303,9 +285,9 @@ arena 15
 ```
 <!-- /gen -->
 
-The snapshot at the first pause holds the body's suspended frame, with `total` and
-`word`, and the loop's array iterator and its `next` on the operand stack, the open call
-of the pause, and the body named by its span and bytecode hash:
+The snapshot at the first pause holds the body's suspended frame with `total` and `word`,
+the loop's array iterator and its `next` on the operand stack, the open call of the pause,
+and the body named by its span and bytecode hash:
 
 <!-- gen:snapshot -->
 ```text
@@ -366,7 +348,7 @@ how djs stores it: 15 records, each a kind with named fields
   run loop, the statuses, fuel and its debt, safepoints, the job loop and the parking of
   sync host calls.
 - [`crates/djs-core/src/interp/run/hot.rs`](../../crates/djs-core/src/interp/run/hot.rs):
-  the inner loop for the hottest instructions, with the same fuel checks.
+  the tier-0 loop, with the same fuel checks.
 - [`crates/djs-core/src/interp/run/native.rs`](../../crates/djs-core/src/interp/run/native.rs):
   native builtin frames, their back-edges and fuel.
 - [`crates/djs-core/src/interp/run/suspend.rs`](../../crates/djs-core/src/interp/run/suspend.rs):
