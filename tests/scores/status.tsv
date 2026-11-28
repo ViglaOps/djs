@@ -758,7 +758,6 @@ heap/literal4/shape	72.0	51646c9e90	2026-11-21
 heap/load	3.7	51646c9e90	2026-11-21
 heap/sandbox-memory	393216	51646c9e90	2026-11-21
 heap/string-10mib-memory	15990784	51646c9e90	2026-11-21
-heap/string-10mib-staged-memory	31981568	51646c9e90	2026-11-21
 native/arrays-x	3.74	35ed5ab789	2026-11-05
 native/foreach-x	2.1	35ed5ab789	2026-11-05
 speed/arrays/djs-wasm	5228.5	edd129067f	2026-11-21

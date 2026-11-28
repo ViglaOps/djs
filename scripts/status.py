@@ -249,8 +249,8 @@ def bounds():
 
 
 # wasm memory (bytes) of a fresh sandbox; after ten million one-character appends; after a
-# 10 MiB ASCII string came in as a parameter (straight into the arena) and one with a
-# single non-ASCII character (through the staging buffer).
+# 10 MiB ASCII string came in as a parameter and a two-byte one (both straight into the
+# arena, D3770).
 HEAP_JS = """
 import { readFileSync } from "node:fs";
 import { Sandbox } from "./js/src/sandbox.ts";
@@ -261,7 +261,7 @@ const out = [memory(fresh)];
 const append = new Sandbox({ module, memoryLimit: 2 ** 31 });
 append.run("function f() { let s = ''; for (let i = 0; i < 1e7; i++) s += 'x'; return s.length; } return f();");
 out.push(memory(append));
-for (const s of ["x".repeat(10 << 20), "\u00e9" + "x".repeat((10 << 20) - 1)]) {
+for (const s of ["x".repeat(10 << 20), "\u2014" + "x".repeat((10 << 20) - 1)]) {
   const sb = new Sandbox({ module, memoryLimit: 2 ** 31 });
   sb.run("return s.length", { s });
   out.push(memory(sb));
@@ -276,11 +276,11 @@ def heap():
     for line in out.splitlines():
         name, v = line.split("\t")
         new[f"heap/{name}"] = float(v)
-    fresh, append, ascii, staged = (int(x) for x in node("--input-type=module", "-e", HEAP_JS, WASM).split())
+    fresh, append, ascii, wide = (int(x) for x in node("--input-type=module", "-e", HEAP_JS, WASM).split())
     new["heap/sandbox-memory"] = fresh
     new["heap/append-10m-memory"] = append
     new["heap/string-10mib-memory"] = ascii
-    new["heap/string-10mib-staged-memory"] = staged
+    new["heap/string-10mib-two-byte-memory"] = wide
     return new
 
 

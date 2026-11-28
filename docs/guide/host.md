@@ -118,7 +118,7 @@ The shipped module has <!--n wasm/ops-->57<!--/n--> operations:
 | the base image | `djs_base_coded_ptr`, `djs_base_inject_ptr`, `djs_base_inject`, `djs_base_ptr`, `djs_base_len` ([below](#the-base-in-the-module)) |
 | VMs | `vm_new` (a heap cap; flag 1: frozen builtins), `vm_free`, `vm_arena_ptr`, `vm_arena_len`, `vm_collect` |
 | code | `vm_compile_file` (a Script, or a codemode body with parameter names, under the file name stack traces show; option bits for TypeScript and `debugger;` pauses) |
-| values in | `vm_decode_wire`, `vm_string_reserve`, `vm_global`, `vm_new_object`, `vm_define`, `vm_new_error` |
+| values in | `vm_decode_wire`, `vm_string_reserve`, `vm_bytes_reserve`, `vm_global`, `vm_new_object`, `vm_define`, `vm_new_error` |
 | values out | `vm_handle_bits` (a value's 64 bits, for the reader), `vm_display`, `vm_promise_state`, `vm_handle_free` |
 | running | `vm_call`, `vm_run`, `vm_fuel_used`, `vm_abort`, `vm_result`, `vm_outcome`, `vm_take_unhandled_rejections` |
 | host functions and calls | `vm_new_host_function`, `vm_new_async_host_function`, `vm_host_call`, `vm_host_call_info`, `vm_new_host_calls`, `vm_resolve_host_call`, `vm_resolve_host_call_at` |
@@ -259,22 +259,31 @@ passing](goals.md#cheap-data-passing)). The usual way, `JSON.stringify` on the h
 every string twice.
 
 djs uses its own binary format. [`js/src/wire.ts`](../../js/src/wire.ts) encodes a host
-value in one pass: tagged numbers (`int8`, `int32`, `float64`), strings as UTF-8 written
-with `TextEncoder.encodeInto`, arrays with their holes, objects with repeated keys
-interned in a key table, and `Uint8Array`s as raw bytes. The VM's decoder
-(`vm_decode_wire`) allocates every cell at its final size and transcodes UTF-8 to the
-VM's one-byte or two-byte strings in the same pass. It validates as it decodes: malformed
+value in one pass: tagged numbers (`int8`, `int32`, `float64`), strings, arrays with their
+holes, objects with repeated keys interned in a key table, and `Uint8Array`s as raw bytes.
+Short strings and keys go as UTF-8, written with `TextEncoder.encodeInto`. A string of
+1024 units or more goes the way both engines store it: as Latin-1 bytes when every unit
+fits in a byte, otherwise as UTF-16 units, each written by Node's `Buffer` at the speed of
+a memory copy. (A host without `Buffer`, such as a browser, uses UTF-8 for these too.)
+The VM's decoder (`vm_decode_wire`) allocates every cell at its final size; it copies
+Latin-1 and two-byte UTF-16 as they are and transcodes UTF-8 to the VM's one-byte or
+two-byte strings in the same pass. It validates as it decodes: malformed
 input is an error, never a corrupt heap. A Rust host writes the same format with its own
 encoder (the [Rust API](rust-api.md) uses it).
 
-A large ASCII string on its own skips the staging buffer; this is the common case for a
-tool result passed as JSON text. The host asks the VM for an empty one-byte string of
-that length (`vm_string_reserve`), finds its characters in the arena (16 bytes past the
-string's offset, which `vm_handle_bits` gives) and copies the encoded bytes there. That
-saves the staging copy and the transcode, and the staging buffer, which would otherwise
-keep the size of the largest result for the life of the instance, does not grow: a
-10 MiB result leaves a sandbox with <!--n heap/string-10mib-memory mib-->15.2 MiB<!--/n--> of wasm memory, against
-<!--n heap/string-10mib-staged-memory mib-->30.5 MiB<!--/n--> for one with a non-ASCII character, which goes through the wire.
+A large string or `Uint8Array` on its own skips the wire format and the staging buffer;
+this is the common case for a tool result passed as text. To tell a string's width, the
+host tests it against `/[^\x00-\xff]/`: on a string V8 stores one byte per unit the
+match fails without looking at the characters, on a two-byte one it stops at the first
+wide unit. The host asks the VM for an empty string of that length and width
+(`vm_string_reserve`), finds its characters in the arena (16 bytes past the string's
+offset, which `vm_handle_bits` gives) and writes the string there with `Buffer.write`: one
+copy, with no encoding on either side. A `Uint8Array` goes the same way into an empty one
+the VM made (`vm_bytes_reserve`, which reports where its bytes are). The staging buffer,
+which would otherwise keep the size of the largest result for the life of the instance,
+does not grow: a 10 MiB ASCII result leaves a sandbox with <!--n heap/string-10mib-memory mib-->15.2 MiB<!--/n--> of wasm
+memory, and a two-byte one <!--n heap/string-10mib-two-byte-memory mib-->25 MiB<!--/n-->. Without `Buffer`, only an ASCII string
+is copied in this way, from its UTF-8; the others go through the wire.
 
 > **Trade-off.** A binary format over JSON. In wasm the VM decodes it
 > <!--n wire/decode-vs-json-objects .1-->2.2<!--/n--> times as fast as it parses the same objects as JSON, and <!--n wire/decode-vs-json-string .0-->3<!--/n--> times as fast for one
