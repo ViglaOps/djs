@@ -57,6 +57,95 @@ that says why the snapshot holds it. Hovering a value lights up every place the 
 object is reached from. Below that come what the snapshot names instead of storing, its
 size, the records as djs stores them, and the bytes.
 
+### What the snapshot holds
+
+`describeSnapshot` and `djs describe` write what the Snapshot tab shows as text, here
+for the first pause:
+
+<!-- gen:snapshot -->
+```text
+example.js, paused at debugger; (2.6 KB, 21 records)
+
+a pause at debugger; (open call 1): the run waits until it is continued
+  · open call 1 is record #6 (HostCall), its promise #8
+  fetchPage(n = 1) is stopped at `debugger;` (line 3)
+       3 |   debugger;            // a tool call would wait here
+         |   ^
+    page = { n: 1, items: [10, 11] }
+    · activation #10 (Object.Generator, awaiting) continues at pc 45; its frame #11
+    · its frame holds callee, this, 1 argument, 2 locals, nothing on the operand stack
+    · its promise #12
+  the body is waiting for fetchPage, at `await fetchPage(n)` (line 8), halfway through
+    pages.push(…)
+       8 |   pages.push(await fetchPage(n));
+         |              ^
+    fetchPage = function fetchPage, pages = [], n = 1, items = undefined
+    · activation #17 (Object.Generator, awaiting) continues at pc 32; its frame #18
+    · its frame holds callee, this, 0 arguments, 5 locals, operand stack
+        Array.prototype.push, #20
+    · its promise #3
+  the run's result is a promise that is still pending
+    · promise #3 (Object.Promise), pending
+
+on the global object: console, debugger()
+named, not stored (a loading djs must have them):
+  the code of fetchPage and the body: the same bytecode, since they are stopped halfway
+    (checked by hash)
+  builtins every djs has: Object.prototype, Promise.prototype, %AsyncFunctionPrototype%,
+    Array.prototype, Array.prototype.push, Function.prototype
+  from the host: console, debugger()
+  · fetchPage is example.js 0..151, bytecode hash 1e85731ee0e5eed7
+  · the body is example.js 0..363, bytecode hash e12c4ee85db34661
+
+2.6 KB: 1.7 KB name the 11 kinds of data and their fields, so a later djs can read it;
+  370 bytes is the script's text, compiled again when the snapshot loads; 454 bytes is
+  the run's own data: 21 records and 12 strings; 49 bytes name what it refers to without
+  storing it: builtins, host values, functions.
+
+how djs stores it: 21 records, each a kind with named fields
+  #0 Patch.Global (17 B) the global object: props {console = console, debugger = debugger}
+  #1 Patch.GlobalLex (6 B) the global scope's let and const: (empty)
+  #2 Patch.SymbolRegistry (6 B) the Symbol.for registry: (empty)
+  #3 Object.Promise (10 B) the run's result: state pending
+  #4 ValueArray (2 B) rejections of the VM: (empty)
+  #5 ValueArray (4 B) hostCalls of the VM: VALUES [#6]
+  #6 HostCall (9 B) open call 1: ID 1, FN debugger, ARGS #7, PROMISE #8
+  #7 ValueArray (2 B) ARGS of #6: (empty)
+  #8 Object.Promise (11 B) the promise of debugger(): state pending, reactions #9
+  #9 ValueArray (7 B) reactions of #8: VALUES [undefined, #10, #10]
+  #10 Object.Generator (16 B) the activation of fetchPage(n = 1): state awaiting, frame #11, pc 45, hp…
+  #11 ValueArray (22 B) the frame of fetchPage(n = 1): VALUES [#13, undefined, 1, 0, 2, 29, 1, 0, unde…
+  #12 Object.Promise (11 B) the promise of fetchPage(n = 1): state pending, reactions #15
+  #13 Object.Function (8 B) function fetchPage: template code of fetchPage
+  #14 Object.Ordinary (16 B) page: props {n = 1, items = #16}
+  #15 ValueArray (7 B) reactions of #12: VALUES [undefined, #17, #17]
+  #16 Object.Array (12 B) page.items: elements [10, 11], length 2
+  #17 Object.Generator (16 B) the activation of the body: state awaiting, frame #18, pc 32, hp 2, prom…
+  #18 ValueArray (29 B) the frame of the body: VALUES [#19, undefined, 0, 0, 0, 0, 3, undefined, #17, …
+  #19 Object.Function (8 B) the body: template code of the body
+  #20 Object.Array (8 B) pages: length 0
+  bytes per section: types 1772, strings 154, builtins 7, intrinsics 1, host 5,
+    scripts 370, functions 29, records 228, vm 72
+```
+<!-- /gen -->
+
+The one open call is the pause itself. `fetchPage(1)` is stopped at its `debugger;` with
+its variable `page`. The body waits for it at `await fetchPage(n)`, and what it had
+already evaluated of `pages.push(...)`, the method and the array, sits on its operand
+stack. The body's promise is the run's result, still pending. That chain, from each open
+call through the activations that await it to the run's result, is what a waiting run
+looks like; with `Promise.all` several chains meet.
+
+Then come what a loading djs must have: the code of the two stopped functions (checked
+by hash), the builtins, and the host's `console` and `debugger`. In a snapshot this
+small, most bytes describe the record types so that a later djs can read them; the run's
+own data is a few hundred bytes. The indented `·` lines and the record list are the
+storage layer ([below](#what-a-snapshot-contains)).
+
+Each Continue resumes from the snapshot alone. A later snapshot grows with the run's
+data, not with the number of times the run was resumed, because a loaded run is the same
+heap the original was.
+
 ### The same steps as host code
 
 **Copy** gives the snapshot's bytes as base64, **Download** as a file, and **Link** puts
@@ -97,34 +186,6 @@ got page 3 of 3
 `djs resume` gives the loaded run the host values the site's examples have, `console`
 and `debugger`, so a snapshot from this page continues there. The second `resume` has
 no `--debugger`, so it runs through the remaining pauses.
-
-### What the snapshot holds
-
-`describeSnapshot` and `djs describe` write what the Snapshot tab shows as text, here
-for the first pause:
-
-<!-- gen:snapshot -->
-```text
-(the run ended without pausing)
-```
-<!-- /gen -->
-
-The one open call is the pause itself. `fetchPage(1)` is stopped at its `debugger;` with
-its variable `page`. The body waits for it at `await fetchPage(n)`, and what it had
-already evaluated of `pages.push(...)`, the method and the array, sits on its operand
-stack. The body's promise is the run's result, still pending. That chain, from each open
-call through the activations that await it to the run's result, is what a waiting run
-looks like; with `Promise.all` several chains meet.
-
-Then come what a loading djs must have: the code of the two stopped functions (checked
-by hash), the builtins, and the host's `console` and `debugger`. In a snapshot this
-small, most bytes describe the record types so that a later djs can read them; the run's
-own data is a few hundred bytes. The indented `·` lines and the record list are the
-storage layer ([below](#what-a-snapshot-contains)).
-
-Each Continue resumes from the snapshot alone. A later snapshot grows with the run's
-data, not with the number of times the run was resumed, because a loaded run is the same
-heap the original was.
 
 ## Restoring a snapshot here
 
