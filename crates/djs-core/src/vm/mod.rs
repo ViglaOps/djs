@@ -634,13 +634,13 @@ impl Vm {
         realm::new_error(&mut self.heap, kind, message)
     }
 
-    /// A one-byte string of `len` zero units for the embedder to fill in place (0162,
-    /// D2551): its code units are the `len` bytes at arena offset
-    /// [`Heap::str_data_offset`], one Latin-1 unit per byte, and the embedder fills them
-    /// before anything else allocates (which may move the arena). Saves a large host string
-    /// the staging copy and the transcode.
-    pub fn reserve_string(&mut self, len: u32) -> Result<Str, HeapError> {
-        self.heap.alloc_str_uninit(len, false)
+    /// A flat string of `len` zero units for the embedder to fill in place (0162, D2551,
+    /// D3770): its code units are at arena offset [`Heap::str_data_offset`], one Latin-1
+    /// unit per byte, or UTF-16LE pairs when `two_byte` (then it must end up holding a unit
+    /// above 0xFF), and the embedder fills them before anything else allocates (which may
+    /// move the arena). Saves a large host string the staging copy and the transcode.
+    pub fn reserve_string(&mut self, len: u32, two_byte: bool) -> Result<Str, HeapError> {
+        self.heap.alloc_str_uninit(len, two_byte)
     }
 
     /// Decodes a wire buffer (docs/wire.md) into a value of this VM's realm: objects and

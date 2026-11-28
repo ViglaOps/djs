@@ -328,20 +328,61 @@ export function encode(value: unknown, buffer?: Uint8Array): Uint8Array {
   return e.buf.subarray(0, e.pos);
 }
 
-/** Host strings from this length on go into the heap with `stringInPlace` (D2551). */
+/** Host strings from this length on go into the heap in place (D2551, D3770). */
 export const IN_PLACE_MIN = 1024;
 
-/** The exports `stringInPlace` uses (djs-wasm). */
+/** The exports the in-place paths use (djs-wasm). */
 export interface InPlaceExports {
   memory: WebAssembly.Memory;
   djs_out_ptr(): number;
   vm_arena_ptr(vm: number): number;
   vm_handle_bits(vm: number, h: number): void;
-  vm_string_reserve(vm: number, len: number): number;
+  vm_string_reserve(vm: number, len: number, twoByte: number): number;
 }
 
-/** Where a one-byte string cell's code units start. */
+/** Where a one-byte and a two-byte string cell's code units start. */
 const STR8_DATA = LAYOUT.cells.Str8.tail!.offset;
+const STR16_DATA = LAYOUT.cells.Str16.tail!.offset;
+
+// Node's Buffer writes both of V8's string representations at memcpy speed: "latin1" one
+// unit per byte, "utf16le" the units as they are (lone surrogates included).
+interface NodeBufferLike {
+  write(s: string, offset: number, length: number, encoding: "latin1" | "utf16le"): number;
+}
+const NodeBuffer = (globalThis as { Buffer?: { from(b: ArrayBufferLike): NodeBufferLike } }).Buffer;
+/** Whether `stringInPlace` can write strings (Node, Bun, Deno, Workers with Buffer). */
+export const canWriteInPlace = NodeBuffer !== undefined && typeof NodeBuffer.from(new ArrayBuffer(2)).write === "function";
+/**
+ * Matches a string that needs two bytes per unit. On a string V8 stores with one byte per
+ * unit the match fails without a scan (irregexp compiles the class away for one-byte
+ * subjects); on a two-byte one it stops at the first such unit.
+ */
+const WIDE = /[^\x00-\xff]/;
+
+/** The arena address of the data of string handle `h`. */
+function dataAt(x: InPlaceExports, vm: number, h: number, offset: number): number {
+  // The string's offset is its value's low word; views after the calls (memory may grow).
+  x.vm_handle_bits(vm, h);
+  const cell = new DataView(x.memory.buffer, x.djs_out_ptr(), 4).getUint32(0, true);
+  return x.vm_arena_ptr(vm) + cell + offset;
+}
+
+/**
+ * A handle to string `s` written straight into a reserved heap string of its width
+ * (D3770): one copy, at memcpy speed, with no wire encoding, staging or transcode, and the
+ * staging buffer does not grow to the string's size. 0 when this host has no Buffer
+ * (`canWriteInPlace`) or the reservation failed: then encode `s` and try `asciiInPlace`.
+ */
+export function stringInPlace(x: InPlaceExports, vm: number, s: string): number {
+  if (!canWriteInPlace) return 0;
+  const n = s.length;
+  const wide = WIDE.test(s);
+  const h = x.vm_string_reserve(vm, n, wide ? 1 : 0);
+  if (h === 0) return 0;
+  const at = dataAt(x, vm, h, wide ? STR16_DATA : STR8_DATA);
+  NodeBuffer!.from(x.memory.buffer).write(s, at, wide ? 2 * n : n, wide ? "utf16le" : "latin1");
+  return h;
+}
 
 /** The varint at `buf[at]`: its value and the offset after it. */
 function readVarint(buf: Uint8Array, at: number): [number, number] {
@@ -354,26 +395,22 @@ function readVarint(buf: Uint8Array, at: number): [number, number] {
 }
 
 /**
- * A handle to string `s` (`wire`, its `encode`d bytes) copied from the wire bytes straight
- * into a reserved heap string when it is ASCII (D2551): no staging copy and no transcode,
- * and the staging buffer does not grow to the string's size. 0 when it is not ASCII
- * (the UTF-8 is longer than `s`) or the reservation
- * failed: then stage `wire` as usual. Deciding from the encoding costs non-ASCII strings
- * nothing; encoding straight into the reservation (one copy fewer for ASCII) made them
- * pay a reservation, a second encoding and a second arena growth (D2551).
+ * Without Buffer: a handle to string `s` (`wire`, its `encode`d bytes) copied from the wire
+ * bytes straight into a reserved one-byte heap string when it is ASCII (D2551): no staging
+ * copy and no transcode. 0 when it is not ASCII (the UTF-8 is longer than `s`) or the
+ * reservation failed: then stage `wire` as usual. Deciding from the encoding costs
+ * non-ASCII strings nothing; encoding straight into the reservation (one copy fewer for
+ * ASCII) made them pay a reservation, a second encoding and a second arena growth (D2551).
  */
-export function stringInPlace(x: InPlaceExports, vm: number, s: string, wire: Uint8Array): number {
+export function asciiInPlace(x: InPlaceExports, vm: number, s: string, wire: Uint8Array): number {
   if (wire[4] !== Tag.STR_UTF8) return 0;
   const n = s.length;
   const [units, lenAt] = readVarint(wire, 5);
   const [bytes, data] = readVarint(wire, lenAt);
   if (units !== n || bytes !== n) return 0;
-  const h = x.vm_string_reserve(vm, n);
+  const h = x.vm_string_reserve(vm, n, 0);
   if (h === 0) return 0;
-  // The string's offset is its value's low word; views after the calls (memory may grow).
-  x.vm_handle_bits(vm, h);
-  const cell = new DataView(x.memory.buffer, x.djs_out_ptr(), 4).getUint32(0, true);
-  const at = x.vm_arena_ptr(vm) + cell + STR8_DATA;
+  const at = dataAt(x, vm, h, STR8_DATA);
   new Uint8Array(x.memory.buffer, at, n).set(wire.subarray(data, data + n));
   return h;
 }

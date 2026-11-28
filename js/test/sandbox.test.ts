@@ -439,7 +439,7 @@ test("a trap is a clean error and kills the sandbox", async () => {
   other.dispose();
 });
 
-test("large host strings land in the heap in place when ASCII (D2551), others through the wire", async () => {
+test("large host strings land in the heap in place, one-byte and two-byte (D2551, D3770)", async () => {
   const ascii = '{"k": "' + "abc".repeat(200_000) + '"}';
   const cases = [ascii, "x".repeat(1023), "y".repeat(1024), "é".repeat(5000), "a".repeat(3000) + "\u2014", "b".repeat(2000) + "\ud800"];
   const sb = await Sandbox.create({ functions: { get: (i: unknown) => cases[i as number] }, asyncFunctions: { later: async (i: unknown) => cases[i as number] } });

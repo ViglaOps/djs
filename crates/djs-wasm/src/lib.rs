@@ -40,7 +40,7 @@ use djs_core::vm::{Status, Vm, VmOptions};
 use djs_core::wire::{self, DecodeOptions};
 
 /// The ABI version, bumped on any incompatible change to the exports.
-pub const ABI_VERSION: u32 = 15;
+pub const ABI_VERSION: u32 = 16;
 
 /// `vm_run` results.
 pub mod status {
@@ -1041,16 +1041,16 @@ pub extern "C" fn vm_decode_wire(vm: u32, len: usize) -> u32 {
     })
 }
 
-/// A handle to a new one-byte string of `len` zero code units for the host to fill in
-/// place (D2551), or 0 if the heap is full or `len` too long. Its data is the `len` bytes
-/// at `vm_arena_ptr` + the string's offset (`vm_handle_bits`' low word) + 16, one
-/// Latin-1 unit per byte (an ASCII string's UTF-8 as is); the host fills them before its
-/// next call into the module. A large host string so skips the staging copy and the
-/// transcode.
-pub extern "C" fn vm_string_reserve(vm: u32, len: u32) -> u32 {
+/// A handle to a new string of `len` zero code units for the host to fill in place (D2551,
+/// D3770), or 0 if the heap is full or `len` too long: one-byte (Latin-1, one unit per
+/// byte) when `two_byte` is 0, otherwise two-byte (UTF-16LE), which must end up holding a
+/// unit above 0xFF. Its data is at `vm_arena_ptr` + the string's offset (`vm_handle_bits`'
+/// low word) + 16; the host fills it before its next call into the module. A large host
+/// string so skips the staging copy and the transcode.
+pub extern "C" fn vm_string_reserve(vm: u32, len: u32, two_byte: u32) -> u32 {
     with(|s| {
         let slot = s.slot(vm);
-        match slot.vm.reserve_string(len) {
+        match slot.vm.reserve_string(len, two_byte != 0) {
             Ok(str) => slot.handle(Value::string(str)),
             Err(_) => 0,
         }
@@ -1525,7 +1525,7 @@ ops! {
     25 vm_new_async_host_function(a, b, c);
     26 vm_define(a, b, c, d, e);
     27 vm_decode_wire(a, b);
-    28 vm_string_reserve(a, b);
+    28 vm_string_reserve(a, b, c);
     29 vm_new_error(a, b, c);
     30 vm_handle_bits(a, b);
     31 vm_handle_free(a, b);

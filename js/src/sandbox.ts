@@ -2,7 +2,7 @@
 // in a djs VM. Values go in through the wire format (wire.ts) and come out through direct
 // heap reads (reader.ts).
 
-import { IN_PLACE_MIN, encode, stringInPlace } from "./wire.ts";
+import { IN_PLACE_MIN, asciiInPlace, encode, stringInPlace } from "./wire.ts";
 import { elasticStack, trapText } from "./trap.ts";
 import { djsExports } from "./abi.ts";
 import { Opaque, readValue } from "./reader.ts";
@@ -428,7 +428,7 @@ const STATUS_OUT_OF_FUEL = 2;
 const STATUS_HOST_CALL = 3;
 const STATUS_IDLE = 4;
 const STATUS_HOST_OUT_OF_MEMORY = 5;
-const ABI_VERSION = 15;
+const ABI_VERSION = 16;
 /** `vm_new`'s flag: frozen builtins (D2304). */
 const VM_FROZEN_BUILTINS = 1;
 const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
@@ -515,7 +515,7 @@ interface Exports {
   /** `flags` bit 0 (D3592): enumerable; bit 1 (D3611): freeze `obj` afterwards. */
   vm_define(vm: number, obj: number, nameLen: number, value: number, flags?: number): number;
   vm_decode_wire(vm: number, len: number): number;
-  vm_string_reserve(vm: number, len: number): number;
+  vm_string_reserve(vm: number, len: number, twoByte: number): number;
   vm_new_error(vm: number, kind: number, msgLen: number): number;
   vm_handle_bits(vm: number, h: number): void;
   vm_handle_free(vm: number, h: number): void;
@@ -1840,9 +1840,14 @@ export class Sandbox {
   /** A handle for a host value (0 for undefined). */
   private toHandle(v: unknown): number {
     if (v === undefined) return 0;
+    const long = typeof v === "string" && v.length >= IN_PLACE_MIN;
+    if (long) {
+      const h = stringInPlace(this.x, this.vm, v);
+      if (h !== 0) return h;
+    }
     const bytes = encode(v);
-    if (typeof v === "string" && v.length >= IN_PLACE_MIN) {
-      const h = stringInPlace(this.x, this.vm, v, bytes);
+    if (long) {
+      const h = asciiInPlace(this.x, this.vm, v as string, bytes);
       if (h !== 0) return h;
     }
     this.stage(bytes);

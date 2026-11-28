@@ -261,7 +261,7 @@ fn out_of_memory_is_a_thrown_error() {
 fn strings_written_in_place() {
     let vm = vm_new(0, 0);
     let text = format!("{{\"k\": \"{}\"}}", "x".repeat(3000));
-    let h = vm_string_reserve(vm, text.len() as u32);
+    let h = vm_string_reserve(vm, text.len() as u32, 0);
     assert_ne!(h, 0);
     // The host's view: vm_arena_ptr + the value's offset + the data offset.
     vm_handle_bits(vm, h);
@@ -283,7 +283,32 @@ fn strings_written_in_place() {
     let (ok, r) = outcome(vm, st);
     assert!(ok, "{}", display(vm, r));
     assert_eq!(display(vm, r), format!("{},3000,1,true", text.len()));
-    assert_eq!(vm_string_reserve(vm, u32::MAX), 0);
+    assert_eq!(vm_string_reserve(vm, u32::MAX, 0), 0);
+    assert_eq!(vm_string_reserve(vm, u32::MAX, 1), 0);
+    // A two-byte string: UTF-16LE units, at the same data offset.
+    let units: Vec<u16> = "→ größe 日本語 ".repeat(200).encode_utf16().collect();
+    let h = vm_string_reserve(vm, units.len() as u32, 1);
+    assert_ne!(h, 0);
+    vm_handle_bits(vm, h);
+    let off = out_words()[0] + 16;
+    with(|s| {
+        let a = s.slot(vm).vm.heap_mut().arena_mut();
+        let data = a.slice_mut(off, 2 * units.len() as u32);
+        for (i, u) in units.iter().enumerate() {
+            data[2 * i..2 * i + 2].copy_from_slice(&u.to_le_bytes());
+        }
+    });
+    assert_eq!(vm_collect(vm), 0);
+    let f = compile_body(
+        vm,
+        "s",
+        "return [s.length, s.indexOf('日本語'), s.split('→').length, s.slice(2, 7)].join()",
+    );
+    call(vm, f, &[h]);
+    let st = vm_run(vm, 1_000_000);
+    let (ok, r) = outcome(vm, st);
+    assert!(ok, "{}", display(vm, r));
+    assert_eq!(display(vm, r), format!("{},8,201,größe", units.len()));
     vm_free(vm);
 }
 
