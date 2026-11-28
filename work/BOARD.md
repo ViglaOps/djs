@@ -37,7 +37,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | - | No djs-core unit test checks builtin (native) frame names in traces; only the difftest errors cases caught a regression (0290) | ready |
 | - | new Error 30k vs 18.7k (CaptureStack converts frame names to Rust strings); derived class construct 1.2-1.6x (super_call opcode) (0236) | ready |
 | - | Embedding follow-ups (0240-0248): module code accepts HTML-like comments; host-function Throws have no stack; Step::Wait reports async calls only when the VM waits; import() loads are not fuel-metered; minor GCs walk the whole sealed snapshot region (12% of a 64 KiB body call; a card table would also let reset copy only what changed); non-ASCII TextEncoder.encode ~5x node; publishing djs-embed to crates.io needs builtins/gen and djs-libm sources inside the packaged crates | ready |
-| - | Bridge follow-ups (0238): Sandbox sync host call ~3 us vs ~1.7 us C embedding; Uint8Array in with one copy (like long ASCII strings); Math.max ratio 1.08 -> 1.79 vs QuickJS (noise or regression?); lazily read tool results (host buffer read on demand; ties to result buffers) | ready |
+| - | Bridge follow-ups (0238, 0316): the VM's side of a sync host call (~0.6 of ~1.9 us: describe_call Vec, vm_run re-entry, one export for record+result); uninitialized string/bytes reservations (zeroing + fresh pages now dominate large strings); Math.max ratio 1.08 -> 1.79 vs QuickJS (noise or regression?); lazily read tool results (host buffer read on demand; ties to result buffers); size budget has 383 B left | ready |
 | - | One djs-prelude build script per target dir (~20 fresh executables per core change): fewer cargo configs or a base image without that build script | owner (design) |
 | - | macOS Developer Tools for the agent host app (first-exec notarization checks, 30-80 s per new binary) | owner (GUI) |
 | - | 0295 follow-ups: vm_define on a frozen object returns 0; DOMException run error message "Error" (2 vs 3 slots); pi's "stalled" case left to the host | ready |
@@ -54,6 +54,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0316 | Strings and bytes across the bridge at memcpy speed (Buffer.write at their width, wire tag 0x13 Latin-1, vm_bytes_reserve, ABI 16); cheaper sync host calls (1,000 calls 3.36 -> 1.94 ms) | 37b59f48 (coordinator; D3770) |
 | 0315 | Benchmarks page: runaway-scripts table with outcome icons and footnotes; download-size chart from npm tarball and unpacked size | 9ad47e63 (coordinator) |
 | 0314 | Guide cleanup: 1-3 word sidebar titles, pages checked against the code, ~25% less prose, snapshot example region fixed | 1459dfc2 (coordinator + 9 page agents + 2 reviewers) |
 | 0313 | Psychoscript memory from V8 heap deltas (separate pass: forced gc() doubles timings); npm tarball sizes for every npm engine | 69287e1d (agent ppsycho; D3764; status.py tarballs; Psychoscript 3.50x djs memory over the set) |
