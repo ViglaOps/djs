@@ -3,7 +3,7 @@
 A host (an agent's codemode, a test runner, a browser page) loads the djs-wasm module,
 gives it a script and the tools the script may call, and reads the result, all through
 the module's numbered operations. Most hosts never use them directly: the `Sandbox` of
-[the JavaScript interface](js-api.md) wraps them.
+the [JavaScript API](js-api.md) wraps them.
 
 > **In short.** djs-wasm has no imports and one exported function that runs numbered
 > integer operations. The host drives a run with fuel slices and answers host calls by
@@ -265,7 +265,7 @@ interned in a key table, and `Uint8Array`s as raw bytes. The VM's decoder
 (`vm_decode_wire`) allocates every cell at its final size and transcodes UTF-8 to the
 VM's one-byte or two-byte strings in the same pass. It validates as it decodes: malformed
 input is an error, never a corrupt heap. A Rust host writes the same format with its own
-encoder (the [Rust interface](rust-api.md) uses it).
+encoder (the [Rust API](rust-api.md) uses it).
 
 A large ASCII string on its own skips the staging buffer; this is the common case for a
 tool result passed as JSON text. The host asks the VM for an empty one-byte string of

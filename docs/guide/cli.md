@@ -170,7 +170,8 @@ stack.
 completes globals and properties after a dotted path. Completion reads data properties
 from the heap and runs no getter or proxy trap. History is kept in `$DJS_HISTORY`, else
 `~/.djs_history` (the last 1000 lines); `--no-history` turns it off. Ctrl-C stops a
-running input at the end of its fuel slice, a few milliseconds, and the globals stay.
+running input at the end of its fuel slice of a million units, about a millisecond of a
+tight loop, and the globals stay.
 When stdin is not a terminal, the REPL reads lines with no prompt and prints only
 results.
 

@@ -115,7 +115,7 @@ the job queue is empty.
 
 Both kinds are heap state, so a VM waiting for ten tools is as complete a description of
 the run as any other stop. [The wasm boundary](host.md#host-calls) has the protocol from
-the host's side, and [the JavaScript interface](js-api.md#host-functions) how a `Sandbox`
+the host's side, and the [JavaScript API](js-api.md#host-functions) how a `Sandbox`
 defines both kinds.
 
 ## The job queue
