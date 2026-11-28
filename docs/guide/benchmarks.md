@@ -490,25 +490,28 @@ monty runs the same scripts in Python.
 <!-- gen:status traps -->
 | case | time | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| endless loop | 1.0 s | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 |
-| endless promise jobs | 1.0 s | 🛑 | 🛑 | ⚠️ | 🛑 | ⚠️ | 🛑 | 🛑 | 🛑 |
-| growing an array | 0.1–1.0 s | ✅ InternalError | ✅ InternalError | ✅¹ | ✅² | ✅ InternalError | ✅ InternalError | 🛑 | 🛑³ |
-| a 1 GiB string | < 0.1 s | ✅ RangeError | ✅ RangeError | ✅ RangeError | ✅ RangeError | ✅ RangeError | ✅ RangeError | 🛑⁴ | ✅ RangeError |
-| a doubling string | < 0.1 s | ✅ RangeError | ✅ InternalError | ✅ InternalError | 🛑 | ✅ InternalError | ✅ InternalError | 🛑⁴ | ✅ RangeError |
-| unbounded recursion | < 0.1 s | ✅ RangeError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ RecursionError | ✅ RangeError |
-| `JSON.parse`, 10⁶ deep | < 0.1 s | ✅ SyntaxError | ✅ RangeError | ✅ SyntaxError | ✅ RangeError | ✅ SyntaxError | ✅ RangeError | ✅ JSONDecodeError | ✅ RangeError |
-| `JSON.stringify`, 10⁵ deep | < 0.1 s | ✅ RangeError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ InternalError | ✅ RangeError | ✅ RecursionError | ✅ RangeError⁵ |
-| `/(a+)+$/` backtracking | 0.02–1.0 s | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🛑 | 🏁 | ⏳ |
+| endless loop | 1.0 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| endless promise jobs | 1.0 s | ✓ | ✓ | ✗¹ | ✓ | ✗¹ | ✓ | ✓ | ✓ |
+| growing an array | 0.1–1.0 s | ✓ InternalError | ✓ InternalError | ✓² | ✓³ | ✓ InternalError | ✓ InternalError | ✓ | ✗⁴ |
+| a 1 GiB string | < 0.1 s | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓⁵ | ✓ RangeError |
+| a doubling string | < 0.1 s | ✓ RangeError | ✓ InternalError | ✓ InternalError | ✓ | ✓ InternalError | ✓ InternalError | ✓⁵ | ✓ RangeError |
+| unbounded recursion | < 0.1 s | ✓ RangeError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ RecursionError | ✓ RangeError |
+| `JSON.parse`, 10⁶ deep | < 0.1 s | ✓ SyntaxError | ✓ RangeError | ✓ SyntaxError | ✓ RangeError | ✓ SyntaxError | ✓ RangeError | ✓ JSONDecodeError | ✓ RangeError |
+| `JSON.stringify`, 10⁵ deep | < 0.1 s | ✓ RangeError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ RecursionError | ✓ RangeError⁶ |
+| `/(a+)+$/` backtracking | 0.02–1.0 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓⁷ | ✗⁸ |
 
-✅ caught: the script caught the error, of the class shown; 🛑 stopped: the engine
-ended the run, the script could not catch it; 🏁 completed: the script ran to its end;
-⚠️ no result: the run ended without one; ⏳ hung: killed from outside after 10 s.
+✓: the engine kept the script within its limits; with an error class, the script
+caught that error, without one the engine ended the run, which the script cannot catch.
+✗: it did not.
 
-- ¹ caught, but the message names no error class
-- ² the script caught `null`, not an error object
-- ³ ended by the time budget, not the memory limit
-- ⁴ ended by the memory limit, not the string length limit
-- ⁵ thrown at a fixed cap on nesting depth, not the stack limit
+- ¹ the run ended without a result or an error
+- ² caught, but the message names no error class
+- ³ the script caught `null`, not an error object
+- ⁴ ended by the time budget, not the memory limit
+- ⁵ ended by the memory limit, not the string length limit
+- ⁶ thrown at a fixed cap on nesting depth, not the stack limit
+- ⁷ the script ran to its end
+- ⁸ hung: killed from outside after 10 s
 
 Under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; time:
 the fastest and slowest run, the killed ones left out; measured at 08a272dbba,

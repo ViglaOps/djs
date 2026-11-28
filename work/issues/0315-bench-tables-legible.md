@@ -24,6 +24,11 @@ instead of the wasm module's, so that every engine (Psychoscript too) compares.
   numbered superscript footnote, listed under the table with a legend of the icons used.
 - `chart engines-size`: panels npm tarball and unpacked, engines on npm only (the
   QuickJS releases built here are not); the table keeps the wasm columns.
+- Owner, second round: no colored emoji, and the marks should say good or bad from the
+  host's side (a stop at the budget is the wanted result). Now ✓ (kept within its
+  limits; with the caught error's class, or bare where the engine ended the run) and ✗
+  (no result, hung, crashed, or a memory cap that did not hold); the details are
+  footnotes.
 - benchmarks.md: Download size prose leads with the npm comparison. Guide pages: only
   benchmarks.md.
 

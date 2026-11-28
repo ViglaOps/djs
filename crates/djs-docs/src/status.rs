@@ -1043,27 +1043,9 @@ fn trap_secs(ms: f64) -> String {
     }
 }
 
-/// The outcome icons of the runaway-scripts table, with the legend under it.
-const TRAP_ICONS: [(&str, &str, &str); 6] = [
-    (
-        "caught",
-        "✅",
-        "caught: the script caught the error, of the class shown",
-    ),
-    (
-        "stopped",
-        "🛑",
-        "stopped: the engine ended the run, the script could not catch it",
-    ),
-    ("completed", "🏁", "completed: the script ran to its end"),
-    ("unsettled", "⚠️", "no result: the run ended without one"),
-    ("hang", "⏳", "hung: killed from outside after 10 s"),
-    (
-        "crash",
-        "💥",
-        "crashed: the host process died or the wasm module trapped",
-    ),
-];
+/// The runaway-scripts table's marks: the engine kept the script in its limits, or not.
+const TRAP_GOOD: &str = "✓";
+const TRAP_BAD: &str = "✗";
 
 /// What a limit is called in a footnote.
 fn trap_limit(cause: &str) -> String {
@@ -1152,45 +1134,33 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
                 lo = lo.min(ms);
                 hi = hi.max(ms);
             }
-            let icon = |o: &str| {
-                TRAP_ICONS
-                    .iter()
-                    .find(|(k, ..)| *k == o)
-                    .map_or("", |(_, i, _)| i)
-            };
             let mut marks = String::new();
-            let mut cell = match outcome.as_str() {
+            // Bad: the host got no answer within the limits, or a memory cap did not hold.
+            let bad = matches!(
+                outcome.as_str(),
+                "unsettled" | "hang" | "crash" | "trap" | "guard"
+            ) || (limit == "memory" && cause == "time");
+            let mut cell = if bad { TRAP_BAD } else { TRAP_GOOD }.to_string();
+            match outcome.as_str() {
                 "caught" if error == "null" => {
-                    marks += &mark("the script caught `null`, not an error object".into());
-                    icon("caught").to_string()
+                    marks += &mark("the script caught `null`, not an error object".into())
                 }
                 "caught" if error == "-" || error.is_empty() => {
-                    marks += &mark("caught, but the message names no error class".into());
-                    icon("caught").to_string()
+                    marks += &mark("caught, but the message names no error class".into())
                 }
-                "caught" => format!("{} {error}", icon("caught")),
-                "guard" => {
-                    marks += &mark("killed at the outer 4 GiB resident limit".into());
-                    icon("crash").to_string()
+                "caught" => {
+                    let _ = write!(cell, " {error}");
                 }
-                "trap" => {
-                    marks += &mark(format!("{elabel}: a wasm trap ({cause})"));
-                    icon("crash").to_string()
-                }
-                "crash" => {
-                    marks += &mark(format!("{elabel}: the host process crashed ({cause})"));
-                    icon("crash").to_string()
-                }
-                "hang" => icon("hang").to_string(),
-                o => match icon(o) {
-                    "" => o.to_string(),
-                    i => i.to_string(),
-                },
-            };
-            if !matches!(
-                outcome.as_str(),
-                "crash" | "trap" | "hang" | "completed" | "unsettled"
-            ) && cause != "-"
+                "completed" => marks += &mark("the script ran to its end".into()),
+                "unsettled" => marks += &mark("the run ended without a result or an error".into()),
+                "hang" => marks += &mark("hung: killed from outside after 10 s".into()),
+                "guard" => marks += &mark("killed at the outer 4 GiB resident limit".into()),
+                "trap" => marks += &mark(format!("{elabel}: a wasm trap ({cause})")),
+                "crash" => marks += &mark(format!("{elabel}: the host process crashed ({cause})")),
+                _ => {}
+            }
+            if matches!(outcome.as_str(), "caught" | "stopped")
+                && cause != "-"
                 && !cause.is_empty()
                 && cause != limit
             {
@@ -1230,14 +1200,14 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
     let note = if memory {
         "MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of the run, or where the process was killed its resident size then); - where the process was killed".to_string()
     } else {
-        // The legend lists only the icons the table uses.
-        let used: Vec<String> = TRAP_ICONS
-            .iter()
-            .filter(|(_, i, _)| s.contains(i))
-            .map(|(_, i, t)| format!("{i} {t}"))
-            .collect();
         s.push('\n');
-        s += &wrap(&format!("{}.", used.join("; ")), "", "");
+        s += &wrap(
+            &format!(
+                "{TRAP_GOOD}: the engine kept the script within its limits; with an error class, the script caught that error, without one the engine ended the run, which the script cannot catch. {TRAP_BAD}: it did not."
+            ),
+            "",
+            "",
+        );
         if !notes.is_empty() {
             s.push('\n');
             for (i, t) in notes.iter().enumerate() {
@@ -1641,18 +1611,18 @@ mod tests {
         );
         let t = generate(&st, "traps", false).unwrap();
         assert!(
-            t.contains("| unbounded recursion | < 0.1 s | ✅ RangeError |"),
+            t.contains("| unbounded recursion | < 0.1 s | ✓ RangeError |"),
             "{t}"
         );
         assert!(
-            t.contains("| endless loop | < 0.1 s | ✅ RangeError¹ |"),
+            t.contains("| endless loop | < 0.1 s | ✓ RangeError¹ |"),
             "{t}"
         );
         assert!(
             t.contains("- ¹ thrown at the stack limit, not the time budget"),
             "{t}"
         );
-        assert!(t.contains(" ⏳ |"), "{t}");
+        assert!(t.contains(" ✗⁴ |"), "{t}");
         let t = generate(&st, "traps-memory", false).unwrap();
         assert!(t.contains("| Psychoscript, V8 heap |"), "{t}");
         assert!(t.contains("| endless loop | 1.0 |"), "{t}");
