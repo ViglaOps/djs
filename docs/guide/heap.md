@@ -70,7 +70,7 @@ units of this buffer", over a flat cell with spare capacity. `s += piece` writes
 piece into the buffer in place and makes a new 24-byte append rope with the longer
 length. The old string is still the shorter rope over the same buffer and reads the same
 units. Only the rope at the end of the buffer may write into it; any other append copies
-first. Ten million single-character appends leave a sandbox with <!--n heap/append-10m-memory mb-->33.9 MB<!--/n--> of wasm
+first. Ten million single-character appends leave a sandbox with <!--n heap/append-10m-memory mb-->34.1 MB<!--/n--> of wasm
 memory this way; a rope node per append would add 240 MB.
 
 ```js live

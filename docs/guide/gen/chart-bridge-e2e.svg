@@ -96,7 +96,7 @@
 <line class="grid" x1="291.7" y1="30.0" x2="291.7" y2="178.0"/>
 <text class="small" x="291.7" y="26.0" text-anchor="middle">50</text>
 <rect class="s0" x="166.6" y="37.0" width="37.8" height="12.0"/>
-<text class="small" x="208.3" y="47.0" text-anchor="start">3.26</text>
+<text class="small" x="208.3" y="47.0" text-anchor="start">3.25</text>
 <rect class="s3" x="166.6" y="55.0" width="63.9" height="12.0"/>
 <text class="small" x="234.4" y="65.0" text-anchor="start">7.36</text>
 <rect class="s1" x="166.6" y="73.0" width="60.8" height="12.0"/>
@@ -119,8 +119,8 @@
 <text class="small" x="420.3" y="26.0" text-anchor="middle">1</text>
 <line class="grid" x1="468.4" y1="30.0" x2="468.4" y2="178.0"/>
 <text class="small" x="468.4" y="26.0" text-anchor="middle">10</text>
-<rect class="s0" x="357.7" y="37.0" width="41.8" height="12.0"/>
-<text class="small" x="403.5" y="47.0" text-anchor="start">0.37</text>
+<rect class="s0" x="357.7" y="37.0" width="32.5" height="12.0"/>
+<text class="small" x="394.2" y="47.0" text-anchor="start">0.237</text>
 <rect class="s3" x="357.7" y="55.0" width="73.6" height="12.0"/>
 <text class="small" x="435.3" y="65.0" text-anchor="start">1.7</text>
 <rect class="s1" x="357.7" y="73.0" width="91.8" height="12.0"/>
@@ -141,8 +141,8 @@
 <text class="small" x="567.7" y="26.0" text-anchor="middle">1</text>
 <line class="grid" x1="630.3" y1="30.0" x2="630.3" y2="178.0"/>
 <text class="small" x="630.3" y="26.0" text-anchor="middle">10</text>
-<rect class="s0" x="548.9" y="37.0" width="50.6" height="12.0"/>
-<text class="small" x="603.5" y="47.0" text-anchor="start">3.22</text>
+<rect class="s0" x="548.9" y="37.0" width="36.9" height="12.0"/>
+<text class="small" x="589.8" y="47.0" text-anchor="start">1.94</text>
 <rect class="s3" x="548.9" y="55.0" width="49.1" height="12.0"/>
 <text class="small" x="602.0" y="65.0" text-anchor="start">3.05</text>
 <rect class="s1" x="548.9" y="73.0" width="33.1" height="12.0"/>

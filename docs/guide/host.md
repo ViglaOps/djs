@@ -109,7 +109,7 @@ VM or handle traps.
 
 ## The operations
 
-The shipped module has <!--n wasm/ops-->57<!--/n--> operations:
+The shipped module has <!--n wasm/ops-->58<!--/n--> operations:
 
 | area | operations |
 | --- | --- |
@@ -247,7 +247,7 @@ an integrity check, since the host can write anywhere in the instance's memory a
 The decoded or written bytes become the first VM's arena, grown in place; the instance
 keeps no copy and drops the coded bytes, which would otherwise block the arena's growth.
 An instance that makes a second VM gets the section again. A fresh sandbox is
-<!--n heap/sandbox-memory kib-->384 KiB<!--/n--> of wasm memory: the stack, the static data, the allocator's first pages and the
+<!--n heap/sandbox-memory kib-->512 KiB<!--/n--> of wasm memory: the stack, the static data, the allocator's first pages and the
 base.
 
 ## Values in: the wire format
@@ -281,9 +281,10 @@ offset, which `vm_handle_bits` gives) and writes the string there with `Buffer.w
 copy, with no encoding on either side. A `Uint8Array` goes the same way into an empty one
 the VM made (`vm_bytes_reserve`, which reports where its bytes are). The staging buffer,
 which would otherwise keep the size of the largest result for the life of the instance,
-does not grow: a 10 MiB ASCII result leaves a sandbox with <!--n heap/string-10mib-memory mib-->15.2 MiB<!--/n--> of wasm
-memory, and a two-byte one <!--n heap/string-10mib-two-byte-memory mib-->25 MiB<!--/n-->. Without `Buffer`, only an ASCII string
-is copied in this way, from its UTF-8; the others go through the wire.
+does not grow: a 10 MiB ASCII result leaves a sandbox with
+<!--n heap/string-10mib-memory mib-->15.4 MiB<!--/n--> of wasm memory, and a two-byte one,
+twice the bytes, <!--n heap/string-10mib-two-byte-memory mib-->30.4 MiB<!--/n-->. Without
+`Buffer`, only an ASCII string is copied in this way, from its UTF-8; the others go through the wire.
 
 > **Trade-off.** A binary format over JSON. In wasm the VM decodes it
 > <!--n wire/decode-vs-json-objects .1-->2.2<!--/n--> times as fast as it parses the same objects as JSON, and <!--n wire/decode-vs-json-string .0-->3<!--/n--> times as fast for one
@@ -331,7 +332,7 @@ from one source, by cargo features:
 
 | build | features | for |
 | --- | --- | --- |
-| shipped | `unsafe-heap` (no heap bounds checks), `cold-unicode` (the Unicode tables in custom sections) | every host: <!--n wasm/bytes mb-->1.2 MB<!--/n-->, <!--n wasm/gzip kb-->498 KB<!--/n--> with gzip |
+| shipped | `unsafe-heap` (no heap bounds checks), `cold-unicode` (the Unicode tables in custom sections) | every host: <!--n wasm/bytes mb-->1.2 MB<!--/n-->, <!--n wasm/gzip kb-->499 KB<!--/n--> with gzip |
 | docs (`--docs`) | `docs` | this site's live examples: `djs_disasm` for bytecode listings, `djs_snapshot_describe`, `djs_snapshot_inspect` and `vm_call_site` for paused examples; heap checks on, tables in memory |
 
 Both have snapshots. What only people read about a snapshot is in the docs module alone;

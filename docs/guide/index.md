@@ -43,6 +43,6 @@ const count = await sandbox.runAsync(
 
 djs is written in `no_std` Rust and behaves like QuickJS, down to its error messages. It
 passes <!--n test262/passed-->39,325<!--/n--> of the <!--n test262/active-->39,365<!--/n-->
-test262 tests it targets, and its wasm module is <!--n wasm/brotli kb-->418 KB<!--/n-->
+test262 tests it targets, and its wasm module is <!--n wasm/brotli kb-->419 KB<!--/n-->
 with brotli. Start with the [introduction](introduction.md);
 [the JavaScript API](js-api.md) shows how to embed it.

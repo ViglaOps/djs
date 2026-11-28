@@ -17,7 +17,7 @@ npm install @earendil-works/djs
 ```
 
 The package has no dependencies and carries the wasm module itself:
-<!--n wasm/bytes mb-->1.2 MB<!--/n-->, <!--n wasm/gzip kb-->498 KB<!--/n--> with gzip.
+<!--n wasm/bytes mb-->1.2 MB<!--/n-->, <!--n wasm/gzip kb-->499 KB<!--/n--> with gzip.
 Every host uses that one module, with [snapshots](snapshots.md) in it. The module has no
 imports, so it runs in node 20 or newer, Bun, Deno, browsers and web workers. The entry
 point, `@earendil-works/djs`, exports the whole API; the wire encoder and the heap reader

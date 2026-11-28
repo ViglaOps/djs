@@ -51,9 +51,9 @@ Machine instructions per workload (`scripts/perf/w/`), measured at edd129067f,
 ## Size
 
 <!-- gen:status size -->
-`djs_wasm.wasm`, the one module djs ships, is 1,161 KB (498 KB gzip, 418 KB brotli): 986
+`djs_wasm.wasm`, the one module djs ships, is 1,163 KB (499 KB gzip, 419 KB brotli): 987
 KB of code, 79 KB of data, and the base image (the initialized realm with all builtins,
-191 KB) coded to 45 KB in a custom section. Module sizes measured at 0f27ab975f,
+191 KB) coded to 45 KB in a custom section. Module sizes measured at 89f83fc2a6,
 2026-11-28.
 <!-- /gen -->
 
@@ -87,15 +87,15 @@ millions of machine instructions.
 | `bounds/instructions-median-pct` | 23.5 | 9041ad864d, 2026-11-21 |
 | `bounds/load` | 3.3 | 9041ad864d, 2026-11-21 |
 | `fuel/slice-us` | 8.6 | 211ecfb72c, 2026-11-21 |
-| `heap/append-10m-memory` | 33947648 | 51646c9e90, 2026-11-21 |
-| `heap/json5/dictionary` | 152.0 | 51646c9e90, 2026-11-21 |
-| `heap/json5/shape` | 104.0 | 51646c9e90, 2026-11-21 |
-| `heap/literal4/dictionary` | 112.0 | 51646c9e90, 2026-11-21 |
-| `heap/literal4/shape` | 72.0 | 51646c9e90, 2026-11-21 |
-| `heap/load` | 3.7 | 51646c9e90, 2026-11-21 |
-| `heap/sandbox-memory` | 393216 | 51646c9e90, 2026-11-21 |
-| `heap/string-10mib-memory` | 15990784 | 51646c9e90, 2026-11-21 |
-| `heap/string-10mib-staged-memory` | 31981568 | 51646c9e90, 2026-11-21 |
+| `heap/append-10m-memory` | 34078720 | 89f83fc2a6, 2026-11-28 |
+| `heap/json5/dictionary` | 152.0 | 89f83fc2a6, 2026-11-28 |
+| `heap/json5/shape` | 104.0 | 89f83fc2a6, 2026-11-28 |
+| `heap/literal4/dictionary` | 112.0 | 89f83fc2a6, 2026-11-28 |
+| `heap/literal4/shape` | 72.0 | 89f83fc2a6, 2026-11-28 |
+| `heap/load` | 3.0 | 89f83fc2a6, 2026-11-28 |
+| `heap/sandbox-memory` | 524288 | 89f83fc2a6, 2026-11-28 |
+| `heap/string-10mib-memory` | 16121856 | 89f83fc2a6, 2026-11-28 |
+| `heap/string-10mib-two-byte-memory` | 31850496 | 89f83fc2a6, 2026-11-28 |
 | `native/arrays-x` | 3.74 | 35ed5ab789, 2026-11-05 |
 | `native/foreach-x` | 2.1 | 35ed5ab789, 2026-11-05 |
 | `speed/arrays/djs-wasm` | 5228.5 | edd129067f, 2026-11-21 |
@@ -126,13 +126,13 @@ millions of machine instructions.
 | `startup/sandbox-run-us` | 85.7 | eff46ec6ce, 2026-11-21 |
 | `startup/sandbox-us` | 62.2 | eff46ec6ce, 2026-11-21 |
 | `startup/vm-new-us` | 2.7 | eff46ec6ce, 2026-11-21 |
-| `wasm/base-coded` | 44904 | 0f27ab975f, 2026-11-28 |
-| `wasm/brotli` | 418296 | 0f27ab975f, 2026-11-28 |
-| `wasm/bytes` | 1161233 | 0f27ab975f, 2026-11-28 |
-| `wasm/code` | 985655 | 0f27ab975f, 2026-11-28 |
-| `wasm/data` | 78748 | 0f27ab975f, 2026-11-28 |
-| `wasm/gzip` | 498108 | 0f27ab975f, 2026-11-28 |
-| `wasm/ops` | 57 | 0f27ab975f, 2026-11-28 |
+| `wasm/base-coded` | 44904 | 89f83fc2a6, 2026-11-28 |
+| `wasm/brotli` | 418855 | 89f83fc2a6, 2026-11-28 |
+| `wasm/bytes` | 1162842 | 89f83fc2a6, 2026-11-28 |
+| `wasm/code` | 987259 | 89f83fc2a6, 2026-11-28 |
+| `wasm/data` | 78748 | 89f83fc2a6, 2026-11-28 |
+| `wasm/gzip` | 498749 | 89f83fc2a6, 2026-11-28 |
+| `wasm/ops` | 58 | 89f83fc2a6, 2026-11-28 |
 | `wire/decode-vs-json-objects` | 2.16 | ab471c4906, 2026-11-21 |
 | `wire/decode-vs-json-string` | 2.81 | ab471c4906, 2026-11-21 |
 | `wire/read-vs-json-objects` | 1.52 | ab471c4906, 2026-11-21 |

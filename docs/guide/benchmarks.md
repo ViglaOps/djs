@@ -79,7 +79,7 @@ invented tool data.
 
 | engine | wasm | gzip | brotli | JS glue, gzip | npm tarball | unpacked |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| djs | 995 KB | 431 KB | 364 KB | none | 575 KB | 1,458 KB |
+| djs | 1,163 KB | 499 KB | 419 KB | none | 575 KB | 1,458 KB |
 | quickjs-wasi | 637 KB | 287 KB | 247 KB | 28 KB | 569 KB | 1,524 KB |
 | QuickJS | 966 KB | 332 KB | 262 KB | none | - | - |
 | QuickJS-NG | 1,087 KB | 371 KB | 295 KB | none | - | - |
@@ -93,8 +93,8 @@ column of JS is what its import loads, its package's modules and acorn's as publ
 (1,199 KB raw, 254 KB with brotli). npm tarball: what `npm install` downloads, the
 packages with their dependencies (monty's without the native build npm also fetches for
 the platform), and their size unpacked; djs's is the package this repository builds;
-measured at ad446f4a79, 2026-11-28; c81310b606, 2026-11-21; c9c7cd537f, 2026-11-28;
-d0bc2eef16, 2026-11-21, load 3.1 (Psychoscript: 2.9).
+measured at 89f83fc2a6, 2026-11-28; ad446f4a79, 2026-11-28; c81310b606, 2026-11-21;
+c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.1 (djs: 2.9, Psychoscript: 2.9).
 <!-- /gen -->
 
 The chart compares what a host installs from npm, module and JavaScript together, so
@@ -119,7 +119,7 @@ A host that gives every call a fresh VM pays this on every call.
 
 | engine | compile, ms | new VM, ms | idle VM memory, MiB |
 | --- | ---: | ---: | ---: |
-| djs | 1.14 | 0.07 | 0.4 |
+| djs | 1.49 | 0.08 | 0.5 |
 | quickjs-wasi | 5.27 | 0.24 | 1.3 |
 | QuickJS | 5.16 | 0.20 | 0.3 |
 | QuickJS-NG | 1.99 | 0.26 | 0.4 |
@@ -131,11 +131,12 @@ A host that gives every call a fresh VM pays this on every call.
 Compile: the module, once per process (Psychoscript: importing its JavaScript). New VM:
 a new instance and VM, ready to evaluate (median; Psychoscript: a `Runtime`, which
 builds the realm in each run). Memory: linear memory (Psychoscript: the V8 heap a
-`Runtime` keeps alive, which holds only its options); measured at c9c7cd537f,
-2026-11-28; d0bc2eef16, 2026-11-21, load 3.1 (Psychoscript: 2.9).
+`Runtime` keeps alive, which holds only its options); measured at 89f83fc2a6,
+2026-11-28; c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.1 (djs: 2.9,
+Psychoscript: 2.9).
 <!-- /gen -->
 
-A new djs VM is ready in <!--n engines/djs/startup-ms .2-->0.07<!--/n--> ms, against
+A new djs VM is ready in <!--n engines/djs/startup-ms .2-->0.08<!--/n--> ms, against
 <!--n engines/quickjs/startup-ms .2-->0.20<!--/n--> ms for QuickJS and
 <!--n engines/quickjs-ng/startup-ms .2-->0.26<!--/n--> ms for QuickJS-NG: creating a VM
 copies the base image instead of running the code that builds every builtin (see
@@ -153,20 +154,20 @@ compiling the body, the tool calls through the bridge, and the script's work.
 
 | workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| sequential | 0.38 | 0.37 | 0.37 | 0.38 | 0.41 | 0.37 | 0.61 | 0.57 |
-| fanout | 0.84 | 1.57 | 1.22 | 1.13 | 1.78 | 1.65 | 1.43 | 1.03 |
+| sequential | 0.34 | 0.37 | 0.37 | 0.38 | 0.41 | 0.37 | 0.61 | 0.57 |
+| fanout | 0.86 | 1.57 | 1.22 | 1.13 | 1.78 | 1.65 | 1.43 | 1.03 |
 | media | 0.20 | 0.47 | 0.91 | 0.43 | 1.49 | 0.98 | 0.81 | 0.45 |
-| inspect | 0.24 | 0.23 | 0.20 | 0.19 | 0.29 | 0.31 | 0.65 | 0.46 |
+| inspect | 0.23 | 0.23 | 0.20 | 0.19 | 0.29 | 0.31 | 0.65 | 0.46 |
 | loop | 0.70 | 2.60 | 0.83 | 2.10 | 1.11 | 4.38 | 1.66 | 0.73 |
-| text | 1.24 | 1.65 | 1.49 | 1.44 | 1.90 | 2.39 | 2.90 | 1.64 |
-| json | 1.39 | 2.12 | 1.79 | 1.88 | 2.65 | 2.74 | 3.54 | 2.33 |
+| text | 1.27 | 1.65 | 1.49 | 1.44 | 1.90 | 2.39 | 2.90 | 1.64 |
+| json | 1.35 | 2.12 | 1.79 | 1.88 | 2.65 | 2.74 | 3.54 | 2.33 |
 | ts | 1.75 | 2.31 | 1.97 | 2.10 | 2.94 | 2.99 | 2.74 | 3.20 |
-| heavy | 8.87 | 15.6 | 15.0 | 16.3 | 19.0 | 29.4 | 11.9 | 20.3 |
-| relative to djs | 1.00× | 1.60× | 1.38× | 1.42× | 1.90× | 2.27× | 2.12× | 1.61× |
+| heavy | 8.78 | 15.6 | 15.0 | 16.3 | 19.0 | 29.4 | 11.9 | 20.3 |
+| relative to djs | 1.00× | 1.62× | 1.41× | 1.44× | 1.94× | 2.31× | 2.16× | 1.64× |
 
 Milliseconds per run (median), in a warm process; the last row is the geometric mean of
-each engine's time over djs's; measured at c9c7cd537f, 2026-11-28; d0bc2eef16,
-2026-11-21, load 3.1 (Psychoscript: 2.9).
+each engine's time over djs's; measured at 89f83fc2a6, 2026-11-28; c9c7cd537f,
+2026-11-28; d0bc2eef16, 2026-11-21, load 3.1 (djs: 2.9, Psychoscript: 2.9).
 <!-- /gen -->
 
 djs leads most where a body moves data: `fanout`, `json` and `media` pass large tool
@@ -190,21 +191,21 @@ most work in the interpreter, `json`, `ts` and `heavy`.
 
 | workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript, V8 heap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| sequential | 0.5 | 1.4 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.1 |
-| fanout | 1.4 | 2.5 | 1.6 | 1.6 | 16.0 | 16.0 | 5.6 | 2.0 |
-| media | 0.8 | 2.1 | 1.1 | 1.1 | 16.0 | 16.0 | 5.5 | 1.4 |
-| inspect | 0.4 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.4 |
-| loop | 0.6 | 1.5 | 0.5 | 0.6 | 16.0 | 16.0 | 5.1 | 2.3 |
-| text | 0.9 | 1.6 | 0.6 | 0.7 | 16.0 | 16.0 | 7.1 | 3.9 |
-| json | 1.2 | 2.2 | 1.1 | 1.3 | 16.0 | 16.0 | 5.9 | 5.9 |
-| ts | 1.3 | 2.2 | 1.1 | 1.2 | 16.0 | 16.0 | 5.8 | 8.5 |
-| heavy | 3.9 | 3.4 | 2.4 | 2.4 | 16.0 | 16.0 | 7.2 | 29.6 |
-| relative to djs | 1.00× | 1.99× | 0.89× | 0.94× | 16.45× | 16.45× | 5.92× | 3.50× |
+| sequential | 0.6 | 1.4 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.1 |
+| fanout | 1.6 | 2.5 | 1.6 | 1.6 | 16.0 | 16.0 | 5.6 | 2.0 |
+| media | 0.9 | 2.1 | 1.1 | 1.1 | 16.0 | 16.0 | 5.5 | 1.4 |
+| inspect | 0.6 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.4 |
+| loop | 0.8 | 1.5 | 0.5 | 0.6 | 16.0 | 16.0 | 5.1 | 2.3 |
+| text | 1.0 | 1.6 | 0.6 | 0.7 | 16.0 | 16.0 | 7.1 | 3.9 |
+| json | 1.3 | 2.2 | 1.1 | 1.3 | 16.0 | 16.0 | 5.9 | 5.9 |
+| ts | 1.4 | 2.2 | 1.1 | 1.2 | 16.0 | 16.0 | 5.8 | 8.5 |
+| heavy | 4.0 | 3.4 | 2.4 | 2.4 | 16.0 | 16.0 | 7.2 | 29.6 |
+| relative to djs | 1.00× | 1.73× | 0.77× | 0.82× | 14.32× | 14.32× | 5.15× | 3.05× |
 
 Linear memory after the run, MiB (Psychoscript: the V8 heap's peak above the start of
 the run, median of nine separate runs); the last row is the geometric mean of each
-engine's over djs's; measured at c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load
-3.1 (Psychoscript: 2.9).
+engine's over djs's; measured at 89f83fc2a6, 2026-11-28; c9c7cd537f, 2026-11-28;
+d0bc2eef16, 2026-11-21, load 3.1 (djs: 2.9, Psychoscript: 2.9).
 <!-- /gen -->
 
 Over the set djs needs about a tenth more memory than the QuickJS releases built here,
@@ -217,7 +218,7 @@ garbage the moment it is dropped ([Garbage collector](gc.md)).
 
 Psychoscript's peak grows with the work a body does: on `heavy` it is
 <!--n engines/psychoscript/heavy/memory mib-->29.6 MiB<!--/n--> of the host's heap,
-against <!--n engines/djs/heavy/memory mib-->3.9 MiB<!--/n--> of linear memory for djs,
+against <!--n engines/djs/heavy/memory mib-->4.0 MiB<!--/n--> of linear memory for djs,
 as V8 lets short-lived objects pile up in its young generation before collecting them.
 
 ## Operation by operation
@@ -284,7 +285,7 @@ offers ([`js/bench/engines/bridge.ts`](../../js/bench/engines/bridge.ts)).
 
 | engine | value in | value out | a tool call |
 | --- | --- | --- | --- |
-| djs | the host encodes the value in the wire format, the VM decodes it into cells; a long ASCII string is copied straight into a string the VM reserved | the host reads the value out of the VM's memory in place; the VM does nothing | the call's record names the arguments, which the host reads; the result goes in as above |
+| djs | the host encodes the value in the wire format, the VM decodes it into cells; a long string, at its width, or a large `Uint8Array` is copied straight into one the VM reserved | the host reads the value out of the VM's memory in place; the VM does nothing | the call's record names the arguments, which the host reads; the result goes in as above |
 | QuickJS, QuickJS-NG | `JSON.stringify` on the host, `JS_ParseJSON` in the VM; strings by `JS_NewStringLen`, bytes as a copied `ArrayBuffer` | `JS_JSONStringify` in the VM, `JSON.parse` on the host; strings as their UTF-8, bytes by pointer | a C function serializes its argument with `JS_JSONStringify` and calls the host |
 | quickjs-wasi | JSON text parsed in the VM, or its handle walk (`hostToHandle`) | `JSON.stringify` in the VM, or its handle walk (`dump`) | `newFunction` with the same conversions |
 | quickjs-emscripten | JSON text parsed in the VM, or objects built through handles | `dump`: `JSON.stringify` in the VM, `JSON.parse` on the host | `newFunction` with the same conversions |
@@ -304,37 +305,45 @@ out; its strings show as *no copy*.
 | payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | call arguments | 102 B | 0.002 | 0.002 | 0.001 | 0.001 | 0.003 | 0.003 | 0.025 | 0.001 |
-| JSON, 1 KB | 1 KB | 0.006 | 0.009 | 0.008 | 0.008 | 0.015 | 0.022 | 0.053 | 0.006 |
-| JSON, 100 KB | 100 KB | 0.317 | 0.763 | 0.645 | 0.699 | 1.09 | 1.17 | 0.828 | 0.425 |
-| JSON, 1 MB | 1,000 KB | 3.14 | 7.35 | 6.4 | 6.95 | 11 | 11.9 | 7.86 | 4.76 |
-| JSON, 10 MB | 10,000 KB | 31.5 | 81.6 | 72.6 | 78.4 | 118 | 128 | 98.4 | 57.9 |
-| ASCII, 1 MB | 1,000 KB | 0.141 | 0.413 | 0.382 | 0.387 | 3.7 | 3.71 | 2.26 | no copy |
-| ASCII, 10 MB | 10,000 KB | 1.21 | 4.19 | 3.79 | 3.84 | 36.6 | 37 | 23.8 | no copy |
-| non-ASCII, 1 MB | 1,000 KB | 1.96 | 5.04 | 2.67 | 3.27 | 5.41 | 6.16 | 2.31 | no copy |
-| 100k numbers | 1,076 KB | 1.01 | 3.45 | 8.82 | 19.5 | 8.43 | 13.8 | 6.54 | 2.86 |
-| bytes, 1 MiB | 1,049 KB | 0.232 | 0.14 | 0.134 | 0.148 | 0.084 | 0.088 | 0.089 | 0.021 |
-| nested 100 deep | 4 KB | 0.02 | 0.036 | 0.029 | 0.032 | 0.051 | 0.053 | 0.088 | fails |
-| relative to djs | | 1.0× | 2.0× | 1.8× | 2.0× | 3.8× | 4.2× | 4.2× | n/a |
+| JSON, 1 KB | 1 KB | 0.005 | 0.009 | 0.008 | 0.008 | 0.015 | 0.022 | 0.053 | 0.006 |
+| JSON, 100 KB | 100 KB | 0.322 | 0.763 | 0.645 | 0.699 | 1.09 | 1.17 | 0.828 | 0.425 |
+| JSON, 1 MB | 1,000 KB | 3.21 | 7.35 | 6.4 | 6.95 | 11 | 11.9 | 7.86 | 4.76 |
+| JSON, 10 MB | 10,000 KB | 31.8 | 81.6 | 72.6 | 78.4 | 118 | 128 | 98.4 | 57.9 |
+| ASCII, 1 MB | 1,000 KB | 0.071 | 0.413 | 0.382 | 0.387 | 3.7 | 3.71 | 2.26 | no copy |
+| ASCII, 10 MB | 10,000 KB | 0.66 | 4.19 | 3.79 | 3.84 | 36.6 | 37 | 23.8 | no copy |
+| non-ASCII, 1 MB | 1,000 KB | 0.126 | 5.04 | 2.67 | 3.27 | 5.41 | 6.16 | 2.31 | no copy |
+| 100k numbers | 1,076 KB | 0.973 | 3.45 | 8.82 | 19.5 | 8.43 | 13.8 | 6.54 | 2.86 |
+| bytes, 1 MiB | 1,049 KB | 0.069 | 0.14 | 0.134 | 0.148 | 0.084 | 0.088 | 0.089 | 0.021 |
+| nested 100 deep | 4 KB | 0.019 | 0.036 | 0.029 | 0.032 | 0.051 | 0.053 | 0.088 | fails |
+| relative to djs | | 1.0× | 3.3× | 3.0× | 3.4× | 6.4× | 7.1× | 7.2× | n/a |
 
 Milliseconds per value put into a fresh VM (median), each engine's best path
 (Psychoscript: a run that takes the value from a host function, less the same run
 without it); the last row is the geometric mean of each engine's time over djs's;
-measured at c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript:
-3.8).
+measured at 89f83fc2a6, 2026-11-28; c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load
+3.3 (djs: 3.0, Psychoscript: 3.8).
 <!-- /gen -->
 
 djs takes JSON-like values in about half the time of the fastest QuickJS path: a 1 MB
-search result in <!--n engines/bridge/djs/json-1m/in-ms .1-->3.1<!--/n--> ms against
+search result in <!--n engines/bridge/djs/json-1m/in-ms .1-->3.2<!--/n--> ms against
 <!--n engines/bridge/quickjs/json-1m/in-ms .1-->6.4<!--/n--> ms for QuickJS. The host
 writes the value once in the [wire format](host.md) and the VM builds every object at
 its final size in one pass, where the others serialize to JSON text on the host and parse
 it again in the VM. Numbers gain more, as they cross as binary values instead of decimal
-text. A long ASCII string is one copy
-(<!--n engines/bridge/djs/text-10m/in-ms .1-->1.2<!--/n--> ms for 10 MB, against
-<!--n engines/bridge/quickjs/text-10m/in-ms .1-->3.8<!--/n--> ms for QuickJS); non-ASCII
-text gains less, as it is transcoded. Bytes are where djs is behind: a `Uint8Array` is
-copied three times on the way in (into the wire buffer, into the module's memory, into
-the heap), where the others copy it twice.
+text.
+
+Strings gain the most. V8 and djs store a string the same way, one byte per character
+when every character fits in Latin-1 and two otherwise, so a long string crosses as a
+single copy at its width: the VM reserves an empty string of that length and the host
+writes the characters into it with Node's `Buffer`, without encoding them on either side.
+10 MB of ASCII take <!--n engines/bridge/djs/text-10m/in-ms .1-->0.7<!--/n--> ms, against
+<!--n engines/bridge/quickjs/text-10m/in-ms .1-->3.8<!--/n--> ms for QuickJS, and 1 MB of
+non-ASCII text <!--n engines/bridge/djs/unicode-1m/in-ms .2-->0.13<!--/n--> ms, against
+<!--n engines/bridge/quickjs/unicode-1m/in-ms .1-->2.7<!--/n--> ms; most of what remains is
+the VM allocating fresh memory for the string, not the copy. Long strings inside a value,
+such as a file's content in a tool result, cross the same way inside the wire format. A
+`Uint8Array` is copied once too, into an empty one the VM made. Psychoscript copies
+nothing here, since its strings are the host's own.
 
 ### Out
 
@@ -344,40 +353,40 @@ the heap), where the others copy it twice.
 | payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | call arguments | 102 B | 0.001 | 0.004 | 0.002 | 0.002 | 0.004 | 0.005 | 0.022 | 0.002 |
-| JSON, 1 KB | 1 KB | 0.003 | 0.017 | 0.011 | 0.015 | 0.036 | 0.044 | 0.027 | 0.004 |
-| JSON, 100 KB | 100 KB | 0.128 | 1.31 | 0.901 | 1.21 | 2.76 | 3.4 | 0.531 | 0.214 |
-| JSON, 1 MB | 1,000 KB | 1.24 | 12.6 | 8.58 | 12.1 | 28.8 | 35 | 5.21 | 1.25 |
-| JSON, 10 MB | 10,000 KB | 13.3 | 128 | 90.4 | 123 | 287 | 354 | 52.5 | 32.7 |
-| ASCII, 1 MB | 1,000 KB | 0.075 | 1.2 | 0.322 | 0.265 | 0.675 | 0.909 | 0.216 | no copy |
-| ASCII, 10 MB | 10,000 KB | 0.146 | 11.5 | 2.64 | 2.65 | 6.47 | 8.94 | 1.4 | no copy |
-| non-ASCII, 1 MB | 1,000 KB | 0.124 | 2.58 | 1.76 | 1.72 | 2.01 | 2.27 | 0.814 | no copy |
-| 100k numbers | 1,076 KB | 0.459 | 8.07 | 17.9 | 19.5 | 52.8 | 101 | 8.83 | 0.791 |
-| bytes, 1 MiB | 1,049 KB | 0.073 | 0.033 | 0.03 | 0.03 | 0.092 | 0.095 | 0.201 | 0.247 |
+| JSON, 1 KB | 1 KB | 0.002 | 0.017 | 0.011 | 0.015 | 0.036 | 0.044 | 0.027 | 0.004 |
+| JSON, 100 KB | 100 KB | 0.132 | 1.31 | 0.901 | 1.21 | 2.76 | 3.4 | 0.531 | 0.214 |
+| JSON, 1 MB | 1,000 KB | 1.29 | 12.6 | 8.58 | 12.1 | 28.8 | 35 | 5.21 | 1.25 |
+| JSON, 10 MB | 10,000 KB | 14.1 | 128 | 90.4 | 123 | 287 | 354 | 52.5 | 32.7 |
+| ASCII, 1 MB | 1,000 KB | 0.074 | 1.2 | 0.322 | 0.265 | 0.675 | 0.909 | 0.216 | no copy |
+| ASCII, 10 MB | 10,000 KB | 0.627 | 11.5 | 2.64 | 2.65 | 6.47 | 8.94 | 1.4 | no copy |
+| non-ASCII, 1 MB | 1,000 KB | 0.137 | 2.58 | 1.76 | 1.72 | 2.01 | 2.27 | 0.814 | no copy |
+| 100k numbers | 1,076 KB | 0.425 | 8.07 | 17.9 | 19.5 | 52.8 | 101 | 8.83 | 0.791 |
+| bytes, 1 MiB | 1,049 KB | 0.032 | 0.033 | 0.03 | 0.03 | 0.092 | 0.095 | 0.201 | 0.247 |
 | nested 100 deep | 4 KB | 0.011 | 0.077 | 0.059 | 0.07 | 0.18 | 0.233 | 0.053 | fails |
-| relative to djs | | 1.0× | 9.1× | 5.8× | 6.6× | 15.3× | 19.4× | 6.4× | n/a |
+| relative to djs | | 1.0× | 8.7× | 5.5× | 6.4× | 14.6× | 18.5× | 6.1× | n/a |
 
 Milliseconds per value read out of a VM (median), each engine's best path (Psychoscript:
 a run that returns the value, less the run that only takes it in); the last row is the
-geometric mean of each engine's time over djs's; measured at c9c7cd537f, 2026-11-28;
-d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
+geometric mean of each engine's time over djs's; measured at 89f83fc2a6, 2026-11-28;
+c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (djs: 3.0, Psychoscript: 3.8).
 <!-- /gen -->
 
 Reading out is where the designs differ most. The host reads a djs value straight out of
 the VM's memory and the VM does no work, while every other engine writes the value as
 JSON text in the VM for the host to parse. A 1 MB search result comes out of djs in
-<!--n engines/bridge/djs/json-1m/out-ms .2-->1.24<!--/n--> ms, against
+<!--n engines/bridge/djs/json-1m/out-ms .2-->1.29<!--/n--> ms, against
 <!--n engines/bridge/quickjs/json-1m/out-ms .1-->8.6<!--/n--> ms for QuickJS. A string
 comes out at the speed of a memory copy. Psychoscript's copy is level with djs for 1 MB
 (<!--n engines/bridge/psychoscript/json-1m/out-ms .2-->1.25<!--/n--> ms) and falls behind
 for 10 MB (<!--n engines/bridge/psychoscript/json-10m/out-ms .0-->33<!--/n--> ms against
-<!--n engines/bridge/djs/json-10m/out-ms .0-->13<!--/n--> ms).
+<!--n engines/bridge/djs/json-10m/out-ms .0-->14<!--/n--> ms).
 
 ### Throughput and memory
 
 <!-- gen:status bridge-rate -->
 | engine | JSON 1 MB, in | out | JSON 10 MB, in | out | ASCII 10 MB, in | out | non-ASCII 1 MB, in | out | bytes 1 MiB, in | out |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| djs | 319 | 807 | 317 | 753 | 8,256 | 68,587 | 510 | 8,045 | 4,522 | 14,404 |
+| djs | 311 | 775 | 314 | 707 | 15,152 | 15,954 | 7,968 | 7,326 | 15,109 | 33,288 |
 | quickjs-wasi | 136 | 80 | 123 | 78 | 2,388 | 869 | 199 | 388 | 7,495 | 31,969 |
 | QuickJS | 156 | 117 | 138 | 111 | 2,641 | 3,789 | 375 | 569 | 7,837 | 34,953 |
 | QuickJS-NG | 144 | 83 | 127 | 81 | 2,601 | 3,767 | 306 | 582 | 7,104 | 34,493 |
@@ -386,14 +395,15 @@ for 10 MB (<!--n engines/bridge/psychoscript/json-10m/out-ms .0-->33<!--/n--> ms
 | monty | 127 | 192 | 102 | 190 | 420 | 7,127 | 432 | 1,229 | 11,782 | 5,230 |
 | Psychoscript | 210 | 801 | 173 | 306 | no copy | no copy | no copy | no copy | 50,171 | 4,242 |
 
-MB per second: the payload's size over the median time; measured at c9c7cd537f,
-2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
+MB per second: the payload's size over the median time; measured at 89f83fc2a6,
+2026-11-28; c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (djs: 3.0,
+Psychoscript: 3.8).
 <!-- /gen -->
 
 <!-- gen:status bridge-memory -->
 | engine | idle | JSON 10 MB in | and out | ASCII 10 MB in | and out |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| djs | 0.4 | 42.2 | 42.2 | 14.6 | 14.6 |
+| djs | 0.5 | 42.4 | 42.4 | 14.7 | 14.7 |
 | quickjs-wasi | 1.3 | 42.2 | 52.0 | 20.4 | 20.4 |
 | QuickJS | 0.3 | 36.7 | 56.6 | 19.4 | 19.4 |
 | QuickJS-NG | 0.4 | 41.3 | 51.1 | 19.4 | 19.4 |
@@ -404,8 +414,8 @@ MB per second: the payload's size over the median time; measured at c9c7cd537f,
 
 Linear memory, MiB: of a fresh VM, after putting the value in, and after reading it back
 out (Psychoscript: the V8 heap's peak above the start of a run that takes the value in,
-and of one that takes it in and returns it); measured at c9c7cd537f, 2026-11-28;
-d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
+and of one that takes it in and returns it); measured at 89f83fc2a6, 2026-11-28;
+c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (djs: 3.0, Psychoscript: 3.8).
 <!-- /gen -->
 
 After a 10 MB value goes in, each engine's memory is mostly the value itself. Reading it
@@ -424,31 +434,33 @@ with small arguments and results.
 
 | case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| one field of 1 MB | 3.26 | 7.36 | 6.69 | 7.45 | 11.8 | 12.8 | 29.8 | 5.75 |
-| edit a 1 MB file | 0.37 | 1.7 | 4.04 | 5.56 | 11.8 | 11.8 | 2.89 | 0.175 |
-| 1,000 small calls | 3.22 | 3.05 | 1.69 | 2.05 | 5.28 | 5.6 | 20.1 | 1.73 |
+| one field of 1 MB | 3.25 | 7.36 | 6.69 | 7.45 | 11.8 | 12.8 | 29.8 | 5.75 |
+| edit a 1 MB file | 0.237 | 1.7 | 4.04 | 5.56 | 11.8 | 11.8 | 2.89 | 0.175 |
+| 1,000 small calls | 1.94 | 3.05 | 1.69 | 2.05 | 5.28 | 5.6 | 20.1 | 1.73 |
 
 Milliseconds per run in a fresh VM (median): compiling and running the script, its tool
-calls through each engine's host function; measured at c9c7cd537f, 2026-11-28;
-d0bc2eef16, 2026-11-21, load 3.3 (Psychoscript: 3.8).
+calls through each engine's host function; measured at 89f83fc2a6, 2026-11-28;
+c9c7cd537f, 2026-11-28; d0bc2eef16, 2026-11-21, load 3.3 (djs: 3.0, Psychoscript: 3.8).
 <!-- /gen -->
 
 Reading one field of a 1 MB result is decided by putting the result in, since every
 engine builds the whole value first. Editing a 1 MB file shows both directions: djs takes
-<!--n engines/bridge/djs/e2e/edit-1m-ms .2-->0.37<!--/n--> ms against
+<!--n engines/bridge/djs/e2e/edit-1m-ms .2-->0.24<!--/n--> ms against
 <!--n engines/bridge/quickjs/e2e/edit-1m-ms .1-->4.0<!--/n--> ms for QuickJS, whose host
 function writes the megabyte as JSON text and parses it again on the host. Psychoscript,
 whose strings are the host's own, is fastest here at
 <!--n engines/bridge/psychoscript/e2e/edit-1m-ms .2-->0.18<!--/n--> ms.
 
-A thousand small calls are where djs is behind:
-<!--n engines/bridge/djs/e2e/calls-1000-ms .1-->3.2<!--/n--> ms against
-<!--n engines/bridge/quickjs/e2e/calls-1000-ms .1-->1.7<!--/n--> ms for QuickJS. With
-small values the call itself dominates: a djs run returns to the host at every call and
-is run again with the result ([Suspension](suspension.md)), while the C embedding calls
-the host function from inside the interpreter. quickjs-wasi is slightly ahead of djs
-too; the emscripten builds and monty, which stops and resumes its run for every call,
-are behind.
+A thousand small calls take djs
+<!--n engines/bridge/djs/e2e/calls-1000-ms .1-->1.9<!--/n--> ms, against
+<!--n engines/bridge/quickjs/e2e/calls-1000-ms .1-->1.7<!--/n--> ms for QuickJS and
+<!--n engines/bridge/psychoscript/e2e/calls-1000-ms .1-->1.7<!--/n--> ms for Psychoscript.
+With small values the call itself dominates: a djs run returns to the host at every call
+and is run again with the result ([Suspension](suspension.md)), while the C embedding
+calls the host function from inside the interpreter. About half of a djs call is the
+VM's side of that round trip, the rest the host reading the arguments and writing the
+result. quickjs-wasi, the emscripten builds and monty, which stops and resumes its run
+for every call, are behind.
 
 ## Runaway scripts
 
