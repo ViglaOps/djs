@@ -409,10 +409,10 @@ pub fn generate(st: &Status, what: &str, pi: bool) -> Result<String, String> {
         "bridge-in" | "bridge-out" | "bridge-rate" | "bridge-memory" | "bridge-e2e" => {
             bridge(st, what)
         }
-        "traps" | "traps-memory" => traps(st, what),
+        "traps" => traps(st),
         _ => Err(format!(
             "gen:status {what}: expected conformance, speed, size, inventory, recorded, \
-             engines-size|startup|run|memory|ops, bridge-in|out|rate|memory|e2e or traps[-memory]"
+             engines-size|startup|run|memory|ops, bridge-in|out|rate|memory|e2e or traps"
         )),
     }
 }
@@ -1059,50 +1059,37 @@ fn trap_limit(cause: &str) -> String {
     }
 }
 
-/// `gen:status traps` and `traps-memory`: the runaway scripts' outcomes per case and engine,
-/// and the memory each took.
-fn traps(st: &Status, what: &str) -> Result<String, String> {
+/// The heap cap every engine gets in js/bench/engines/traps.ts (`LIMITS.memory`), MiB.
+const TRAP_CAP_MIB: f64 = 64.0;
+
+/// `gen:status traps`: per case and engine, whether the engine kept the runaway script in
+/// its limits and the most memory the run took.
+fn traps(st: &Status) -> Result<String, String> {
     let mut keys: Vec<String> = vec!["traps/load".into()];
     let mut get = |k: String| -> Result<String, String> {
         let v = st.get(&k).map(|v| v.0.clone()).ok_or_else(|| {
-            format!(
-                "gen:status {what}: no {k} in tests/scores/status.tsv (scripts/status.py traps)"
-            )
+            format!("gen:status traps: no {k} in tests/scores/status.tsv (scripts/status.py traps)")
         })?;
         keys.push(k);
         Ok(v)
     };
-    let memory = what == "traps-memory";
-    let mut s = String::from(if memory {
-        "| case |"
-    } else {
-        "| case | time |"
-    });
-    for (e, label) in ENGINES {
-        if memory && !is_wasm(e) {
-            let _ = write!(s, " {label}, V8 heap |");
-        } else {
-            let _ = write!(s, " {label} |");
-        }
+    let mut s = String::from("| case | time |");
+    for (_, label) in ENGINES {
+        let _ = write!(s, " {label} |");
     }
-    s.push_str(if memory {
-        "\n| --- |"
-    } else {
-        "\n| --- | ---: |"
-    });
-    s.push_str(&" --- |".repeat(ENGINES.len()));
+    s.push_str("\n| --- | ---: |");
+    s.push_str(&" ---: |".repeat(ENGINES.len()));
     s.push('\n');
     // Footnotes, numbered in the order they first appear; the same text shares a number.
     let mut notes: Vec<String> = Vec::new();
-    let mut mark = |text: String| -> String {
-        let n = match notes.iter().position(|t| *t == text) {
+    let mut mark = |text: String| -> usize {
+        match notes.iter().position(|t| *t == text) {
             Some(i) => i + 1,
             None => {
                 notes.push(text);
                 notes.len()
             }
-        };
-        mark_digits(n)
+        }
     };
     for (c, label, limit) in TRAP_CASES {
         let mut cells = Vec::new();
@@ -1111,52 +1098,51 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
         for (e, elabel) in ENGINES {
             let k = |m: &str| format!("traps/{e}/{c}/{m}");
             let outcome = get(k("outcome"))?;
-            let gone = matches!(outcome.as_str(), "crash" | "hang" | "guard");
-            if memory {
-                // The process is gone: its last memory is not the run's.
-                let m = |k: String| st.num(&k).map(|v| format!("{:.1}", v / 1048576.0));
-                let v = if is_wasm(e) {
-                    if gone { None } else { m(k("memory")) }
-                } else if gone {
-                    // Killed: the process's resident size when it was.
-                    m(k("rss")).map(|v| format!("{v} RSS"))
-                } else {
-                    m(k("heap"))
-                };
-                cells.push(v.unwrap_or_else(|| "-".to_string()));
-                continue;
-            }
-            let error = get(k("error"))?;
             let cause = get(k("cause"))?;
+            let error = get(k("error"))?;
             let ms: f64 = get(k("ms"))?.parse().unwrap_or(f64::NAN);
             let fresh = get(k("fresh"))? == "1";
+            let gone = matches!(outcome.as_str(), "crash" | "hang" | "guard");
             if !gone {
                 lo = lo.min(ms);
                 hi = hi.max(ms);
             }
-            let mut marks = String::new();
-            // Bad: the host got no answer within the limits, or a memory cap did not hold.
+            // The most memory the run took: linear memory, which never shrinks
+            // (Psychoscript: the V8 heap's peak); a killed process's resident size.
+            let mib = |m: &str| st.num(&k(m)).map(|v| v / 1048576.0);
+            let peak = if gone {
+                mib("rss")
+            } else if is_wasm(e) {
+                mib("memory")
+            } else {
+                mib("heap")
+            };
+            let mut marks: Vec<usize> = Vec::new();
+            let over = peak.is_some_and(|m| m > TRAP_CAP_MIB * 1.25);
+            // Bad: the host got no answer within the limits, or the memory cap did not hold.
             let bad = matches!(
                 outcome.as_str(),
                 "unsettled" | "hang" | "crash" | "trap" | "guard"
-            ) || (limit == "memory" && cause == "time");
-            let mut cell = if bad { TRAP_BAD } else { TRAP_GOOD }.to_string();
+            ) || (limit == "memory" && cause == "time")
+                || (over && !gone);
             match outcome.as_str() {
                 "caught" if error == "null" => {
-                    marks += &mark("the script caught `null`, not an error object".into())
+                    marks.push(mark("the script caught `null`, not an error object".into()))
                 }
-                "caught" if error == "-" || error.is_empty() => {
-                    marks += &mark("caught, but the message names no error class".into())
+                "completed" => marks.push(mark("the script ran to its end".into())),
+                "unsettled" => {
+                    marks.push(mark("the run ended without a result or an error".into()))
                 }
-                "caught" => {
-                    let _ = write!(cell, " {error}");
+                "hang" => {
+                    marks.push(mark(
+                        "hung: killed from outside after 10 s; memory: the process's resident size then".into(),
+                    ))
                 }
-                "completed" => marks += &mark("the script ran to its end".into()),
-                "unsettled" => marks += &mark("the run ended without a result or an error".into()),
-                "hang" => marks += &mark("hung: killed from outside after 10 s".into()),
-                "guard" => marks += &mark("killed at the outer 4 GiB resident limit".into()),
-                "trap" => marks += &mark(format!("{elabel}: a wasm trap ({cause})")),
-                "crash" => marks += &mark(format!("{elabel}: the host process crashed ({cause})")),
+                "guard" => marks.push(mark("killed at the outer 4 GiB resident limit".into())),
+                "trap" => marks.push(mark(format!("{elabel}: a wasm trap ({cause})"))),
+                "crash" => {
+                    marks.push(mark(format!("{elabel}: the host process crashed ({cause})")))
+                }
                 _ => {}
             }
             if matches!(outcome.as_str(), "caught" | "stopped")
@@ -1169,59 +1155,68 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
                 } else {
                     "ended by"
                 };
-                marks += &mark(format!(
+                marks.push(mark(format!(
                     "{by} {}, not {}",
                     trap_limit(&cause),
                     trap_limit(limit)
-                ));
+                )));
+            }
+            if over && !gone {
+                marks.push(mark(format!(
+                    "grew far past the {TRAP_CAP_MIB:.0} MiB cap before the end"
+                )));
             }
             if !fresh && !gone {
-                marks += &mark("a fresh VM in the same process failed afterwards".into());
+                marks.push(mark(
+                    "a fresh VM in the same process failed afterwards".into(),
+                ));
             }
-            cell.push_str(&marks);
-            cells.push(cell);
-        }
-        let _ = write!(s, "| {label} |");
-        if !memory {
-            let range = if hi < 100.0 {
-                "< 0.1 s".to_string()
-            } else if trap_secs(lo) == trap_secs(hi) {
-                trap_secs(hi)
-            } else {
-                format!("{}–{}", trap_secs(lo).trim_end_matches(" s"), trap_secs(hi))
+            let memory = match peak {
+                Some(m) if m < 10.0 => format!("{m:.1}"),
+                Some(m) => thousands(m.round() as usize),
+                None => "-".to_string(),
             };
-            let _ = write!(s, " {range} |");
+            let sign = if bad { TRAP_BAD } else { TRAP_GOOD };
+            marks.sort_unstable();
+            let marks: Vec<String> = marks.into_iter().map(mark_digits).collect();
+            cells.push(format!("{sign}{} {memory}", marks.join(",")));
         }
+        let range = if hi < 100.0 {
+            "< 0.1 s".to_string()
+        } else if trap_secs(lo) == trap_secs(hi) {
+            trap_secs(hi)
+        } else {
+            format!("{}–{}", trap_secs(lo).trim_end_matches(" s"), trap_secs(hi))
+        };
+        let _ = write!(s, "| {label} | {range} |");
         for cell in cells {
             let _ = write!(s, " {cell} |");
         }
         s.push('\n');
     }
-    let note = if memory {
-        "MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of the run, or where the process was killed its resident size then); - where the process was killed".to_string()
-    } else {
+    s.push('\n');
+    s += &wrap(
+        &format!(
+            "{TRAP_GOOD}: the engine kept the script within its limits, by an error the script caught or by ending the run. {TRAP_BAD}: it did not. The number: the most memory the run took, in MiB, the instance's linear memory (Psychoscript: the V8 heap's peak above the start of the run). Linear memory also holds the module's stack and static data, so a heap at the {TRAP_CAP_MIB:.0} MiB cap shows a little above it."
+        ),
+        "",
+        "",
+    );
+    if !notes.is_empty() {
         s.push('\n');
-        s += &wrap(
-            &format!(
-                "{TRAP_GOOD}: the engine kept the script within its limits; with an error class, the script caught that error, without one the engine ended the run, which the script cannot catch. {TRAP_BAD}: it did not."
-            ),
-            "",
-            "",
-        );
-        if !notes.is_empty() {
-            s.push('\n');
-            for (i, t) in notes.iter().enumerate() {
-                let _ = writeln!(s, "- {} {t}", mark_digits(i + 1));
-            }
+        for (i, t) in notes.iter().enumerate() {
+            let _ = writeln!(s, "- {} {t}", mark_digits(i + 1));
         }
-        "Under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; time: the fastest and slowest run, the killed ones left out".to_string()
-    };
+    }
     let load = st.num("traps/load").unwrap_or(f64::NAN);
     let apart = apart_loads(st, "traps");
     let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
     s.push('\n');
     s += &wrap(
-        &format!("{note}; {}, load {load:.1}{apart}.", provenance(st, &keys)),
+        &format!(
+            "Under a 1 s time budget and a {TRAP_CAP_MIB:.0} MiB heap cap, by each engine's own mechanisms; time: the fastest and slowest run, the killed ones left out; {}, load {load:.1}{apart}.",
+            provenance(st, &keys)
+        ),
         "",
         "",
     );
@@ -1611,23 +1606,17 @@ mod tests {
         );
         let t = generate(&st, "traps", false).unwrap();
         assert!(
-            t.contains("| unbounded recursion | < 0.1 s | ✓ RangeError |"),
+            t.contains("| unbounded recursion | < 0.1 s | ✓ 1.0 |"),
             "{t}"
         );
-        assert!(
-            t.contains("| endless loop | < 0.1 s | ✓ RangeError¹ |"),
-            "{t}"
-        );
+        assert!(t.contains("| endless loop | < 0.1 s | ✓¹ 1.0 |"), "{t}");
         assert!(
             t.contains("- ¹ thrown at the stack limit, not the time budget"),
             "{t}"
         );
-        assert!(t.contains(" ✗⁴ |"), "{t}");
-        let t = generate(&st, "traps-memory", false).unwrap();
-        assert!(t.contains("| Psychoscript, V8 heap |"), "{t}");
-        assert!(t.contains("| endless loop | 1.0 |"), "{t}");
-        assert!(t.contains(" 3.0 |"), "{t}");
-        assert!(t.contains(" 2.0 RSS |"), "{t}");
+        // Psychoscript: its V8 heap; killed: the resident size.
+        assert!(t.contains(" ✓ 3.0 |\n"), "{t}");
+        assert!(t.contains(" ✗⁴ 2.0 |\n"), "{t}");
         assert!(
             generate(&st, "engines-memory", false)
                 .unwrap()

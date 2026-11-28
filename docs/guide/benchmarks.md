@@ -489,52 +489,35 @@ monty runs the same scripts in Python.
 
 <!-- gen:status traps -->
 | case | time | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
-| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| endless loop | 1.0 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| endless promise jobs | 1.0 s | ✓ | ✓ | ✗¹ | ✓ | ✗¹ | ✓ | ✓ | ✓ |
-| growing an array | 0.1–1.0 s | ✓ InternalError | ✓ InternalError | ✓² | ✓³ | ✓ InternalError | ✓ InternalError | ✓ | ✗⁴ |
-| a 1 GiB string | < 0.1 s | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓ RangeError | ✓⁵ | ✓ RangeError |
-| a doubling string | < 0.1 s | ✓ RangeError | ✓ InternalError | ✓ InternalError | ✓ | ✓ InternalError | ✓ InternalError | ✓⁵ | ✓ RangeError |
-| unbounded recursion | < 0.1 s | ✓ RangeError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ RecursionError | ✓ RangeError |
-| `JSON.parse`, 10⁶ deep | < 0.1 s | ✓ SyntaxError | ✓ RangeError | ✓ SyntaxError | ✓ RangeError | ✓ SyntaxError | ✓ RangeError | ✓ JSONDecodeError | ✓ RangeError |
-| `JSON.stringify`, 10⁵ deep | < 0.1 s | ✓ RangeError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ InternalError | ✓ RangeError | ✓ RecursionError | ✓ RangeError⁶ |
-| `/(a+)+$/` backtracking | 0.02–1.0 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓⁷ | ✗⁸ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| endless loop | 1.0 s | ✓ 0.5 | ✓ 1.3 | ✓ 0.3 | ✓ 0.4 | ✓ 16 | ✓ 16 | ✓ 5.0 | ✓ 6.2 |
+| endless promise jobs | 1.0 s | ✓ 0.8 | ✓ 1.3 | ✗¹ 0.3 | ✓ 0.4 | ✗¹ 16 | ✓ 16 | ✓ 5.0 | ✓ 37 |
+| growing an array | 0.1–1.0 s | ✓ 62 | ✓ 65 | ✓ 64 | ✓² 65 | ✗³ 358 | ✗³ 358 | ✓ 72 | ✗³,⁴ 1,337 |
+| a 1 GiB string | < 0.1 s | ✓ 0.5 | ✓ 1.3 | ✓ 0.3 | ✓ 0.4 | ✓ 16 | ✓ 16 | ✓⁵ 5.0 | ✓ 7.3 |
+| a doubling string | < 0.1 s | ✓ 0.5 | ✓ 1.3 | ✓ 0.3 | ✓ 0.4 | ✓ 16 | ✓ 16 | ✓⁵ 69 | ✓ 7.3 |
+| unbounded recursion | < 0.1 s | ✓ 15 | ✓ 1.3 | ✓ 0.4 | ✓ 0.4 | ✓ 16 | ✓ 16 | ✓ 5.0 | ✓ 8.2 |
+| `JSON.parse`, 10⁶ deep | < 0.1 s | ✓ 3.2 | ✓ 5.3 | ✓ 4.1 | ✓ 4.4 | ✓ 16 | ✓ 16 | ✓ 9.8 | ✓ 60 |
+| `JSON.stringify`, 10⁵ deep | < 0.1 s | ✓ 8.2 | ✓ 8.6 | ✓ 7.6 | ✓ 7.7 | ✓ 16 | ✓ 16 | ✓ 33 | ✓⁶ 34 |
+| `/(a+)+$/` backtracking | 0.02–1.0 s | ✓ 0.5 | ✓ 1.3 | ✓ 0.3 | ✓ 0.4 | ✓ 16 | ✓ 16 | ✓⁷ 5.0 | ✗⁸ 102 |
 
-✓: the engine kept the script within its limits; with an error class, the script
-caught that error, without one the engine ended the run, which the script cannot catch.
-✗: it did not.
+✓: the engine kept the script within its limits, by an error the script caught or by
+ending the run. ✗: it did not. The number: the most memory the run took, in MiB, the
+instance's linear memory (Psychoscript: the V8 heap's peak above the start of the run).
+Linear memory also holds the module's stack and static data, so a heap at the 64 MiB cap
+shows a little above it.
 
 - ¹ the run ended without a result or an error
-- ² caught, but the message names no error class
-- ³ the script caught `null`, not an error object
+- ² the script caught `null`, not an error object
+- ³ grew far past the 64 MiB cap before the end
 - ⁴ ended by the time budget, not the memory limit
 - ⁵ ended by the memory limit, not the string length limit
 - ⁶ thrown at a fixed cap on nesting depth, not the stack limit
 - ⁷ the script ran to its end
-- ⁸ hung: killed from outside after 10 s
+- ⁸ hung: killed from outside after 10 s; memory: the process's resident size then
 
 Under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; time:
 the fastest and slowest run, the killed ones left out; measured at 08a272dbba,
 2026-11-28; f662483e75, 2026-11-28, load 4.0 (Psychoscript: 4.0).
-<!-- /gen -->
-
-<!-- gen:status traps-memory -->
-| case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript, V8 heap |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| endless loop | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 6.2 |
-| endless promise jobs | 0.8 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 37.0 |
-| growing an array | 62.1 | 65.2 | 64.2 | 64.8 | 357.5 | 357.5 | 72.3 | 1337.3 |
-| a 1 GiB string | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 7.3 |
-| a doubling string | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 68.5 | 7.3 |
-| unbounded recursion | 15.2 | 1.3 | 0.4 | 0.4 | 16.0 | 16.0 | 5.0 | 8.2 |
-| `JSON.parse`, 10⁶ deep | 3.2 | 5.3 | 4.1 | 4.4 | 16.0 | 16.0 | 9.8 | 59.8 |
-| `JSON.stringify`, 10⁵ deep | 8.2 | 8.6 | 7.6 | 7.7 | 16.0 | 16.0 | 32.7 | 34.2 |
-| `/(a+)+$/` backtracking | 0.5 | 1.3 | 0.3 | 0.4 | 16.0 | 16.0 | 5.0 | 102.2 RSS |
-
-MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of
-the run, or where the process was killed its resident size then); - where the process
-was killed; measured at 08a272dbba, 2026-11-28; f662483e75, 2026-11-28, load 4.0
-(Psychoscript: 4.0).
 <!-- /gen -->
 
 Every engine stops the endless loop and the endless promise jobs at the budget, and all

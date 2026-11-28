@@ -29,6 +29,12 @@ instead of the wasm module's, so that every engine (Psychoscript too) compares.
   limits; with the caught error's class, or bare where the engine ended the run) and ✗
   (no result, hung, crashed, or a memory cap that did not hold); the details are
   footnotes.
+- Owner, third round: no error classes in the table; show that the memory cap holds.
+  Each cell is now the mark and the run's peak memory (linear memory, which never
+  shrinks; Psychoscript's V8 heap peak; a killed process's resident size), so the
+  separate traps-memory table is gone (generator and region). A run whose memory went
+  past 1.25x the 64 MiB cap is ✗ with a footnote (the emscripten builds, Psychoscript).
+  Several footnotes on one cell are sorted and comma-separated.
 - benchmarks.md: Download size prose leads with the npm comparison. Guide pages: only
   benchmarks.md.
 
