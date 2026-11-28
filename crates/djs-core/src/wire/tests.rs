@@ -356,7 +356,19 @@ fn strings_choose_their_width() {
         assert_eq!(h.str_to_string(st), text);
     }
     // Not a key.
-    let b = [b'D', b'J', b'W', 1, tag::OBJECT, 1, 0, tag::STR_LATIN1, 1, b'k', tag::NULL];
+    let b = [
+        b'D',
+        b'J',
+        b'W',
+        1,
+        tag::OBJECT,
+        1,
+        0,
+        tag::STR_LATIN1,
+        1,
+        b'k',
+        tag::NULL,
+    ];
     assert_eq!(invalid(&b).1, "expected a key string");
     // Shorter than its count.
     let b = [b'D', b'J', b'W', 1, tag::STR_LATIN1, 3, b'a'];
