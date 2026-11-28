@@ -1,4 +1,4 @@
-# The wasm boundary
+# Wasm boundary
 
 djs never runs on its own. A host (an agent's codemode, a test runner, a browser page)
 loads the djs-wasm module, gives it a script and the tools the script may call, and reads

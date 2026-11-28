@@ -1,4 +1,4 @@
-# What djs optimizes for
+# Goals
 
 Every unusual choice in djs serves one of a few goals. This page states each of them:
 what it means for someone who uses djs, why djs chose it, and what it costs or rules

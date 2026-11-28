@@ -1,4 +1,4 @@
-# One arena: all state in a byte array
+# The arena
 
 Most engines spread a running program over the process: objects on a garbage-collected
 heap, frames on the native stack, bytecode and job queues in the engine's own data

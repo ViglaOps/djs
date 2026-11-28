@@ -1,4 +1,4 @@
-# Suspending anywhere: fuel and host calls
+# Suspension
 
 A codemode script may loop forever by mistake, wait minutes for a tool, or be cancelled.
 The host must be able to take control back at any moment. The goal to [suspend

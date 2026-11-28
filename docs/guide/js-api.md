@@ -1,4 +1,4 @@
-# The JavaScript interface
+# JavaScript API
 
 A host uses djs through the `@earendil-works/djs` package: one class, `Sandbox`, over the
 djs-wasm module. This page covers all of it, from running one script to runs that wait

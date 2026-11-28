@@ -1,4 +1,4 @@
-# The Rust interface
+# Rust API
 
 A Rust program embeds djs natively, without wasm, through the
 [`crates/djs-embed`](../../crates/djs-embed) crate: a server that runs user-supplied

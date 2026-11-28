@@ -1,4 +1,4 @@
-# Limits and resource control
+# Limits
 
 A script may loop forever, allocate without end or recurse without a base case, by
 mistake or on purpose. The host decides how much a run may take, and djs enforces it

@@ -1,4 +1,4 @@
-# The language
+# Language
 
 djs runs modern JavaScript: the language of the current ECMAScript specification, with
 its builtins, in strict mode. This page says what a script can rely on: how its code is

@@ -1,4 +1,4 @@
-# What djs is
+# Introduction
 
 > **Experimental.** djs is under active development. Expect bugs and changes to APIs
 > and behavior.

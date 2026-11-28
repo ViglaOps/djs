@@ -1,4 +1,4 @@
-# Cells, strings and objects
+# The heap
 
 The [arena](arena.md) is a row of cells, and [values](values.md) point at them; this
 chapter is about what the cells are. JavaScript's data types are not stored the way the

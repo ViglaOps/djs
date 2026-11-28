@@ -1,4 +1,4 @@
-# The command line and the REPL
+# CLI and REPL
 
 The `djs` command runs scripts natively, outside any wasm host: to try code, to debug a
 script with its tool calls answered from a file, to look at bytecode, and to write,

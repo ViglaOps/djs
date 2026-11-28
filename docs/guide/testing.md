@@ -1,4 +1,4 @@
-# How djs is tested
+# Testing
 
 djs promises things that are hard to test: it behaves like QuickJS, down to the text of
 error messages; it can stop after any instruction and continue in another process from

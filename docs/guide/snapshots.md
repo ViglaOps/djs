@@ -1,4 +1,4 @@
-# Snapshots: keeping a waiting run
+# Snapshots
 
 A script may wait minutes for a tool, or for a person. Keeping its sandbox in memory all
 that time is wasteful, and a restart of the host would lose it. While a run only waits

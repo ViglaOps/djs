@@ -1,4 +1,4 @@
-# The interpreter: frames in the heap
+# Interpreter
 
 The interpreter runs the bytecode [the compiler](compiler.md) writes, and its shape
 follows from the goal to [suspend anywhere](goals.md#suspend-anywhere): execution must be

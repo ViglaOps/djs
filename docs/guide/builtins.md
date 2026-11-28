@@ -1,4 +1,4 @@
-# Builtins: the TypeScript subset and the leaf rule
+# Builtins
 
 `Array.prototype.map`, `JSON.stringify`, `Promise.all`, `Object.defineProperty`: a
 JavaScript engine is mostly its standard library, and a codemode script spends most of

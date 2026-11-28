@@ -1,4 +1,4 @@
-# Values and NaN-boxing
+# Values
 
 Every JavaScript value djs handles (a number, a string, an object, `undefined`) fits in
 64 bits. Local variables, the operand stack, array elements and object slots in the

@@ -1,4 +1,4 @@
-# Images and the base image
+# Images
 
 The engine captures a whole VM and brings it back with one mechanism, the **image**: the
 arena's bytes, taken as they are. Every VM starts from one, the base image of a ready

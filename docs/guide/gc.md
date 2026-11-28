@@ -1,4 +1,4 @@
-# The garbage collector
+# Garbage collector
 
 Everything a djs VM keeps is in the arena, and the arena only grows by bumping
 ([one arena](arena.md)). Something has to give the memory of dead objects back, and in

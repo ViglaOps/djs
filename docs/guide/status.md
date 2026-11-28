@@ -1,4 +1,4 @@
-# Status in numbers
+# Status
 
 Where djs stands, in numbers that cannot go stale: every number on this page is
 generated. Counts that follow from the repository (test262's grouping and

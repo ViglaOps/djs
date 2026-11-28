@@ -1,4 +1,4 @@
-# The compiler: tokens to bytecode, no AST
+# Compiler
 
 A codemode script is compiled once, run once, and thrown away, so whatever the compiler
 does before the first instruction runs is latency the user waits for. djs therefore
