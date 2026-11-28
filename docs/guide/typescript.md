@@ -1,17 +1,14 @@
 # TypeScript
 
-djs runs TypeScript directly. A host turns it on per sandbox (`typescript: true` in [the
-JavaScript interface](js-api.md#creating-a-sandbox), `--ts` on [the command
-line](cli.md)), and the compiler then reads TypeScript syntax in the same single pass in
-which it reads JavaScript. There is no type checker and no separate transpile step: the
-types are erased while parsing, and the few TypeScript constructs that do something at
-run time compile straight to bytecode.
+djs runs TypeScript directly. A host turns it on per sandbox (`typescript: true` in the
+[JavaScript API](js-api.md#creating-a-sandbox); `--ts` or a `.ts` file on the
+[command line](cli.md)). The compiler then erases types in the same single pass in which
+it reads JavaScript; there is no type checker and no transpile step.
 
-> **In short.** Types are skipped by the parser, so TypeScript costs nothing at run time
-> and almost nothing at compile time. Enums, namespaces and parameter properties run as
-> `tsc` emits them; decorators follow the standard (TypeScript's legacy
-> `experimentalDecorators` are not supported). Modules are not supported, in TypeScript
-> as in JavaScript. `djs strip-types` shows the erasure.
+> **In short.** The parser skips types, so TypeScript costs nothing at run time and
+> almost nothing at compile time. Enums, namespaces and parameter properties run as
+> `tsc` emits them; decorators follow the standard, not `experimentalDecorators`. JSX is
+> not supported. `djs strip-types` shows the erasure.
 
 ## Types are erased while parsing
 
@@ -42,19 +39,18 @@ quickjs 1 not checked
 
 The rules for telling a type from an expression (a generic call `f<T>(x)` from two
 comparisons, an arrow function with a return type from a parenthesized expression, where
-a line break ends a contextual keyword) are TypeScript's, and so are the syntax errors,
-with QuickJS's wording. Semantics follow `tsc` with `isolatedModules` and
+a line break ends a contextual keyword) are TypeScript's. Semantics follow `tsc` with `isolatedModules` and
 `useDefineForClassFields`: class fields are defined, not assigned.
 
 > **Trade-off.** Erasing in the parser over transpiling first. Because djs compiles
-> [without a syntax tree](goals.md#no-syntax-tree), it can skip types as it meets them,
-> and a TypeScript script compiles about as fast as the same script without its types.
-> The cost: no type information reaches the compiler, so there is no type checking and
-> nothing that needs types (`const enum` across files) works beyond what one file says.
+> [without a syntax tree](goals.md#no-syntax-tree), it skips types as it meets them, and
+> a TypeScript script compiles about as fast as the same script without its types. The
+> cost: no type information reaches the compiler, so nothing that needs types from another
+> file (`const enum` across files) works.
 
 ## What runs
 
-A few TypeScript constructs have run-time meaning, and djs compiles them as `tsc` emits
+Three TypeScript constructs have run-time meaning, and djs compiles them as `tsc` emits
 them:
 
 - **Enums** become objects, numeric members with a reverse mapping. A `const enum`'s
@@ -117,30 +113,25 @@ add(40, 2)
 TypeScript's legacy `experimentalDecorators` (decorators that get the prototype, the key
 and a property descriptor, parameter decorators and `emitDecoratorMetadata`) are not
 supported: a parameter decorator is a syntax error, and other decorators get the standard
-semantics. Hosts run code written for the standard, which TypeScript itself uses by
-default.
+semantics, which TypeScript itself uses by default.
 
 ## What is not supported
 
-- **Modules in scripts.** In a script `import` and `export` are syntax errors, also
-  `import type` and `export type`: a script is one piece of code, and its host gives it
-  its functions as globals or imports of host modules ([host functions](js-api.md#host-functions)). A
-  TypeScript [module](language.md#modules), which native hosts can load, has them, and
-  its type-only imports and exports are erased.
+- **Modules**, as in JavaScript: a body may start with
+  [imports of host modules](language.md#imports-in-a-body), `import type` included, and
+  only Rust hosts load [modules](language.md#modules). Anywhere else `import` and
+  `export`, `export type` too, are syntax errors.
 - **JSX and `.tsx`.** `<T>expr` is always a cast.
-- **Legacy decorators** (`experimentalDecorators`, `emitDecoratorMetadata`), see
-  [decorators](#decorators).
+- **Legacy decorators**, see [decorators](#decorators).
 - **Type checking**, and everything that needs types from another file.
 
 ## `djs strip-types`
 
-`djs strip-types file.ts` prints the JavaScript the compiler sees: the file with every
-erased range replaced by spaces, line breaks kept, so positions in error messages and
-stack traces are the same in both. The output is byte for byte what the ts-blank-space
-tool produces for the same input, which the tests check against its output for
-TypeScript's own sources. It accepts module syntax, which the compiler itself does not,
-so it can be compared on any TypeScript file. Enums, namespaces and parameter
-properties are kept as written: they are not erasable.
+`djs strip-types file.ts` prints the JavaScript the compiler sees: every erased range is
+replaced by spaces and line breaks are kept, so positions in error messages and stack
+traces are the same in both. The output is byte for byte what the ts-blank-space tool
+produces, which the tests check. It accepts module syntax in any file. Enums, namespaces
+and parameter properties are kept as written, since they are not erasable.
 
 ```text
 $ cat a.ts
