@@ -14,8 +14,8 @@ all of them.
 ### Cheap data passing
 
 **For you:** tool results go into a script, and its output comes back to the host, with
-little copying or converting. A large ASCII string goes in as a memory copy, without a
-serializer and a parser.
+little copying or converting. A large string or `Uint8Array` goes in as one memory copy,
+without a serializer and a parser.
 
 **Why:** a codemode script exists to combine tool results: long strings, arrays of
 similar objects, base64 images. For many scripts, moving that data is most of the work.
