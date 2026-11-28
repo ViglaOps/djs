@@ -1,14 +1,10 @@
 # Status
 
-Where djs stands, in numbers that cannot go stale: every number on this page is
-generated. Counts that follow from the repository (test262's grouping and
-ratchet, the difftest corpus, the base image, the builtin tags, the engine's tables)
-are recomputed whenever the guide is regenerated, which the merge flow does on every
-merge. Measurements that need a build or a benchmark (the wasm module's size, the speed
-against quickjs-wasi, an agent's codemode test suite) are recorded in `tests/scores/status.tsv` by
-`scripts/status.py`, with the commit they were measured at, and shown with it. The
-repository's front page shows the same numbers. Single figures in the prose of other
-pages, such as the module's size or how many bytes an object takes, come from the same
+Where djs stands, in generated numbers. Counts that follow from the repository (test262,
+the difftest corpus, the base image, the engine's tables) are recomputed on every merge.
+Measurements that need a build or a benchmark (the module's size, the speed against
+quickjs-wasi) are recorded in `tests/scores/status.tsv` by `scripts/status.py`, with the
+commit they were measured at. Figures in the prose of other pages come from the same
 records; [the last section](#every-recorded-measurement) lists them all.
 
 ## Conformance
@@ -29,9 +25,8 @@ records; [the last section](#every-recorded-measurement) lists them all.
 
 Machine instructions retired by node running each workload once, minus an empty run, for
 djs-wasm and for quickjs-wasi, the QuickJS build that codemode hosts use today
-(`scripts/perf/wmeasure.py`).
-Instructions repeat to within a fraction of a percent even on a loaded machine, unlike
-time.
+(`scripts/perf/wmeasure.py`). Unlike time, instruction counts repeat to within a fraction
+of a percent even on a loaded machine. [Benchmarks](benchmarks.md) compares more engines.
 
 <!-- gen:status speed -->
 | workload | djs-wasm | quickjs-wasi | ratio |
@@ -79,11 +74,10 @@ KB of code, 79 KB of data, and the base image (the initialized realm with all bu
 
 ## Every recorded measurement
 
-Each line is one number in `tests/scores/status.tsv`, with the commit it was measured
-at; `scripts/status.py` says how each is taken. The measurements of the agent host djs
-was built for, its tests and its benchmark, are listed [on its page](pi.md). Sizes are in bytes, times in
-milliseconds (`-ms`) or microseconds (`-us`), speeds in millions of machine
-instructions.
+Each line is one number in `tests/scores/status.tsv`; `scripts/status.py` says how each
+is taken. The measurements of the agent host djs was built for are [on its page](pi.md).
+Sizes are in bytes, times in milliseconds (`-ms`) or microseconds (`-us`), speeds in
+millions of machine instructions.
 
 <!-- gen:status recorded -->
 | measurement | value | measured at |

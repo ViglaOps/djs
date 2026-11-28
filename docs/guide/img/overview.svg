@@ -47,7 +47,7 @@
 <!-- The host -->
 <rect class="host" x="10" y="10" width="170" height="310" rx="8"/>
 <text class="title" x="95" y="32" text-anchor="middle">Host (JavaScript)</text>
-<text class="small" x="95" y="48" text-anchor="middle">pi's codemode, a Sandbox</text>
+<text class="small" x="95" y="48" text-anchor="middle">an agent, via Sandbox</text>
 <rect class="host" x="22" y="64" width="146" height="40" rx="5"/>
 <text x="95" y="81" text-anchor="middle">script source</text>
 <text class="small" x="95" y="96" text-anchor="middle">JS or TypeScript</text>
@@ -71,8 +71,8 @@
 <text x="485" y="62" text-anchor="middle">interpreter</text>
 <text class="small" x="485" y="78" text-anchor="middle">fuel, no recursion</text>
 <rect class="host" x="584" y="42" width="150" height="50" rx="5"/>
-<text x="659" y="62" text-anchor="middle">copying GC</text>
-<text class="small" x="659" y="78" text-anchor="middle">compacts the arena</text>
+<text x="659" y="62" text-anchor="middle">mark-compact GC</text>
+<text class="small" x="659" y="78" text-anchor="middle">compacts in place</text>
 
 <!-- The arena -->
 <rect class="arena" x="220" y="126" width="530" height="194" rx="8"/>
