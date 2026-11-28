@@ -561,7 +561,8 @@ const ENGINES: [(&str, &str); 8] = [
 ];
 
 /// Whether an engine is a wasm module. Psychoscript is JavaScript run by the host's own
-/// engine: no wasm module to ship (its code is all "glue"), no linear memory.
+/// engine: no wasm module to ship (its code is all "glue"), no linear memory (its memory
+/// numbers are V8 heap deltas, labelled as such).
 fn is_wasm(e: &str) -> bool {
     e != "psychoscript"
 }
@@ -661,10 +662,15 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
         }
     };
     let mib = |v: f64| format!("{:.1}", v / 1048576.0);
-    let header = |first: &str| {
+    // Memory tables label the engine whose numbers are V8 heap deltas.
+    let header = |first: &str, memory: bool| {
         let mut s = format!("| {first} |");
-        for (_, label) in ENGINES {
-            let _ = write!(s, " {label} |");
+        for (e, label) in ENGINES {
+            if memory && !is_wasm(e) {
+                let _ = write!(s, " {label}, V8 heap |");
+            } else {
+                let _ = write!(s, " {label} |");
+            }
         }
         s.push_str("\n| --- |");
         s.push_str(&" ---: |".repeat(ENGINES.len()));
@@ -674,18 +680,27 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
     let (mut s, note) = match what {
         "engines-size" => {
             let mut s = String::from(
-                "| engine | wasm | gzip | brotli | JS glue, gzip |\n| --- | ---: | ---: | ---: | ---: |\n",
+                "| engine | wasm | gzip | brotli | JS glue, gzip | npm tarball | unpacked |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n",
             );
             for (e, label) in ENGINES {
                 let k = |m: &str| format!("engines/{e}/{m}");
                 let glue = get(k("glue-gzip"))?;
+                // The QuickJS releases built here are not on npm.
+                let (tar, unpacked) = match st.num(&k("tarball-bytes")) {
+                    Some(t) => (kb(t), kb(get(k("tarball-unpacked"))?)),
+                    None => ("-".to_string(), "-".to_string()),
+                };
                 if !is_wasm(e) {
-                    let _ = writeln!(s, "| {label} | none | | | {} |", kb(glue));
+                    let _ = writeln!(
+                        s,
+                        "| {label} | none | | | {} | {tar} | {unpacked} |",
+                        kb(glue)
+                    );
                     continue;
                 }
                 let _ = writeln!(
                     s,
-                    "| {label} | {} | {} | {} | {} |",
+                    "| {label} | {} | {} | {} | {} | {tar} | {unpacked} |",
                     kb(get(k("wasm-bytes"))?),
                     kb(get(k("wasm-gzip"))?),
                     kb(get(k("wasm-brotli"))?),
@@ -699,7 +714,7 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
             let raw = get("engines/psychoscript/glue-bytes".into())?;
             let brotli = get("engines/psychoscript/glue-brotli".into())?;
             let note = format!(
-                "Module bytes as shipped; gzip -9, brotli quality 11. Psychoscript has no wasm: its column of JS is all of its code, its package's modules and acorn's as published ({} raw, {} with brotli)",
+                "Module bytes as shipped; gzip -9, brotli quality 11. Psychoscript has no wasm: its column of JS is what its import loads, its package's modules and acorn's as published ({} raw, {} with brotli). npm tarball: what `npm install` downloads, the packages with their dependencies (monty's without the native build npm also fetches for the platform), and their size unpacked; djs's is the package this repository builds",
                 kb(raw),
                 kb(brotli)
             );
@@ -714,7 +729,7 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
                 let idle = if is_wasm(e) {
                     mib(get(k("idle-memory"))?)
                 } else {
-                    "n/a".to_string()
+                    format!("{}, V8 heap", mib(get(k("idle-memory"))?))
                 };
                 let _ = writeln!(
                     s,
@@ -725,21 +740,17 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
             }
             (
                 s,
-                "Compile: the module, once per process (Psychoscript: importing its JavaScript). New VM: a new instance and VM, ready to evaluate (median; Psychoscript: a `Runtime`, which builds the realm in each run). Memory: linear memory (Psychoscript has none: it lives in the host's heap)".to_string(),
+                "Compile: the module, once per process (Psychoscript: importing its JavaScript). New VM: a new instance and VM, ready to evaluate (median; Psychoscript: a `Runtime`, which builds the realm in each run). Memory: linear memory (Psychoscript: the V8 heap a `Runtime` keeps alive, which holds only its options)".to_string(),
             )
         }
         "engines-run" | "engines-memory" => {
             let run = what == "engines-run";
-            let mut s = header("workload");
+            let mut s = header("workload", !run);
             let mut logs = [0.0f64; ENGINES.len()];
             for w in WORKLOADS {
                 let _ = write!(s, "| {w} |");
                 let mut row = [0.0f64; ENGINES.len()];
                 for (i, (e, _)) in ENGINES.iter().enumerate() {
-                    if !run && !is_wasm(e) {
-                        s.push_str(" n/a |");
-                        continue;
-                    }
                     row[i] = get(format!(
                         "engines/{e}/{w}/{}",
                         if run { "run-ms" } else { "memory" }
@@ -752,12 +763,8 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
                 s.push('\n');
             }
             s.push_str("| relative to djs |");
-            for (i, l) in logs.iter().enumerate() {
-                if !run && !is_wasm(ENGINES[i].0) {
-                    s.push_str(" n/a |");
-                } else {
-                    let _ = write!(s, " {:.2}× |", (l / WORKLOADS.len() as f64).exp());
-                }
+            for l in logs {
+                let _ = write!(s, " {:.2}× |", (l / WORKLOADS.len() as f64).exp());
             }
             s.push('\n');
             (
@@ -765,7 +772,7 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
                 if run {
                     "Milliseconds per run (median), in a warm process; the last row is the geometric mean of each engine's time over djs's".to_string()
                 } else {
-                    "Linear memory after the run, MiB; the last row is the geometric mean of each engine's over djs's; Psychoscript has no linear memory".to_string()
+                    "Linear memory after the run, MiB (Psychoscript: the V8 heap's peak above the start of the run, median of nine separate runs); the last row is the geometric mean of each engine's over djs's".to_string()
                 },
             )
         }
@@ -962,10 +969,11 @@ fn bridge(st: &Status, what: &str) -> Result<String, String> {
             let mib = |v: f64| format!("{:.1}", v / 1048576.0);
             for (e, label) in ENGINES {
                 let k = |m: &str| format!("engines/bridge/{e}/{m}");
-                if !is_wasm(e) {
-                    let _ = writeln!(s, "| {label} | n/a | n/a | n/a | n/a | n/a |");
-                    continue;
-                }
+                let label = if is_wasm(e) {
+                    label.to_string()
+                } else {
+                    format!("{label}, V8 heap")
+                };
                 let _ = writeln!(
                     s,
                     "| {label} | {} | {} | {} | {} | {} |",
@@ -978,7 +986,7 @@ fn bridge(st: &Status, what: &str) -> Result<String, String> {
             }
             (
                 s,
-                "Linear memory, MiB: of a fresh VM, after putting the value in, and after reading it back out (Psychoscript has none)",
+                "Linear memory, MiB: of a fresh VM, after putting the value in, and after reading it back out (Psychoscript: the V8 heap's peak above the start of a run that takes the value in, and of one that takes it in and returns it)",
             )
         }
         _ => {
@@ -1050,7 +1058,7 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
     let mut s = String::from("| case |");
     for (e, label) in ENGINES {
         if what == "traps-memory" && !is_wasm(e) {
-            let _ = write!(s, " {label}, host RSS |");
+            let _ = write!(s, " {label}, V8 heap |");
         } else {
             let _ = write!(s, " {label} |");
         }
@@ -1066,14 +1074,16 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
             let gone = matches!(outcome.as_str(), "crash" | "hang" | "guard");
             let cell = if what == "traps-memory" {
                 // The process is gone: its last memory is not the run's.
-                let m = if gone {
-                    None
-                } else if is_wasm(e) {
-                    st.num(&k("memory"))
+                let m = |k: String| st.num(&k).map(|v| format!("{:.1}", v / 1048576.0));
+                let v = if is_wasm(e) {
+                    if gone { None } else { m(k("memory")) }
+                } else if gone {
+                    // Killed: the process's resident size when it was.
+                    m(k("rss")).map(|v| format!("{v} RSS"))
                 } else {
-                    st.num(&k("rss"))
+                    m(k("heap"))
                 };
-                m.map_or("-".to_string(), |v| format!("{:.1}", v / 1048576.0))
+                v.unwrap_or_else(|| "-".to_string())
             } else {
                 let error = get(k("error"))?;
                 let cause = get(k("cause"))?;
@@ -1108,7 +1118,7 @@ fn traps(st: &Status, what: &str) -> Result<String, String> {
         s.push('\n');
     }
     let note = if what == "traps-memory" {
-        "MiB: linear memory after the run (Psychoscript: the growth of the host process's peak resident size during it); - where the process was killed"
+        "MiB: linear memory after the run (Psychoscript: the V8 heap's peak above the start of the run, or where the process was killed its resident size then); - where the process was killed"
     } else {
         "What ended each run and when, under a 1 s time budget and a 64 MiB heap cap, by each engine's own mechanisms; caught: the script caught the error; stopped: the engine ended the run, the script could not catch it"
     };
@@ -1236,8 +1246,6 @@ pub fn chart(st: &Status, what: &str) -> Result<Option<Chart>, String> {
                         .map(|(e, _)| {
                             if run {
                                 get(format!("engines/{e}/{w}/run-ms")).map(Some)
-                            } else if !is_wasm(e) {
-                                Ok(None)
                             } else {
                                 get(format!("engines/{e}/{w}/memory")).map(|v| Some(v / 1048576.0))
                             }
@@ -1248,7 +1256,7 @@ pub fn chart(st: &Status, what: &str) -> Result<Option<Chart>, String> {
             let alt = if run {
                 "Run time per workload and engine, in ms on a logarithmic scale"
             } else {
-                "Linear memory after the run per workload and engine, in MiB on a logarithmic scale"
+                "Linear memory after the run per workload and engine (Psychoscript: V8 heap peak), in MiB on a logarithmic scale"
             };
             let svg = columns(
                 &Meta {
@@ -1447,11 +1455,12 @@ mod tests {
                     ("caught", "RangeError", "stack")
                 };
                 rec += &format!(
-                    "traps/{e}/{c}/outcome\t{o}\tabc\t2026-11-06\ntraps/{e}/{c}/error\t{err}\tabc\t2026-11-06\ntraps/{e}/{c}/cause\t{cause}\tabc\t2026-11-06\ntraps/{e}/{c}/ms\t20\tabc\t2026-11-06\ntraps/{e}/{c}/rss\t2097152\tabc\t2026-11-06\ntraps/{e}/{c}/memory\t1048576\tabc\t2026-11-06\ntraps/{e}/{c}/fresh\t1\tabc\t2026-11-06\n"
+                    "traps/{e}/{c}/outcome\t{o}\tabc\t2026-11-06\ntraps/{e}/{c}/error\t{err}\tabc\t2026-11-06\ntraps/{e}/{c}/cause\t{cause}\tabc\t2026-11-06\ntraps/{e}/{c}/ms\t20\tabc\t2026-11-06\ntraps/{e}/{c}/rss\t2097152\tabc\t2026-11-06\ntraps/{e}/{c}/memory\t1048576\tabc\t2026-11-06\ntraps/{e}/{c}/heap\t3145728\tabc\t2026-11-06\ntraps/{e}/{c}/fresh\t1\tabc\t2026-11-06\n"
                 );
             }
         }
         rec += "engines/psychoscript/load\t5.5\tabc\t2026-11-06\n";
+        rec += "engines/djs/tarball-bytes\t1000\tabc\t2026-11-06\nengines/djs/tarball-unpacked\t2000\tabc\t2026-11-06\n";
         for (e, _) in ENGINES {
             rec += &format!("engines/bridge/{e}/idle-memory\t1048576\tabc\t2026-11-06\n");
             for (c, _) in BRIDGE_CASES {
@@ -1487,18 +1496,19 @@ mod tests {
         );
         assert!(t.contains(" hangs, killed at 0.02 s |"), "{t}");
         let t = generate(&st, "traps-memory", false).unwrap();
-        assert!(t.contains("| Psychoscript, host RSS |"), "{t}");
+        assert!(t.contains("| Psychoscript, V8 heap |"), "{t}");
         assert!(t.contains("| endless loop | 1.0 |"), "{t}");
+        assert!(t.contains(" 3.0 |"), "{t}");
+        assert!(t.contains(" 2.0 RSS |"), "{t}");
         assert!(
             generate(&st, "engines-memory", false)
                 .unwrap()
-                .contains(" n/a |")
+                .contains(" Psychoscript, V8 heap |")
         );
-        assert!(
-            generate(&st, "engines-size", false)
-                .unwrap()
-                .contains("| djs | 1 KB |")
-        );
+        let t = generate(&st, "engines-size", false).unwrap();
+        assert!(t.contains("| djs | 1 KB |"), "{t}");
+        assert!(t.contains(" 1 KB | 2 KB |"), "{t}");
+        assert!(t.contains(" - | - |"), "{t}");
         for what in [
             "engines-size",
             "engines-startup",
