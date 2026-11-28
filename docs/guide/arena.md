@@ -115,9 +115,10 @@ moves them ([the garbage collector](gc.md)).
 
 > **Trade-off.** Collect only at safepoints. Otherwise every Rust function that
 > allocates twice would have to root its first result, at hundreds of call sites. The
-> cost: the arena can overshoot the threshold between safepoints, and an operation that
-> hits the memory cap cannot collect and continue: it fails, and the interpreter
-> collects and runs the whole instruction again.
+> cost: the arena can overshoot the threshold between safepoints, and an allocation that
+> hits the memory cap fails instead of collecting. A few instructions that allocate
+> before they change anything are then run again after a collection
+> ([out of memory](gc.md#out-of-memory)).
 
 ## Growing, and the cap
 
@@ -158,9 +159,8 @@ the payload, in a `Ref` field the whole word. That rule buys four things:
 2. **The host reads values in place**, by walking cells in wasm memory with a reader
    generated from the same layout table ([the reader](host.md#values-out-the-reader)).
 3. **A bug stays inside the VM.** An offset can only name a byte of the arena. Native
-   builds bounds-check every access, so a bad offset is a panic. The shipped wasm module
-   skips the check, because wasm already confines every access to the instance's memory:
-   a bad offset can corrupt that VM, never the host.
+   builds bounds-check every access, so a bad offset is a panic; in the shipped wasm
+   module the instance's memory confines it (below).
 4. **The heap can move.** The collector slides live cells down and the arena can be
    reallocated without any outside reference going stale: the embedder holds values
    through handles, slot numbers in a table inside the arena.
@@ -178,8 +178,8 @@ the payload, in a `Ref` field the whole word. That rule buys four things:
 > a clean trap. It costs about <!--n bounds/gzip kb-->9 KB<!--/n--> of the gzipped module and <!--n bounds/instructions-median-pct .0-->24<!--/n-->% of the executed
 > instructions on a typical workload, up to <!--n bounds/instructions-max-pct .0-->31<!--/n-->%, so the shipped module builds with
 > the `unsafe-heap` feature. That is sound only for heaps the engine laid out itself,
-> and those are the only ones it sees: it loads only its own base image and images made
-> in its own process, and a [snapshot](snapshots.md) is decoded, not copied in.
+> and those are the only ones it sees: it loads no image but its own base, and a
+> [snapshot](snapshots.md) is decoded, not copied in.
 > Every other build keeps the check: native builds, the docs site's module and every
 > test build. All of the `unsafe` sits in one small module.
 

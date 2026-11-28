@@ -289,8 +289,8 @@ operands. The loop does not compare `pc` with the end of the code: every functio
 is validated when its template is made, so execution cannot run off its end and every
 jump lands on an instruction. The register allocation V8 gives this loop is fragile: a
 value that stays live across a heap call in any arm makes V8 spill it for every
-instruction. So the arms extract their own immediates and reread the opcode after a call,
-and every change to the loop is measured in wasm under V8. The loop also returns to the
+instruction. So the arms extract their own immediates and reread the opcode after a call.
+The loop also returns to the
 outer loop at a backward jump every 131,072 units of fuel, because V8 moves wasm code to
 its optimizing tier only between calls.
 

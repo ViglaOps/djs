@@ -20,8 +20,9 @@ seed and the time zone; there are no files or network.
 
 A panic in the engine is a bug, never something a script can cause (every limit is a
 thrown error). It traps, and the host discards the instance. The shipped module leaves
-heap bounds checks to wasm, so such a bug may also corrupt that VM, but never anything
-beyond its instance, and every sandbox has its own instance. The shipped module carries
+heap bounds checks to wasm ([the arena](arena.md#offsets-not-pointers)), so such a bug
+may also corrupt that VM, but never anything beyond its instance, and every sandbox has
+its own instance. The shipped module carries
 no panic messages or formatting code, to stay small: a panic is a bare `unreachable`
 trap, which the `Sandbox` reports as an engine panic. A debug build records the message
 first (`djs_panic_ptr`, `djs_panic_len`), and a native build reproduces it.
@@ -51,7 +52,7 @@ stack is exhausted" and never calls into that instance again.
 
 ### The Unicode tables
 
-The property tables of `\p{…}` in regular expressions (about 25 KB) and the normalization
+The property tables of `\p{…}` in regular expressions (about 26 KB) and the normalization
 tables (about 23 KB) live in two custom sections, `djs_props` and `djs_norm`, not in
 memory, where they would cost every instance for code few scripts reach. They load on
 demand through the same protocol as the stack: with the elastic stack on, an operation
@@ -169,9 +170,8 @@ a status; the host acts on it and runs again:
 | 6 NEED_STACK | elastic stack only: moves the stack to a larger block and runs again with fuel 0 ([above](#the-stack)) |
 | 7 NEED_TABLES | elastic stack only: hands over the tables `vm_tables_need` names and runs again with fuel 0 ([above](#the-unicode-tables)) |
 
-The fuel slice is how the host keeps control ([fuel](limits.md#fuel)). A slice of a
-million fuel is a few milliseconds of work; a long leaf operation can overshoot its
-slice, and the overshoot is charged to the next one. Between slices the host can check a
+The fuel slice is how the host keeps control ([fuel](limits.md#fuel)). A long leaf
+operation can overshoot its slice, and the overshoot is charged to the next one. Between slices the host can check a
 deadline, cancel the run with `vm_abort`, or leave it where it stopped ([suspend
 anywhere](goals.md#suspend-anywhere)). `vm_fuel_used` tells how much the last `vm_run`
 used. `vm_run` also runs the promise job queue to empty, so DONE means the script and
@@ -211,9 +211,9 @@ results not yet applied and the open calls. No more of the script runs, not even
 Results of async calls arrive at any time: after a fuel slice, while the VM is parked on
 another call, several at once. If the VM applied each one on delivery, the order of
 promise callbacks would depend on the fuel slice and on network timing. So results are
-**macrotasks**: they wait in an inbox in the heap, and `vm_run` takes the oldest only when
-the job queue is empty, then drains the queue before the next. A script's behavior
-depends only on the order of the results, as with I/O callbacks in an event loop.
+**macrotasks**: they wait in the heap's inbox, and `vm_run` applies the oldest only when
+the job queue is empty ([the job queue](suspension.md#the-job-queue)). A script's
+behavior depends only on the order of the results.
 `vm_resolve_host_call_at` also gives the time `Date` reads once the result is applied:
 a virtual clock that moves only with results, the basis of
 [deterministic runs](determinism.md).

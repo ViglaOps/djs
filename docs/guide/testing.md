@@ -147,13 +147,13 @@ a fresh VM restored from its image ([suspend anywhere](goals.md#suspend-anywhere
 bug there shows only when a stop falls on the wrong instruction, which ordinary tests
 almost never hit. So the stress modes make stops happen everywhere:
 
-- **Suspension** (`--suspend-every 97`, which also runs 1009): every case runs in slices
-  of that much fuel, and at every stop it continues in a new VM restored from the image.
+- **Suspension** (`--suspend-every 97`): every case runs in slices of that much fuel,
+  and at every stop it continues in a new VM restored from the image.
 - **GC stress** (`--gc-stress`): a collection at every safepoint, which exercises every
   place that holds a heap value across an allocation.
-- **Determinism** (`--determinism`): the suspended runs must leave the same heap image
-  as the plain run, byte for byte, and the same canonical hash, a hash of the object
-  graph alone ([determinism](determinism.md)). Cached and direct compiles must also
+- **Determinism** (`--determinism`, which adds slices of 1009): the suspended runs must
+  leave the same heap image as the plain run, byte for byte, and the same canonical
+  hash, a hash of the object graph alone ([determinism](determinism.md)). Cached and direct compiles must also
   leave the same heap.
 - **Native and wasm**: [`scripts/determinism/native-vs-wasm.sh`](../../scripts/determinism/native-vs-wasm.sh)
   runs the same programs in a native build and in djs-wasm and compares their images and

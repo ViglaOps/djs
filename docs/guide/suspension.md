@@ -26,11 +26,9 @@ The host calls `run` with an amount of fuel. It returns one of:
 | `HostOutOfMemory` | the host allocator refused memory | discards the call; the VM is still usable |
 
 Whatever the status, the interpreter has written its registers to the `Interp` cell, and
-the arena is a complete description of the VM ([one arena](arena.md)). A copy of it is an
-image, and a VM restored from that image in the same process continues where the old one
-stopped. The stress tests stop runs every few instructions and continue each in a VM
-restored from its image ([how djs is tested](testing.md)). A host normally continues in
-the same VM, and writes a [snapshot](snapshots.md) for a run that must outlive the
+the arena is a complete description of the VM ([the arena](arena.md)). A copy of it is an
+[image](images.md), and a VM restored from that image in the same process continues where
+the old one stopped. A host normally continues in the same VM, and writes a [snapshot](snapshots.md) for a run that must outlive the
 process. Every output in this guide comes from a VM that was stopped every 50 units of
 fuel and continued; on the docs site, the status line under a live example's output says
 how many fuel slices its run took in your browser.
@@ -97,9 +95,8 @@ and the stack. Between safepoints allocation only bumps
 variables.
 
 The start of a run is not a safepoint. A pending collection waits for the next safepoint
-in the program, so collection points depend only on the program and never on where a
-slice ended. Two runs with different slicing leave byte-identical images
-([the garbage collector](gc.md#when-it-runs)).
+in the program, so collection points never depend on where a slice ended ([when it
+runs](gc.md#when-it-runs)).
 
 ## Host calls
 

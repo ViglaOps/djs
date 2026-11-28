@@ -1,7 +1,7 @@
 # Garbage collector
 
 Everything a djs VM keeps is in the arena, and the arena only grows by bumping
-([one arena](arena.md)). The collector gives the memory of dead objects back, and in doing
+([the arena](arena.md)). The collector gives the memory of dead objects back, and in doing
 so decides what an image contains and whether two runs of a program leave identical
 heaps.
 
@@ -22,8 +22,8 @@ collection, which is why collections happen only where no Rust code holds one
 ([safepoints](suspension.md#safepoints)).
 
 The traced fields come from the layout table alone: a field declared as `Value` or `Ref`
-in the cell declarations is traced, nothing else is ([cells, strings and
-objects](heap.md)). There is no per-kind tracing code to forget when a cell kind is
+in the cell declarations is traced, nothing else is ([one declaration for every
+kind](heap.md#one-declaration-for-every-kind)). There is no per-kind tracing code to forget when a cell kind is
 added, and both collectors use the same description. Frames are plain values on the value
 stack, so the collector traces the stack without knowing about frames. A few kinds get
 extra treatment:
@@ -52,7 +52,7 @@ A full collection makes three passes over the arena:
    traced field with its target's new address and moves each run of adjacent live cells
    down. Map and Set tables are rehashed last.
 
-The bitmap and the table take about 1.6% of the arena, plus the mark stack. They live
+The bitmap and the table take about 2.3% of the arena, plus the mark stack. They live
 behind the arena's last cell, in the arena's own buffer, so a collection asks the host's
 allocator for nothing: in wasm, a block placed behind the arena would keep it from
 growing in place. They are reserved before anything is touched, so a host that cannot
@@ -282,10 +282,11 @@ A refusal by the host allocator below the cap is not a function of the program, 
 not catchable: the run stops with `HostOutOfMemory`, and the VM stays usable.
 
 > **Trade-off.** Retry at instruction granularity over collecting inside allocation.
-> Collecting on an allocation failure would rescue every allocation site, but every Rust
-> function that holds a heap value across an allocation would then need to root it, in
-> hundreds of places. The retry needs only a list of the instructions that may retry, at
-> the price of an instruction that runs twice when memory is tight.
+> Collecting on an allocation failure would rescue every allocation site, but it needs
+> the rooting that [collecting only at safepoints](arena.md#allocation-is-a-bump)
+> avoids. The cost: anywhere else, an allocation that hits the cap throws even when a
+> collection would have made room. The threshold, which never takes more than half the
+> room left below the cap, makes that rare.
 
 ## What is never collected
 

@@ -5,11 +5,10 @@ copying those bytes: the **image**. Every VM starts from one, the base image of 
 realm; a native host keeps its own setup as one; and the stress tests stop runs every few
 instructions and continue them from their images.
 
-> **In short.** An image is the arena from offset 0 to its end. Taking one is a copy;
-> restoring one is a header check and a copy, with no fixups. An image loads only into
-> the build that made it, which its **build hash** says. Every VM starts as a copy of
-> the **base image**, the initialized realm made at build time. A run that must outlive
-> the process is saved as a [snapshot](snapshots.md) instead.
+> **In short.** An image is the arena's bytes: taking one is a copy, restoring one a
+> header check and a copy, with no fixups. It loads only into the build that made it.
+> Every VM starts as a copy of the **base image**, the realm initialized at build time.
+> A run that must outlive the process is saved as a [snapshot](snapshots.md) instead.
 
 ## An image is the arena
 
@@ -104,7 +103,7 @@ startup: once a wasm instance has its base, `vm_new` takes a few microseconds
 ([fast startup in wasm](goals.md#fast-startup-in-wasm)). The whole base is the new VM's
 old region, so the collections while a script runs don't trace it again.
 
-The base ends with a **tail**: the cells every VM writes, put last on purpose. They are
+The base ends with a **tail**: the cells every VM writes, put last. They are
 the realm record and `Math.random`'s state, the global object, the global lexical scope,
 `Symbol.for`'s registry, the atom table with room for 32 atoms of the VM's own, the host
 call table, the job queues, the interpreter state and the value stack, and the VM's own
@@ -148,12 +147,6 @@ built natively, so nothing in it depends on the platform.
   copy, or from a VM reset to it ([the Rust API](rust-api.md)).
 - **The stress tests and determinism checks** stop a run every few instructions,
   restore it from its image and compare images byte for byte.
-
-A run that waits minutes for a tool or a person must survive a restart of the host
-([persistence](goals.md#persistence)), and an image cannot cross builds. Such runs are
-saved as [snapshots](snapshots.md): the heap written as records by kind and field name,
-builtins by their paths, code by its place in the script. A loaded snapshot is again an
-ordinary heap, from which images are taken as before.
 
 ## Inspecting a heap
 

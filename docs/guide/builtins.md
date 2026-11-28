@@ -6,11 +6,10 @@ builtins are written in a small subset of TypeScript and compiled by djs-bgen, m
 bytecode and, for a few hot ones, to Rust. [The language](language.md#the-builtins)
 lists what a script can use.
 
-> **In short.** Hand-written Rust never calls back into JavaScript: it provides only
-> *leaf intrinsics*, which cannot run user code. Every builtin that may run user code is
-> written in a TypeScript subset. djs-bgen compiles each one to bytecode, which runs at
-> build time to make the base image, or to Rust that keeps its state in the arena
-> (`@native`, `@rust`). A few have a hand-written fast entry (`@fast`).
+> **In short.** Hand-written Rust provides only *leaf intrinsics*, which never run user
+> code. Every builtin that may run user code is written in a TypeScript subset, which
+> djs-bgen compiles to bytecode in the base image or to Rust that keeps its state in the
+> arena (`@native`, `@rust`). A few have a hand-written fast entry (`@fast`).
 
 ## The leaf rule
 

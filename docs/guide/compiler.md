@@ -211,7 +211,7 @@ captures; in the body the read comes after the declaration, so resolution droppe
 > an allocation per captured binding per scope entry instead. In return no closure
 > points into a frame, so a frame can be suspended, copied into a generator object or
 > written into an image as plain values ([the interpreter](interpreter.md)), and each
-> loop iteration's `let` binding simply gets a new box.
+> loop iteration's `let` binding gets a new box.
 
 ## TypeScript in the same pass
 
@@ -308,15 +308,12 @@ early error is reported then, and every template exists from the start.
 
 ## What the missing tree costs
 
-Without a tree there are no optimization passes over whole functions: no constant
-folding across statements, no escape analysis, no inlining, and every ambiguity must be
-answered before anything is emitted.
-
 > **Trade-off.** No AST over an optimizing front end. For code that runs once, building
 > and walking a tree is time the script waits and memory the sandbox holds. Compiling
 > straight to bytecode keeps the compile to one read of the source plus one pass per
-> function, and TypeScript adds no pass. The cost is the optimizations the bytecode
-> cannot have.
+> function, and TypeScript adds no pass. The cost: no optimization passes over whole
+> functions (no constant folding across statements, no escape analysis, no inlining),
+> and every ambiguity must be answered before anything is emitted.
 
 The compiler, unlike the interpreter, recurses on the Rust stack: compilation is bounded
 by its input and never suspends. A nesting limit turns pathological input (ten thousand

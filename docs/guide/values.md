@@ -118,10 +118,9 @@ function 0 <anonymous>: params=0 locals=4 stack=1 captures=0
 ## References are offsets
 
 A reference's payload is a `u32` byte offset into the VM's arena, pointing at the header
-of a cell. Offset 0 is the `Roots` cell, which nothing refers to, so a reference is never
-0 and the all-zero word is the number `+0`: zeroed memory is a valid value everywhere.
-An offset means the same thing after the arena is reallocated or copied into an image
-([why offsets](arena.md#offsets-not-pointers)).
+of a cell, and means the same after the arena is reallocated or copied into an image
+([why offsets](arena.md#offsets-not-pointers)). It is never 0, the `Roots` cell, so the
+all-zero word is the number `+0` and zeroed memory is a valid value everywhere.
 
 ## How the host reads a value
 
