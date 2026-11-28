@@ -24,6 +24,12 @@ function decode(bytes: Uint8Array): unknown {
       pos += 2 * units;
       return s;
     }
+    if (tag === Tag.STR_LATIN1) {
+      let s = "";
+      for (let i = 0; i < units; i++) s += String.fromCharCode(bytes[pos + i]);
+      pos += units;
+      return s;
+    }
     assert.equal(tag, Tag.STR_UTF8);
     const n = varint();
     const s = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(pos, pos + n));
@@ -41,7 +47,7 @@ function decode(bytes: Uint8Array): unknown {
       case Tag.INT8: return view.getInt8(pos++);
       case Tag.INT32: pos += 4; return view.getInt32(pos - 4, true);
       case Tag.FLOAT64: pos += 8; return view.getFloat64(pos - 8, true);
-      case Tag.STR_UTF8: case Tag.STR_UTF16: return str(t);
+      case Tag.STR_UTF8: case Tag.STR_UTF16: case Tag.STR_LATIN1: return str(t);
       case Tag.ARRAY: {
         const n = varint();
         const a: unknown[] = new Array(n);
@@ -178,6 +184,25 @@ test("buffers grow and can be reused", () => {
   // An offset view works too.
   const region = new Uint8Array(new ArrayBuffer(4096), 100, 1000);
   assert.deepStrictEqual(decode(encode([1.25, "z"], region)), [1.25, "z"]);
+});
+
+test("long strings go as Latin-1 or UTF-16, at their width; long keys never as Latin-1 (D3770)", () => {
+  const cases: [string, number][] = [
+    ["x".repeat(1024), Tag.STR_LATIN1],
+    ["é".repeat(5000), Tag.STR_LATIN1],
+    ["a".repeat(3000) + "\u2014", Tag.STR_UTF16],
+    ["\ud800" + "b".repeat(2000), Tag.STR_UTF16],
+    ["y".repeat(1023), Tag.STR_UTF8],
+  ];
+  for (const [s, tag] of cases) {
+    const out = encode(s);
+    assert.equal(out[4], tag, s.slice(0, 8));
+    assert.equal(decode(out), s);
+  }
+  const key = "k\u00e9".repeat(600);
+  const out = encode({ [key]: "é".repeat(2000) });
+  assert.equal(out[7], Tag.STR_UTF8);
+  assert.deepStrictEqual(decode(out), { [key]: "é".repeat(2000) });
 });
 
 test("random values round-trip", () => {

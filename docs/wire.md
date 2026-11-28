@@ -38,6 +38,7 @@ learns later: `5` may be written as `0x85 0x00`.
 | `0x10` | string, UTF-8        | `varint units`, `varint bytes`, `bytes` of UTF-8           |
 | `0x11` | string, UTF-16       | `varint units`, `units` × `u16`                            |
 | `0x12` | string, UTF-8, uncounted | `varint bytes`, `bytes` of UTF-8                       |
+| `0x13` | string, Latin-1      | `varint units`, `units` bytes, one per unit                |
 | `0x20` | array                | `varint count`, `count` × value                            |
 | `0x21` | object               | `varint count`, `count` × (key, value)                     |
 | `0x30` | bytes (`Uint8Array`) | `varint length`, `length` bytes                            |
@@ -68,9 +69,16 @@ UTF-8, and then decodes the string as a counted one, validating as it transcodes
 is an error as for `0x10`. Only builds with djs-core's `embed` feature decode it; the wasm
 modules, whose only encoder is `js/src/wire.ts`, reject it as an unknown tag. It may be a key.
 
-The UTF-16 form carries any code unit sequence. An encoder uses it only for strings that
-are not well-formed (lone surrogates), which UTF-8 cannot represent; `TextEncoder` would
-replace them with U+FFFD. The decoder stores it one-byte if every unit is at most 0xFF.
+The UTF-16 form carries any code unit sequence. An encoder uses it for strings that are
+not well-formed (lone surrogates), which UTF-8 cannot represent; `TextEncoder` would
+replace them with U+FFFD. The decoder stores it one-byte if every unit is at most 0xFF,
+and otherwise copies the units as they are.
+
+The Latin-1 form (`0x13`, D3770) is a one-byte string as the VM stores it; the decoder
+copies it as is. It is a value, never a key. `js/src/wire.ts` writes strings of at least
+1024 units with Node's `Buffer` where it has one: as Latin-1 when every unit is at most
+0xFF, otherwise as UTF-16, each at memcpy speed, where UTF-8 cost a transcode on each
+side. Shorter strings, keys and hosts without `Buffer` use UTF-8.
 
 ### Objects and the key table
 

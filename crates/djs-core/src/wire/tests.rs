@@ -332,6 +332,35 @@ fn strings_choose_their_width() {
     assert_eq!(h.str_to_string(v.as_string().unwrap()), "hi");
     check(s(&"x".repeat(100_000)));
     check(s(&"é".repeat(70_000)));
+    // The UTF-16 form when two-byte, and empty; the Latin-1 form (D3770).
+    let units: Vec<u16> = "→ größe".repeat(500).encode_utf16().collect();
+    let (h, v) = decode_ok(&encode(&T::Str16(units.clone())));
+    let st = v.as_string().unwrap();
+    assert!(h.str_is_two_byte(st));
+    assert_eq!(h.str_to_utf16(st), units);
+    let (h, v) = decode_ok(&encode(&T::Str16(vec![])));
+    assert_eq!(h.str_len(v.as_string().unwrap()), 0);
+    for text in ["", "caf\u{e9} \u{ff}\u{0}", &"é ascii".repeat(3000)] {
+        let latin1: Vec<u8> = text.chars().map(|c| c as u32 as u8).collect();
+        let mut b = vec![b'D', b'J', b'W', 1, tag::STR_LATIN1];
+        let mut n = latin1.len() as u32;
+        while n >= 0x80 {
+            b.push((n as u8 & 0x7F) | 0x80);
+            n >>= 7;
+        }
+        b.push(n as u8);
+        b.extend_from_slice(&latin1);
+        let (h, v) = decode_ok(&b);
+        let st = v.as_string().unwrap();
+        assert!(!h.str_is_two_byte(st));
+        assert_eq!(h.str_to_string(st), text);
+    }
+    // Not a key.
+    let b = [b'D', b'J', b'W', 1, tag::OBJECT, 1, 0, tag::STR_LATIN1, 1, b'k', tag::NULL];
+    assert_eq!(invalid(&b).1, "expected a key string");
+    // Shorter than its count.
+    let b = [b'D', b'J', b'W', 1, tag::STR_LATIN1, 3, b'a'];
+    invalid(&b);
 }
 
 #[test]

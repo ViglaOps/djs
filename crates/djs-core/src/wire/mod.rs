@@ -47,6 +47,8 @@ pub mod tag {
     /// UTF-8 without the unit count up front (Rust hosts' `Writer`; builds with the
     /// `embed` feature decode it).
     pub const STR_UTF8_UNCOUNTED: u8 = 0x12;
+    /// Latin-1, one byte per unit (`js/src/wire.ts` for long one-byte strings, D3770).
+    pub const STR_LATIN1: u8 = 0x13;
     pub const ARRAY: u8 = 0x20;
     pub const OBJECT: u8 = 0x21;
     pub const BYTES: u8 = 0x30;
@@ -275,7 +277,7 @@ impl<'a> Decoder<'a, '_> {
                 }
                 Value::HOLE
             }
-            tag::STR_UTF8 | tag::STR_UTF16 => self.string(t, false)?.0,
+            tag::STR_UTF8 | tag::STR_UTF16 | tag::STR_LATIN1 => self.string(t, false)?.0,
             // (Builds without `embed` reject it as an unknown tag.)
             #[cfg(feature = "embed")]
             tag::STR_UTF8_UNCOUNTED => self.string(t, false)?.0,
@@ -375,8 +377,20 @@ impl<'a> Decoder<'a, '_> {
         if units > MAX_LEN {
             return self.invalid("string too long");
         }
+        if units == 0 && !as_key && (t == tag::STR_LATIN1 || t == tag::STR_UTF16) {
+            return Ok((self.empty_string()?, Atom::NULL));
+        }
+        if t == tag::STR_LATIN1 {
+            // (Never a key: `key` takes only the other string tags.)
+            let data = self.take(units as usize)?;
+            return Ok((Value::string(self.heap.alloc_latin1(data)?), Atom::NULL));
+        }
         if t == tag::STR_UTF16 {
             let data = self.take(units as usize * 2)?;
+            if !as_key {
+                // Copied as is when two-byte (D3770).
+                return Ok((Value::string(self.heap.alloc_utf16_le(data)?), Atom::NULL));
+            }
             let mut buf: Vec<u16> = crate::buf::vec_with_capacity(units as usize);
             buf.extend(
                 data.as_chunks::<2>()
@@ -384,14 +398,7 @@ impl<'a> Decoder<'a, '_> {
                     .iter()
                     .map(|p| u16::from_le_bytes(*p)),
             );
-            if as_key {
-                return Ok((Value::UNDEFINED, self.heap.atom_utf16(&buf)?));
-            }
-            if buf.is_empty() {
-                return Ok((self.empty_string()?, Atom::NULL));
-            }
-            let s = self.heap.alloc_utf16(&buf)?;
-            return Ok((Value::string(s), Atom::NULL));
+            return Ok((Value::UNDEFINED, self.heap.atom_utf16(&buf)?));
         }
         let nbytes = self.varint()?;
         if units > nbytes || (nbytes as u64) > 3 * units as u64 {

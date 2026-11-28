@@ -766,6 +766,26 @@ impl Heap {
         Ok(Str(off))
     }
 
+    /// A string from UTF-16LE bytes (`data.len()` even; lone surrogates allowed), as
+    /// [`Heap::alloc_utf16`]: a two-byte one is copied as is (D3770).
+    pub fn alloc_utf16_le(&mut self, data: &[u8]) -> Result<Str, HeapError> {
+        let len = u32::try_from(data.len() / 2).map_err(|_| HeapError::StringTooLong)?;
+        if len > MAX_LEN {
+            return Err(HeapError::StringTooLong);
+        }
+        let pairs = data.as_chunks::<2>().0;
+        let off = if pairs.iter().any(|p| p[1] != 0) {
+            let size = Str16::DATA.cell_size(len).ok_or(HeapError::StringTooLong)?;
+            self.alloc_cell_init(CellKind::Str16, size, Str16::DATA.offset, data)?
+        } else {
+            let size = Str8::DATA.cell_size(len).ok_or(HeapError::StringTooLong)?;
+            let data = pairs.iter().map(|p| p[0]);
+            self.alloc_cell_from_iter(CellKind::Str8, size, Str8::DATA.offset, len, data)?
+        };
+        self.arena_mut().set(off, Str8::LEN, len);
+        Ok(Str(off))
+    }
+
     /// A string from UTF-8, transcoded to Latin-1 or UTF-16.
     pub fn alloc_str(&mut self, s: &str) -> Result<Str, HeapError> {
         if is_ascii(s.as_bytes()) {

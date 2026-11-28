@@ -52,6 +52,8 @@ function gen(d: number): unknown {
 const values: unknown[] = [
   undefined, null, true, false, 0, -0, 1, -1, 127, -128, 128, 2 ** 31 - 1, -(2 ** 31), 2 ** 31,
   0.1, NaN, -Infinity, "", "plain", "é", "😀", "\uD800", "a".repeat(100000),
+  // Long strings as Latin-1 and UTF-16 (D3770), the last with a lone surrogate.
+  "é".repeat(3000), "→".repeat(2000) + "x", "\uD800".repeat(1500), { text: "naïve — ".repeat(500) },
   [], {}, [1, [2, [3]]], { a: { b: { c: {} } } }, [, 1, , 2],
   { "0": 0, "10": 10, "2": 2, b: "b", a: "a" },
   Array.from({ length: 300 }, (_, i) => ({ id: i, name: "item " + i, price: i * 0.25, tags: ["t" + (i % 7)] })),

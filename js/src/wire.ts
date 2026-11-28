@@ -16,6 +16,7 @@ export const Tag = {
   INT8: 0x07,
   STR_UTF8: 0x10,
   STR_UTF16: 0x11,
+  STR_LATIN1: 0x13,
   ARRAY: 0x20,
   OBJECT: 0x21,
   BYTES: 0x30,
@@ -28,6 +29,23 @@ const SHORT_STRING = 64;
 const CYCLE_CHECK_DEPTH = 32;
 
 const textEncoder = new TextEncoder();
+
+// Node's Buffer writes both of V8's string representations at memcpy speed: "latin1" one
+// unit per byte, "utf16le" the units as they are (lone surrogates included).
+interface NodeBufferLike {
+  write(s: string, offset: number, length: number, encoding: "latin1" | "utf16le"): number;
+}
+const NodeBuffer = (globalThis as { Buffer?: { from(b: ArrayBufferLike, offset?: number, length?: number): NodeBufferLike } }).Buffer;
+/** Whether long strings are written with Buffer (Node, Bun, Deno, Workers with Buffer). */
+export const canWriteInPlace = NodeBuffer !== undefined && typeof NodeBuffer.from(new ArrayBuffer(2)).write === "function";
+/**
+ * Matches a string that needs two bytes per unit. On a string V8 stores with one byte per
+ * unit the match fails without a scan (irregexp compiles the class away for one-byte
+ * subjects); on a two-byte one it stops at the first such unit.
+ */
+const WIDE = /[^\x00-\xff]/;
+/** Strings from this length on are written with Buffer (`canWriteInPlace`) at their width. */
+const LONG_STRING = 1024;
 
 /** A value that cannot be encoded; `path` says where (`$.a[3]`). */
 class EncodeError extends TypeError {
@@ -153,8 +171,13 @@ class Encoder {
     }
   }
 
-  string(s: string): void {
+  /** A string value or key (`key`: never Latin-1, which keys cannot be). */
+  string(s: string, key = false): void {
     const n = s.length;
+    if (n >= LONG_STRING && canWriteInPlace && !key) {
+      this.wideOrLatin1(s);
+      return;
+    }
     // tag, units, the reserved byte length, and at most 3 bytes per unit.
     this.ensure(11 + 3 * n);
     const buf = this.buf;
@@ -217,6 +240,22 @@ class Encoder {
     }
     buf[lenAt + lenWidth - 1] = v;
     this.pos = data + written;
+  }
+
+  /**
+   * A long string as UTF-16 when it needs two bytes per unit, otherwise as Latin-1, each
+   * written by Buffer at memcpy speed and copied as is by the decoder (D3770): UTF-8 cost
+   * the host a transcode and the VM another.
+   */
+  wideOrLatin1(s: string): void {
+    const n = s.length;
+    const wide = WIDE.test(s);
+    const bytes = wide ? 2 * n : n;
+    this.ensure(6 + bytes);
+    this.buf[this.pos++] = wide ? Tag.STR_UTF16 : Tag.STR_LATIN1;
+    this.varint(n);
+    NodeBuffer!.from(this.buf.buffer, this.buf.byteOffset, this.buf.length).write(s, this.pos, bytes, wide ? "utf16le" : "latin1");
+    this.pos += bytes;
   }
 
   stringUtf16(s: string): void {
@@ -282,7 +321,7 @@ class Encoder {
         if (k === undefined) {
           table.set(key, table.size + 1);
           this.buf[this.pos++] = 0;
-          this.string(key);
+          this.string(key, true);
         } else {
           this.varint(k);
         }
@@ -376,20 +415,6 @@ export interface InPlaceExports {
 const STR8_DATA = LAYOUT.cells.Str8.tail!.offset;
 const STR16_DATA = LAYOUT.cells.Str16.tail!.offset;
 
-// Node's Buffer writes both of V8's string representations at memcpy speed: "latin1" one
-// unit per byte, "utf16le" the units as they are (lone surrogates included).
-interface NodeBufferLike {
-  write(s: string, offset: number, length: number, encoding: "latin1" | "utf16le"): number;
-}
-const NodeBuffer = (globalThis as { Buffer?: { from(b: ArrayBufferLike): NodeBufferLike } }).Buffer;
-/** Whether `stringInPlace` can write strings (Node, Bun, Deno, Workers with Buffer). */
-export const canWriteInPlace = NodeBuffer !== undefined && typeof NodeBuffer.from(new ArrayBuffer(2)).write === "function";
-/**
- * Matches a string that needs two bytes per unit. On a string V8 stores with one byte per
- * unit the match fails without a scan (irregexp compiles the class away for one-byte
- * subjects); on a two-byte one it stops at the first such unit.
- */
-const WIDE = /[^\x00-\xff]/;
 
 /** The arena address of the data of string handle `h`. */
 function dataAt(x: InPlaceExports, vm: number, h: number, offset: number): number {
