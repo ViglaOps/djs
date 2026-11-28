@@ -14989,3 +14989,40 @@ package-lock.json's integrity hashes; `npm cache add` if missing) over each engi
 dependency closure, optional packages out (monty's native build recorded apart as
 `engines/monty/native-tarball-bytes`), unpacked = the installed files; djs = the tarball
 of scripts/npm-pack.sh and its `unpackedSize`. Keys `engines/<e>/tarball-{bytes,unpacked}`.
+
+## D3770: Host strings and bytes cross at memcpy speed; cheaper sync host calls
+date: 2026-11-29 · by: coordinator · issue: 0316
+V8 and djs store a string the same way (Latin-1 bytes or UTF-16 units), so the bridge now
+copies it once with Node's `Buffer` instead of transcoding through UTF-8, where the host
+has `Buffer` (Node, Bun, Deno, Workers with nodejs_compat; browsers keep the UTF-8 paths).
+- **Which width:** `/[^\x00-\xff]/.test(s)`. On a string V8 stores one-byte the match
+  fails without a scan (0.66 µs for 1 MB; irregexp compiles the class away for one-byte
+  subjects); on a two-byte one it stops at the first wide unit. That is also exactly the
+  VM's width invariant (a two-byte string holds a unit above 0xFF).
+- **A lone long string** (>= 1024 units, D2551's threshold): `vm_string_reserve(vm, len,
+  two_byte)` (ABI 16; the flag is new) and `buf.write(s, at, n, "latin1" | "utf16le")`
+  straight into the reserved cell, no wire encoding. Measured (median, fresh sandbox):
+  1 MB ASCII 156 → 66 µs, 1 MB two-byte 2,511 → 134 µs, 10 MB ASCII 1,145 → 651 µs; the
+  rest is the reservation (zeroing, fresh pages), memcpy is ~12 µs/MB. Without `Buffer`,
+  D2551's ASCII-from-the-wire path stays (`asciiInPlace`).
+- **Long strings inside values:** a new wire tag `0x13`, Latin-1 (`varint units`, the
+  bytes), for values only (never keys), and `0x11` UTF-16 for two-byte strings; both
+  written by `Buffer` and copied as is by the decoder (`Heap::alloc_utf16_le` copies a
+  two-byte payload without the u16 Vec). `{content: 1 MB}`: two-byte 2,650 → 317 µs,
+  Latin-1 1,915 → 117 µs, ASCII 175 → 153 µs. Keys and strings under 1024 units keep UTF-8.
+- **Bytes:** `vm_bytes_reserve(vm, len)` (new op 63) returns a Uint8Array over a fresh
+  ArrayBuffer of zeros and puts its data's arena offset in the out buffer; the Sandbox
+  copies a Uint8Array of >= 1024 bytes into it once (was: into the wire buffer, staging,
+  then the heap). 1 MiB in 0.233 → 0.078 ms. The wire's BYTES decode writes its data once
+  (`alloc_cell_init`), not zeroed first.
+- **Sync host calls** (calls-1000, a profile had 63% of the run in the Sandbox's glue):
+  the out buffer is read through a DataView over the whole memory kept until it grows
+  (`outWords` made a DataView and an `Array.from` per read: 17%); staging writes through
+  the same cached bytes; `encodeTransient` reuses one Encoder (buffer up to 64 KiB, key
+  table, stack; taken while in use, so a getter that encodes gets a fresh one) where
+  `encode` built a 4 KiB buffer, a Map and a DataView per value (11%); the reader makes its
+  u16/u32/f64 views when first needed and slices strings from one Buffer over the whole
+  memory (bounds checked against the arena), and shares its DataView with `checkHeap`;
+  `setClock` recomputes the zone offset at most once a second (a slice already runs on one
+  offset). Same sandbox, 1,000 calls: 2.06 → 1.25 ms; the rest is mostly the VM's side.
+Size: +331 bytes gzip (498,418 → 498,749 against the 499,132 ceiling).
