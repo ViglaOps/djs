@@ -15025,4 +15025,4 @@ has `Buffer` (Node, Bun, Deno, Workers with nodejs_compat; browsers keep the UTF
   memory (bounds checked against the arena), and shares its DataView with `checkHeap`;
   `setClock` recomputes the zone offset at most once a second (a slice already runs on one
   offset). Same sandbox, 1,000 calls: 2.06 → 1.25 ms; the rest is mostly the VM's side.
-Size: +331 bytes gzip (498,418 → 498,749 against the 499,132 ceiling).
+Size: +520 bytes gzip (498,229 → 498,749 against the 499,132 ceiling).
