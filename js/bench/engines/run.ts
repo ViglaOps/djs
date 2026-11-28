@@ -11,7 +11,9 @@
 // after a warm-up (a host process that has run the engine before: V8 has tiered its code
 // up). Every engine's result must be the string node computes. Psychoscript is not wasm:
 // its "module" is its JavaScript (counted as glue), compile is importing it, and it has no
-// linear memory (null).
+// linear memory: its memory is the V8 heap's (engines.ts `heapPeak`, `heapIdle`), in a pass
+// of its own after the timed runs, since the collections it needs before every run slow
+// the runs down (they drop V8's optimized code: about twice the time).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, platform, release } from "node:os";
@@ -19,7 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { constants as Z, brotliCompressSync, gzipSync } from "node:zlib";
 import { record, stripBody } from "../../../tests/bench/codemode/tools.ts";
-import { allJs, bodyProgram, type Engine, monty, psychoscript } from "./engines.ts";
+import { allJs, bodyProgram, type Engine, heapIdle, heapPeak, monty, psychoscript } from "./engines.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = join(here, "../../..");
@@ -32,6 +34,8 @@ const opt = (name: string) => {
 const quick = argv.includes("--quick");
 const REPS = quick ? 1 : Number(opt("--reps") ?? 25);
 const WARM = quick ? 0 : 3;
+/** Runs per workload of the heap pass (memoryKind "heap"): its peaks vary by a few percent. */
+const HEAP_RUNS = quick ? 1 : 9;
 /** The workloads in the page's order: tests/bench/codemode/README.md. */
 export const WORKLOADS = ["sequential", "fanout", "media", "inspect", "loop", "text", "json", "ts", "heavy"];
 const workloads = opt("--workloads")?.split(",") ?? WORKLOADS;
@@ -100,7 +104,9 @@ interface EngineResult {
   compileMs: number;
   idleMemory: number | null;
   startupMs: number;
-  workloads: Record<string, { runMs: number; memory: number | null; ok: boolean } | undefined>;
+  /** "linear" (wasm memory) or "heap" (V8 heap deltas: the median peak; `allocated` the median of all the run allocated). */
+  memoryKind: "linear" | "heap";
+  workloads: Record<string, { runMs: number; memory: number | null; allocated?: number; ok: boolean } | undefined>;
 }
 const results: EngineResult[] = [];
 const program = (e: Engine, w: Workload) => (e.language === "python" ? e.program(w.py) : e.program(e.typescript && w.ts ? w.source : w.js));
@@ -112,7 +118,7 @@ for (const e of engines) {
   const idle = await e.create();
   const idleMemory = idle.memory();
   idle.dispose();
-  const r: EngineResult = { name: e.name, version: e.version, language: e.language, wasm: size(e.files), glue: e.glue.length ? size(e.glue) : { bytes: 0, gzip: 0, brotli: 0 }, compileMs, idleMemory, startupMs: 0, workloads: {} };
+  const r: EngineResult = { name: e.name, version: e.version, language: e.language, wasm: size(e.files), glue: e.glue.length ? size(e.glue) : { bytes: 0, gzip: 0, brotli: 0 }, compileMs, idleMemory, startupMs: 0, memoryKind: e.memoryKind ?? "linear", workloads: {} };
   const starts: number[] = [];
   for (const w of W) {
     const ts = w.ts && e.typescript;
@@ -139,6 +145,27 @@ for (const e of engines) {
     r.workloads[w.name] = { runMs: median(runs), memory, ok };
   }
   r.startupMs = median(starts);
+  if (e.memoryKind === "heap") {
+    // After every timed run of the engine: the collections would slow the next ones down.
+    r.idleMemory = await heapIdle(() => e.create());
+    for (const w of W) {
+      const src = program(e, w);
+      const peaks: number[] = [];
+      const allocs: number[] = [];
+      for (let i = 0; i < HEAP_RUNS; i++) {
+        const h = await heapPeak(async () => {
+          const vm = await e.create({ typescript: w.ts && e.typescript });
+          await vm.run(src, w.data);
+          vm.dispose();
+        });
+        peaks.push(h.peak);
+        allocs.push(h.allocated);
+      }
+      const x = r.workloads[w.name]!;
+      x.memory = median(peaks);
+      x.allocated = median(allocs);
+    }
+  }
   results.push(r);
   console.error(`${e.name}: done`);
 }
@@ -153,7 +180,7 @@ for (const r of results)
   out += `| ${r.name} | ${kb(r.wasm.bytes)} | ${kb(r.wasm.gzip)} | ${kb(r.wasm.brotli)} | ${kb(r.glue.gzip)} | ${ms(r.compileMs)} | ${mib(r.idleMemory)} | ${ms(r.startupMs)} |\n`;
 out += `\nrun ms (median of ${REPS})\n\n| workload | ${results.map((r) => r.name).join(" | ")} |\n| --- |${results.map(() => " ---: |").join("")}\n`;
 for (const w of W) out += `| ${w.name} | ${results.map((r) => (r.workloads[w.name] ? ms(r.workloads[w.name]!.runMs) + (r.workloads[w.name]!.ok ? "" : " (differs)") : "")).join(" | ")} |\n`;
-out += `\nlinear memory after the run, MiB\n\n| workload | ${results.map((r) => r.name).join(" | ")} |\n| --- |${results.map(() => " ---: |").join("")}\n`;
+out += `\nlinear memory after the run (heap: V8 heap peak above the run's start), MiB\n\n| workload | ${results.map((r) => r.name).join(" | ")} |\n| --- |${results.map(() => " ---: |").join("")}\n`;
 for (const w of W) out += `| ${w.name} | ${results.map((r) => (r.workloads[w.name] ? mib(r.workloads[w.name]!.memory) : "")).join(" | ")} |\n`;
 console.log(out);
 console.log(`load at the end ${loadavg().map((x) => x.toFixed(1)).join(" ")}`);

@@ -5,6 +5,8 @@
 // vendor/engines of the primary checkout (DJS_ENGINES overrides the directory).
 
 import { execFileSync } from "node:child_process";
+import v8 from "node:v8";
+import { runInNewContext } from "node:vm";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -72,8 +74,85 @@ export interface LimitedVm {
   dispose(): void;
 }
 
+// ---- V8 heap deltas, for the engine that has no linear memory -------------------------------
+
+let gcFn: (() => void) | undefined;
+/** A full collection (V8's `gc`, exposed at run time: no `--expose-gc` needed on the command line). */
+export function gc(): void {
+  if (!gcFn) {
+    v8.setFlagsFromString("--expose-gc");
+    gcFn = runInNewContext("gc") as () => void;
+  }
+  gcFn();
+}
+
+/** What `heapPeak` measured, in bytes. */
+export interface HeapDelta {
+  /** The used heap's high-water mark above the start, plus the growth of external memory (ArrayBuffers). */
+  peak: number;
+  /** All the heap the run allocated: what the collections freed plus what was left at the end. */
+  allocated: number;
+  /** Used heap after a final collection, above the start. */
+  retained: number;
+}
+
+/**
+ * The V8 heap `f` takes, measured from outside: two collections, then the used heap as
+ * the base; a GCProfiler over `f`. The used heap only falls at a collection, so its peak
+ * is the largest size before one or the size at the end. Like wasm's linear memory it
+ * counts garbage not yet collected; anything else the process allocates meanwhile counts
+ * too, and what existed before (the tool answers' JSON string) does not.
+ */
+export async function heapPeak(f: () => unknown): Promise<HeapDelta> {
+  gc();
+  gc();
+  const base = v8.getHeapStatistics();
+  const prof = new v8.GCProfiler();
+  prof.start();
+  await f();
+  const end = v8.getHeapStatistics();
+  const stats = prof.stop().statistics;
+  let top = end.used_heap_size;
+  let freed = 0;
+  for (const s of stats) {
+    const before = s.beforeGC.heapStatistics.usedHeapSize;
+    top = Math.max(top, before);
+    freed += before - s.afterGC.heapStatistics.usedHeapSize;
+  }
+  gc();
+  const after = v8.getHeapStatistics();
+  const external = Math.max(0, end.external_memory - base.external_memory);
+  return {
+    peak: top - base.used_heap_size + external,
+    allocated: end.used_heap_size - base.used_heap_size + freed + external,
+    retained: after.used_heap_size - base.used_heap_size,
+  };
+}
+
+/**
+ * The used heap a value made by `make` keeps alive after collections, above the start:
+ * the median of five tries, at least 0 (the collections' own noise is a few KiB either way).
+ */
+export async function heapIdle(make: () => unknown): Promise<number> {
+  const tries: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    gc();
+    gc();
+    const base = v8.getHeapStatistics().used_heap_size;
+    const keep = [await make()];
+    gc();
+    gc();
+    tries.push(v8.getHeapStatistics().used_heap_size - base);
+    keep.length = 0;
+  }
+  tries.sort((x, y) => x - y);
+  return Math.max(0, tries[2]);
+}
+
 export interface Engine {
   name: string;
+  /** "heap": no linear memory; memory is measured as V8 heap deltas (`heapPeak`, `heapIdle`). */
+  memoryKind?: "heap";
   /** What it is and how it is built, for the page. */
   version: string;
   language: "js" | "python";
@@ -824,6 +903,7 @@ export function psychoscript(): Engine {
   };
   return {
     name: "psychoscript",
+    memoryKind: "heap",
     get version() {
       return `psychoscript ${pkgVersion(pkg)} (npm; JavaScript, no wasm)`;
     },

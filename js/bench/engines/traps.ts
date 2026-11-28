@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { cpus, loadavg, platform, release } from "node:os";
 import { fileURLToPath } from "node:url";
-import { allJs, type Engine, type Limits, monty, psychoscript } from "./engines.ts";
+import { allJs, type Engine, heapPeak, type Limits, monty, psychoscript, type Outcome } from "./engines.ts";
 
 export const LIMITS: Limits = { ms: 1000, memory: 64 << 20 };
 /** The outer kill: a run that has not ended by then hangs its host. */
@@ -93,11 +93,17 @@ async function child(engineName: string, caseName: string) {
   const vm = await e.limited!(LIMITS);
   const rss0 = maxRss();
   say({ phase: "start" });
-  const t = performance.now();
-  const out = await vm.run(program);
-  const ms = performance.now() - t;
+  let out: Outcome | undefined;
+  let ms = 0;
+  const run = async () => {
+    const t = performance.now();
+    out = await vm.run(program);
+    ms = performance.now() - t;
+  };
+  // An engine in the host's heap: the heap's peak above the run's start (heapPeak).
+  const heap = e.memoryKind === "heap" ? (await heapPeak(run)).peak : (await run(), null);
   const memory = vm.memory();
-  say({ phase: "end", out, ms, memory, rss: maxRss() - rss0 });
+  say({ phase: "end", out, ms, memory, heap, rss: maxRss() - rss0 });
   vm.dispose();
   // The same process, a fresh VM: does the engine still work?
   let fresh: string;
@@ -134,8 +140,10 @@ export interface TrapResult {
   ms: number;
   /** Linear memory after the run (null: none, or the process died). */
   memory: number | null;
-  /** Peak RSS growth of the process during the run. */
+  /** Peak RSS growth of the process during the run (a killed one: its last resident size). */
   rss: number | null;
+  /** The V8 heap's peak above the run's start, for an engine without linear memory (heapPeak). */
+  heap: number | null;
   /** Whether a fresh VM in the same process ran a script afterwards. */
   fresh: boolean;
 }
@@ -160,7 +168,7 @@ function runChild(e: Engine, c: string): Promise<TrapResult> {
     let buf = "";
     let err = "";
     let started = 0;
-    let end: { out: { ok: boolean; value?: string; error?: string }; ms: number; memory: number | null; rss: number } | undefined;
+    let end: { out: { ok: boolean; value?: string; error?: string }; ms: number; memory: number | null; heap: number | null; rss: number } | undefined;
     let fresh: string | undefined;
     let killed: "hang" | "guard" | undefined;
     let peak = 0;
@@ -214,15 +222,15 @@ function runChild(e: Engine, c: string): Promise<TrapResult> {
           : /wasm trap|RuntimeError|unreachable|out of bounds/i.test(msg)
             ? "trap"
             : "stopped";
-        resolve({ outcome, ...(outcome === "completed" || outcome === "unsettled" ? { error: "", cause: "" } : classify(msg)), detail: msg.slice(0, 300), ms: end.ms, memory: end.memory, rss: end.rss, fresh: fresh === "ok" });
+        resolve({ outcome, ...(outcome === "completed" || outcome === "unsettled" ? { error: "", cause: "" } : classify(msg)), detail: msg.slice(0, 300), ms: end.ms, memory: end.memory, heap: end.heap, rss: end.rss, fresh: fresh === "ok" });
         return;
       }
       const tail = err.trim().split("\n").filter((l) => !/ExperimentalWarning|--trace-warnings/.test(l)).slice(-3).join(" | ");
       if (killed) {
-        resolve({ outcome: killed, error: "", cause: "", detail: killed === "hang" ? `killed after ${KILL_MS / 1000} s` : `killed at ${(peak / 2 ** 30).toFixed(1)} GiB resident`, ms: elapsed, memory: null, rss: peak, fresh: false });
+        resolve({ outcome: killed, error: "", cause: "", detail: killed === "hang" ? `killed after ${KILL_MS / 1000} s` : `killed at ${(peak / 2 ** 30).toFixed(1)} GiB resident`, ms: elapsed, memory: null, heap: null, rss: peak, fresh: false });
         return;
       }
-      resolve({ outcome: "crash", error: "", cause: signal ?? `exit ${code}`, detail: tail.slice(0, 300), ms: elapsed, memory: null, rss: peak, fresh: false });
+      resolve({ outcome: "crash", error: "", cause: signal ?? `exit ${code}`, detail: tail.slice(0, 300), ms: elapsed, memory: null, heap: null, rss: peak, fresh: false });
     });
   });
 }
@@ -249,7 +257,7 @@ async function main() {
     for (const c of cases) {
       const x = await runChild(e, c);
       r.cases[c] = x;
-      const mem = x.memory === null ? "" : ` ${(x.memory / 2 ** 20).toFixed(1)} MiB`;
+      const mem = x.memory !== null ? ` ${(x.memory / 2 ** 20).toFixed(1)} MiB` : x.heap !== null ? ` heap ${(x.heap / 2 ** 20).toFixed(1)} MiB` : "";
       console.log(`${e.name.padEnd(24)} ${c.padEnd(15)} ${x.outcome.padEnd(9)} ${(x.ms / 1000).toFixed(2).padStart(6)} s${mem}, rss +${((x.rss ?? 0) / 2 ** 20).toFixed(0)} MiB${x.fresh ? "" : ", no fresh VM"}  ${x.error} ${x.cause}  ${x.detail.slice(0, 120).replace(/\n/g, " ")}`);
     }
     results.push(r);

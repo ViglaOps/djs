@@ -17,7 +17,7 @@
 
 import { writeFileSync } from "node:fs";
 import { cpus, loadavg, platform, release } from "node:os";
-import { allJs, type BridgeVm, type Engine, type Kind, monty, psychoscript } from "./engines.ts";
+import { allJs, type BridgeVm, type Engine, heapIdle, heapPeak, type Kind, monty, psychoscript } from "./engines.ts";
 
 const argv = process.argv.slice(2);
 const opt = (name: string) => {
@@ -337,8 +337,25 @@ for (const e of engines) {
       pr.e2e[c.name] = { ms: median(runs), memory: 0, path };
       console.error(`${e.name} ${path} ${c.name}: ${median(runs).toFixed(3)} ms`);
     }
+    if (e.memoryKind === "heap") {
+      // No linear memory: the V8 heap's peak during a put (a run that takes the value in)
+      // and during a get (one that takes it in and returns it), after the timed runs, as
+      // the collections it needs would slow those down.
+      for (const p of PAYLOADS) {
+        const cells = pr.payloads[p.name];
+        if (!cells) continue;
+        let vm = await vmFor();
+        cells.in.memory = (await heapPeak(() => vm.put(p.value, p.kind))).peak;
+        vm.dispose();
+        vm = await vmFor();
+        await settle(vm.put(p.value, p.kind));
+        cells.out.memory = (await heapPeak(() => vm.get(p.kind))).peak;
+        vm.dispose();
+      }
+    }
     r.paths[path] = pr;
   }
+  if (e.memoryKind === "heap") r.idleMemory = await heapIdle(() => e.bridge!());
   const best = (a: Cell | undefined, b: Cell) => (a && a.ms <= b.ms ? a : b);
   for (const pr of Object.values(r.paths)) {
     for (const [k, v] of Object.entries(pr.payloads)) {
