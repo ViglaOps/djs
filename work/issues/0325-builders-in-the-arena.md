@@ -1,6 +1,6 @@
 # 0325: Win back 0322's size: output built in the arena, strings read in place
 
-status: open
+status: in-progress
 agent: pbuild
 branch: issue/0325-builders-in-the-arena
 depends-on: 0322
