@@ -6861,6 +6861,26 @@ function ObjectPrototypeIsPrototypeOf(v) {
   return false;
 }
 
+// builtins/performance.ts:12 value performance
+function PerformanceObject() {
+  return %ObjectCreate(%RealmIntrinsic("ObjectPrototype"));
+}
+
+// builtins/performance.ts:21 value performance[Symbol.toStringTag]
+function PerformanceToStringTag() {
+  return "Performance";
+}
+
+// builtins/performance.ts:29 performance.now
+function PerformanceNowBuiltin() {
+  return %PerformanceNow();
+}
+
+// builtins/performance.ts:37 get performance.timeOrigin
+function PerformanceTimeOriginGetter() {
+  return %PerformanceTimeOrigin();
+}
+
 // builtins/promise.ts:32 %ResolvePromise
 function ResolvePromise(promise, resolution) {
   if (resolution === promise) {
@@ -11596,6 +11616,7 @@ function GlobalAtob(...args) {
 %InstallMethod("Object", "fromEntries", ObjectFromEntries, 1);
 %InstallMethod("Object", "hasOwn", ObjectHasOwn, 2);
 %InstallPrototype("globalThis", "Object", undefined);
+%InstallValue("globalThis", "performance", PerformanceObject(), 5);
 %InstallConstructor("globalThis", "Promise", PromiseConstructor, 1, undefined);
 %InstallMethod("Promise", "resolve", PromiseStaticResolve, 1);
 %InstallMethod("Promise", "reject", PromiseStaticReject, 1);
@@ -12010,6 +12031,9 @@ function GlobalAtob(...args) {
 %InstallMethod("Object.prototype", "propertyIsEnumerable", ObjectPrototypePropertyIsEnumerable, 1);
 %InstallAccessor("Object.prototype", "__proto__", ObjectPrototypeGetProto, false);
 %InstallAccessor("Object.prototype", "__proto__", ObjectPrototypeSetProto, true);
+%InstallValue("performance", %WellKnownSymbol("toStringTag"), PerformanceToStringTag(), 4);
+%InstallMethod("performance", "now", PerformanceNowBuiltin, 0);
+%InstallAccessor("performance", "timeOrigin", PerformanceTimeOriginGetter, false);
 %InstallMethod("Promise.prototype", "then", PromisePrototypeThen, 2);
 %InstallMethod("Promise.prototype", "catch", PromisePrototypeCatch, 1);
 %InstallMethod("Promise.prototype", "finally", PromisePrototypeFinally, 1);

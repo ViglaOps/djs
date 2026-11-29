@@ -2443,6 +2443,14 @@ ObjectPrototypeIsPrototypeOf: reentrant (Object.prototype.isPrototypeOf)
   builtins/object.ts:528:18  GetPrototypeOf (intrinsic)
   builtins/object.ts:533:9  GetPrototypeOf (intrinsic)
 
+PerformanceObject: leaf (value performance)
+
+PerformanceToStringTag: leaf (value performance[Symbol.toStringTag])
+
+PerformanceNowBuiltin: leaf (performance.now)
+
+PerformanceTimeOriginGetter: leaf (get performance.timeOrigin)
+
 ResolvePromise: reentrant (%ResolvePromise)
   builtins/promise.ts:43:12  Get (intrinsic)
 
