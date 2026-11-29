@@ -7,19 +7,20 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | issue | title | agent | worktree |
 | --- | --- | --- | --- |
 | 0271 | A smaller base image: idle at QuickJS parity (waiting on the owner: families) | pstart | parked |
-| 0322 | No builtin traps on a huge output: one bounded, fallible output buffer (0318 follow-ups) | ptrap | .worktrees/ppsycho |
 | 0293 | Outlines: a file's declarations without its code (prototype on the branch; parked by the owner: MCP .d.ts comes from schemas in pi) | coordinator | parked, branch issue/0293-declarations |
 
 ## Open (ready)
 
 | issue | title | depends-on | touches |
 | --- | --- | --- | --- |
+| 0325 | Win back 0322's +1.3 KB: output built in the arena, strings read in place, one builder | - | djs-core buf, string/uri/json/join builtins, snapshot writer |
 | 0250 | Cheaper instance resets: copy back only what a call changed (Gondolin: reset ~4 µs of a ~38 µs hook call) | 0249 | djs-core heap/interp/vm, djs-embed |
 
 ## Open (blocked on dependencies)
 
 | issue | title | depends-on |
 | --- | --- | --- |
+| - | pi review follow-ups (0319/0320/0322): GC not interruptible mid-mark (50-170 ms on 3e7 elements); tier-0 inline string ops overshoot; UTF-16 search not windowed; vm_fuel_used u32; per-step rates unchecked; replace(/re/g) quadratic under slicing; match(/g) 200 ns/match; normalize 1 us/char; join of numbers +16% | ready |
 | - | 0297 follow-ups: docs/host.md's measured tables use removed exports (re-measure); docs/decisions-index.md lacks D3640-D3645 (and later); test262 no-unicode/no-modules groups gone with test262-slim.toml (no leg builds the runner without those features) | ready |
 | - | 0270 sweep routes (wasm instr/op vs QuickJS 2026, main ~9ab27ba5): strings: replace("TODO","DONE") 4.2x (recheck after 0269), localeCompare 2.8x (sort with it 2.7x), startsWith+endsWith 2.1x, template 1.6x, string </===  1.4-1.5x; regexp/JSON: match(/^([^:]+):(\d+):/) 3.3x, replace(/\s+/g) 2.5x, JSON.parse 5-key object 1.36x; call/IC items sent to pcall (0268) | ready (pgc after 0273, pscan after 0272) |
 | - | Parked: EACH return in run_hot (0272, D3431: slows the loop); flatMap 5.7x, Array.from({length},fn) 1.9x (0270 follow-ups) | ready if wanted |
@@ -56,6 +57,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0322 | No builtin traps on a huge output (`buf::Grow` bounded by the heap's room; probe test; snapshot refuses cleanly) (D3890, owner D3891 +1,346 B) | 81901388 (ptrap) |
 | 0320 | Host interrupt: `env.djs_interrupt` import (ABI 18), Sandbox `interrupt` option, djs-embed `Limits::interrupt`; stops in 0.07-0.27 ms (D3880, owner D3881 +407 B) | 81e61804 (pstop) |
 | 0319 | Long builtins stop at the run's fuel budget (`vm_run(vm, fuel, left)`, ABI 17; calibrated per-step charges; D3860, owner D3861 +920 B) | 13de7752 (pstop) |
 | 0324 | `performance.now()` / `timeOrigin` (pi compatibility; D3840) | a7381106 (pperf) |
