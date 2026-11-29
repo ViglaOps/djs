@@ -52,6 +52,30 @@ the debug wasm module, which keeps panic messages):
   isize::MAX. Native tests can still hit the bounds with a small cap.
 
 ## Log
+- Cause of the slow split1e8 under 256 MiB (11.6 s): `"x".repeat(1e8)` is a rope of depth ~27
+  and split('') read each unit with `char_code_at`, walking the rope per unit (90% of the
+  samples); `parts` then grew to 800 MB outside the cap, the array failed, the entry declined
+  and the builtin's own loop (CreateDataPropertyOrThrow per unit) ran to the cap again.
+- Fix: `Heap::new_array_with` (array allocated at its final size first, filled in place),
+  `string::split_units` (flattens once, after the array is made) used by the fast entry and a
+  new leaf intrinsic `StrSplitUnits` the builtin calls; `code_points` (string iterator) the
+  same way; split's cuts/parts and replace's pieces grow through `buf::try_push`, fallible
+  and bounded by `Heap::room()` (empty replace pieces skipped). Host: `djsExports` reads every
+  result unsigned except the i32 operations (`SIGNED_OPS`, checked against lib.rs by a
+  djs-wasm test); reader.ts index shifts `>>>`.
+- Measured (wasm, node): split1e8 @256 MiB: 11 627 ms -> 12 ms (out of memory). split1e8 no
+  cap: Start-offset error after 5.5 s -> done in 918 ms. panic1e9 no cap: trap -> out of
+  memory in 1.4 s (the flatten of 1e9 units by indexOf dominates). split('') of 1e7: 619 ->
+  170 ms; 20x split('') of 1e6: 423 -> 130 ms; split(',') / replaceAll / [...s] unchanged.
+- Audit by probe (wasm, no cap, scratch audit.mjs; run case by case, the all-in-one run took
+  >25 min): still TRAP (capacity overflow / alloc failure): encodeURIComponent and escape of
+  4e8 two-byte-ish units (units Vec + `with_capacity(3n)` output), toUpperCase of 5e8 'ß',
+  normalize('NFKD') of 2e8 U+FDFA (also 50 s), JSON.stringify of a 5e8-unit string, join with
+  a 1e7-unit separator over 1e3 elements. Graceful "out of host memory" (no trap):
+  Object.keys/for-in of a 6e8 string, join of 3e8, fromCharCode.apply 1e8, [...s]/Array.from
+  3e8, sort/slice/concat 2e8, match(/a/g) of 3e8 (64 s). Not yet probed: replace/split with
+  a RegExp, replaceAll, padEnd, JSON.parse, TextEncoder, atob/btoa, eval, RegExp source,
+  localeCompare, apply, Object.keys/entries of arrays, Set, structuredClone, big results.
 
 ## Follow-ups
 
