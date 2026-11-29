@@ -9,6 +9,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | 0271 | A smaller base image: idle at QuickJS parity (waiting on the owner: families) | pstart | parked |
 | 0318 | Huge strings/arrays never trap the engine; results past 2 GiB; split('') at speed (pi review) | ptrap | .worktrees/ppsycho |
 | 0319 | Long builtins stop where the fuel budget ends (final slice) (pi review) | pstop | .worktrees/pidle |
+| 0324 | `performance.now()` / `timeOrigin` (pi compatibility) | pperf | .worktrees/pscan |
 | 0293 | Outlines: a file's declarations without its code (prototype on the branch; parked by the owner: MCP .d.ts comes from schemas in pi) | coordinator | parked, branch issue/0293-declarations |
 
 ## Open (ready)
