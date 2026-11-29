@@ -44,7 +44,7 @@ pub(crate) fn code_points(heap: &mut Heap, s: Str) -> Result<Obj, Fault> {
     }
     let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
     let mut i = 0;
-    Ok(heap.new_array_with(Some(proto), count, |heap, _| {
+    heap.new_array_with(Some(proto), count, |heap, _| {
         let piece = if pair(heap, i) {
             let units = [unit_at(heap, data, i), unit_at(heap, data, i + 1)];
             i += 2;
@@ -54,7 +54,7 @@ pub(crate) fn code_points(heap: &mut Heap, s: Str) -> Result<Obj, Fault> {
             unit_piece(heap, s, data, i - 1)?
         };
         Ok::<_, Fault>(Value::string(piece))
-    })?)
+    })
 }
 
 /// split("")'s array: the first `count` code units of `s`, each as a string. Made straight
@@ -64,7 +64,7 @@ pub(crate) fn split_units(heap: &mut Heap, s: Str, count: u32) -> Result<Obj, Fa
     let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
     // (Flattened after the array is made: a rope is read once, not walked per unit.)
     let mut src = None;
-    Ok(heap.new_array_with(Some(proto), count, |heap, i| {
+    heap.new_array_with(Some(proto), count, |heap, i| {
         let (s, data) = match src {
             Some(x) => x,
             None => {
@@ -73,7 +73,7 @@ pub(crate) fn split_units(heap: &mut Heap, s: Str, count: u32) -> Result<Obj, Fa
             }
         };
         Ok::<_, Fault>(Value::string(unit_piece(heap, s, data, i)?))
-    })?)
+    })
 }
 
 /// The code unit `i` of a contiguous string's data `(offset, two-byte)`

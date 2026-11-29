@@ -412,7 +412,11 @@ fn split(heap: &mut Heap, this: Value, args: &[Value]) -> Fast {
     let n = heap.str_len(s);
     let m = heap.str_len(r);
     if m == 0 {
-        return Ok(Some(Value::object(string::split_units(heap, s, n.min(lim))?)));
+        return Ok(Some(Value::object(string::split_units(
+            heap,
+            s,
+            n.min(lim),
+        )?)));
     }
     let proto = Some(realm::intrinsic_obj(heap, Intrinsic::ArrayProto));
     // One-byte string and separator: find every piece in one pass over the bytes, then

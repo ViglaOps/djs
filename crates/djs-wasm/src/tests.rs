@@ -683,7 +683,9 @@ fn signed_ops_match_the_js_host() {
     // abi.ts reads every result as unsigned except those of the operations returning i32
     // (0318: pointers past 2 GiB came out negative).
     let src = include_str!("../../../js/src/abi.ts");
-    let start = src.find("export const SIGNED_OPS").expect("SIGNED_OPS in abi.ts");
+    let start = src
+        .find("export const SIGNED_OPS")
+        .expect("SIGNED_OPS in abi.ts");
     let list = &src[start..start + src[start..].find("];").expect("end of SIGNED_OPS")];
     let mut js: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
     js.sort();

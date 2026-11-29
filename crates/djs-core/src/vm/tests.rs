@@ -2495,9 +2495,16 @@ fn huge_string_results_are_out_of_memory() {
         "'xy'.repeat(5e6).replaceAll('x', 'abcdefgh')",
     ];
     for src in cases {
-        let src = format!("try {{ {src}; console.log('made'); }} catch (e) {{ console.log(String(e)); }}");
+        let src = format!(
+            "try {{ {src}; console.log('made'); }} catch (e) {{ console.log(String(e)); }}"
+        );
         let o = run_limited(&src, 16 << 20, 1 << 40, false).expect("a VM");
-        assert_eq!(o.log, ["InternalError: out of memory"], "{src}: {}", o.result);
+        assert_eq!(
+            o.log,
+            ["InternalError: out of memory"],
+            "{src}: {}",
+            o.result
+        );
     }
     // Results that fit are made as before.
     let o = run_limited(
@@ -2509,7 +2516,12 @@ fn huge_string_results_are_out_of_memory() {
         false,
     )
     .expect("a VM");
-    assert_eq!(o.log, ["300000 \u{20ac} 100001 ba 100000 200000 \u{1F600}"], "{}", o.result);
+    assert_eq!(
+        o.log,
+        ["300000 \u{20ac} 100001 ba 100000 200000 \u{1F600}"],
+        "{}",
+        o.result
+    );
 }
 
 fn oom_limits() -> Vec<usize> {
