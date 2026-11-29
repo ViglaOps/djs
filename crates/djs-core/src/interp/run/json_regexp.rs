@@ -184,9 +184,10 @@ impl Exec<'_> {
             IS_ORIGINAL_REGEXP_EXEC => {
                 Value::bool(a0 == realm::installed_intrinsic(self.heap, REGEXP_PROTOTYPE_EXEC))
             }
-            REGEXP_SPLIT_RAW if argc == 4 => return self.regexp_split_raw(id, base, next),
+            REGEXP_SPLIT_RAW | REGEXP_MATCHES_RAW if argc == 4 => {
+                return self.regexp_scan_raw(id, base, next);
+            }
             REGEXP_REPLACE_RAW if argc == 4 => return self.regexp_replace_raw(id, base, next),
-            REGEXP_MATCHES_RAW if argc == 4 => return self.regexp_matches_raw(id, base, next),
             IS_PRISTINE_REGEXP => Value::bool(self.regexp_pristine(a0)?),
             // Bulk fast paths for builtins (D1561): apply, fromCodePoint, Math.max.
             IS_DENSE_ARRAY => Value::bool(
@@ -573,53 +574,93 @@ impl Exec<'_> {
         Ok(getter(self, ctor, atoms::SYM_SPECIES) == Some(installed(self, REGEXP_SPECIES)))
     }
 
-    /// `%RegExpSplitRaw(r, s, lim, state)`: RegExp.prototype[@@split] for a pristine
-    /// RegExp, a non-empty string and lim > 0 (D1503). The spec's sticky splitter tried at
-    /// every position equals a search from that position. Suspendable like
-    /// `RegExpExecRaw`: the progress (result array, p, q, matcher state) is kept in the
-    /// state slot.
-    fn regexp_split_raw(&mut self, id: u16, base: u32, next: u32) -> Step {
+    /// Appends `v` to the array `a` (the leaves' results).
+    #[inline(never)]
+    fn append(&mut self, a: Obj, v: Value) -> Result<(), Fault> {
+        let len = self.heap.array_length(a);
+        if !self.heap.set_element_fast(a, len, v)? {
+            let key = crate::heap::Atom::int(len)
+                .ok_or(Fault::heap(crate::heap::HeapError::OutOfMemory))?;
+            self.heap.create_data_property(a, key, v)?;
+        }
+        Ok(())
+    }
+
+    /// `%RegExpSplitRaw(r, s, lim, state)` and `%RegExpMatchesRaw(r, s, spans, state)`:
+    /// one loop over the matches of a pristine RegExp (D1503), its result an array built
+    /// as it goes. Suspendable like `RegExpExecRaw`: the array, the positions and the
+    /// matcher state are kept in the state slot.
+    ///
+    /// Split: RegExp.prototype[@@split] for a non-empty string and lim > 0. The spec's
+    /// sticky splitter tried at every position equals a search from that position.
+    ///
+    /// Matches (0326), of a global RegExp from lastIndex 0, lastIndex 0 at the end:
+    /// RegExp.prototype[@@match]'s array of the matched strings (null for none), or with
+    /// `spans` the positions @@replace's function calls need: the number of captures m,
+    /// then per match its start and end and each capture's (-1 for one that did not
+    /// participate); undefined (nothing done) when the RegExp has named groups.
+    fn regexp_scan_raw(&mut self, id: u16, base: u32, next: u32) -> Step {
         let state_slot = base + 3;
+        let split = id == REGEXP_SPLIT_RAW;
+        let arg = self.get(base + 2);
         let (Some(r), Some(s), Some(lim)) = (
             re::as_regexp(self.heap, self.get(base)),
             self.get(base + 1).as_string(),
-            self.get(base + 2).as_number(),
+            if split { arg.as_number() } else { Some(0.0) },
         ) else {
             return bad_argument(id);
         };
         let lim = lim as u32;
+        let spans = arg == Value::TRUE;
         let flat = self.heap.contiguous(s)?;
         let size = self.heap.str_len(flat) as usize;
-        let unicode = re::program(self.heap, r).flags().unicode_mode();
+        let (unicode, sticky, groups, names) = {
+            let prog = re::program(self.heap, r);
+            let f = prog.flags();
+            let sticky = f.contains(Flags::STICKY) && !split;
+            (
+                f.unicode_mode(),
+                sticky,
+                prog.capture_count(),
+                prog.has_group_names(),
+            )
+        };
         let state = self.get(state_slot);
         let mut st = ExecState::new();
         let (a, mut p, mut q, mut pending) = match state.as_internal() {
             Some(_) => (
-                self.progress(state, 0).as_object().expect("split array"),
+                self.progress(state, 0).as_object().expect("scan array"),
                 self.progress(state, 1).as_int().unwrap_or(0) as usize,
                 self.progress(state, 2).as_int().unwrap_or(0) as usize,
                 self.load_exec_state(self.progress(state, 3), &mut st),
             ),
+            None if spans && names => {
+                self.sp = base;
+                self.push(Value::UNDEFINED);
+                self.pc = next;
+                return Ok(None);
+            }
             None => {
                 let proto = intrinsic_obj(self.heap, Intrinsic::ArrayProto);
-                (self.heap.new_array(Some(proto), 0)?, 0, 0, false)
+                let a = self.heap.new_array(Some(proto), 0)?;
+                if spans {
+                    self.append(a, Value::int(groups as i32 - 1))?;
+                }
+                (a, 0, 0, false)
             }
         };
         self.release_progress(state_slot, self.progress(state, 3));
-        let mut len = self.heap.array_length(a);
-        let push = |ex: &mut Self, len: &mut u32, v: Value| -> Result<bool, Fault> {
-            let key = crate::heap::Atom::int(*len)
-                .ok_or(Fault::heap(crate::heap::HeapError::OutOfMemory))?;
-            ex.heap.create_data_property(a, key, v)?;
-            *len += 1;
-            Ok(*len == lim)
+        // Whether a split's array is full.
+        let push = |ex: &mut Self, v: Value| -> Result<bool, Fault> {
+            ex.append(a, v)?;
+            Ok(ex.heap.array_length(a) == lim)
         };
-        let done = 'outer: loop {
-            if q >= size {
+        let full = 'outer: loop {
+            if q > size || (split && q == size) {
                 break false;
             }
             let resume = core::mem::take(&mut pending);
-            match self.run_matcher(r, flat, q, false, resume, &mut st) {
+            match self.run_matcher(r, flat, q, sticky, resume, &mut st) {
                 Outcome::OutOfFuel => {
                     let rec = self.unbudgeted(|ex| {
                         let saved = ex.save_exec_state(&st)?;
@@ -637,16 +678,33 @@ impl Exec<'_> {
                 Outcome::Match => {
                     let caps = st.captures(re::program(self.heap, r));
                     let (at, e) = caps.get(0).expect("group 0 matched");
+                    let advance = |ex: &Self, i: usize| {
+                        re::advance(ex.heap.str_view(flat).expect("flat string"), i, unicode)
+                    };
+                    if !split {
+                        if spans {
+                            for g in 0..caps.len() {
+                                let (x, y) =
+                                    caps.get(g).map_or((-1, -1), |(x, y)| (x as i32, y as i32));
+                                self.append(a, Value::int(x))?;
+                                self.append(a, Value::int(y))?;
+                            }
+                        } else {
+                            let v = re::substring_value(self.heap, flat, at, e)?;
+                            self.append(a, v)?;
+                        }
+                        q = if e == at { advance(self, e) } else { e };
+                        continue;
+                    }
                     if at >= size {
                         break false;
                     }
                     if e == p {
-                        let view = self.heap.str_view(flat).expect("flat string");
-                        q = re::advance(view, at, unicode);
+                        q = advance(self, at);
                         continue;
                     }
                     let piece = re::substring_value(self.heap, flat, p, at)?;
-                    if push(self, &mut len, piece)? {
+                    if push(self, piece)? {
                         break true;
                     }
                     for g in 1..caps.len() {
@@ -654,7 +712,7 @@ impl Exec<'_> {
                             Some((x, y)) => re::substring_value(self.heap, flat, x, y)?,
                             None => Value::UNDEFINED,
                         };
-                        if push(self, &mut len, v)? {
+                        if push(self, v)? {
                             break 'outer true;
                         }
                     }
@@ -663,118 +721,19 @@ impl Exec<'_> {
                 }
             }
         };
-        if !done {
-            let tail = re::substring_value(self.heap, flat, p.min(size), size)?;
-            push(self, &mut len, tail)?;
-        }
-        self.sp = base;
-        self.push(Value::object(a));
-        self.pc = next;
-        Ok(None)
-    }
-
-    /// `%RegExpMatchesRaw(r, s, spans, state)`: every match of a pristine global RegExp
-    /// from lastIndex 0, lastIndex 0 at the end (0326): RegExp.prototype[@@match]'s array
-    /// of the matched strings (null for none), or with `spans` the positions @@replace's
-    /// function calls need: the number of captures m, then per match its start and end and
-    /// each capture's (-1 for one that did not participate); undefined (nothing done)
-    /// when the RegExp has named groups. Suspendable like `RegExpSplitRaw`: the array so
-    /// far, lastIndex and the matcher state are kept in the state slot.
-    fn regexp_matches_raw(&mut self, id: u16, base: u32, next: u32) -> Step {
-        let state_slot = base + 3;
-        let (Some(r), Some(s)) = (
-            re::as_regexp(self.heap, self.get(base)),
-            self.get(base + 1).as_string(),
-        ) else {
-            return bad_argument(id);
-        };
-        let spans = self.get(base + 2) == Value::TRUE;
-        let flat = self.heap.contiguous(s)?;
-        let size = self.heap.str_len(flat) as usize;
-        let (unicode, sticky, groups, names) = {
-            let prog = re::program(self.heap, r);
-            let f = prog.flags();
-            (
-                f.unicode_mode(),
-                f.contains(Flags::STICKY),
-                prog.capture_count(),
-                prog.has_group_names(),
-            )
-        };
-        let state = self.get(state_slot);
-        let mut st = ExecState::new();
-        let (a, mut last, mut pending) = match state.as_internal() {
-            Some(_) => (
-                self.progress(state, 0).as_object().expect("matches array"),
-                self.progress(state, 1).as_int().unwrap_or(0) as usize,
-                self.load_exec_state(self.progress(state, 2), &mut st),
-            ),
-            None if spans && names => {
-                self.sp = base;
-                self.push(Value::UNDEFINED);
-                self.pc = next;
-                return Ok(None);
+        let v = if split {
+            if !full {
+                let tail = re::substring_value(self.heap, flat, p.min(size), size)?;
+                push(self, tail)?;
             }
-            None => {
-                let proto = intrinsic_obj(self.heap, Intrinsic::ArrayProto);
-                let a = self.heap.new_array(Some(proto), 0)?;
-                if spans {
-                    self.heap
-                        .set_element_fast(a, 0, Value::int(groups as i32 - 1))?;
-                }
-                (a, 0, false)
-            }
-        };
-        self.release_progress(state_slot, self.progress(state, 2));
-        let mut len = self.heap.array_length(a);
-        let push = |ex: &mut Self, len: &mut u32, v: Value| -> Result<(), Fault> {
-            if !ex.heap.set_element_fast(a, *len, v)? {
-                let key = ex.heap.atom_from_index(*len)?;
-                ex.heap.create_data_property(a, key, v)?;
-            }
-            *len += 1;
-            Ok(())
-        };
-        while last <= size {
-            let resume = core::mem::take(&mut pending);
-            match self.run_matcher(r, flat, last, sticky, resume, &mut st) {
-                Outcome::OutOfFuel => {
-                    let rec = self.unbudgeted(|ex| {
-                        let saved = ex.save_exec_state(&st)?;
-                        ex.save_progress(&[Value::object(a), Value::int(last as i32), saved])
-                    })?;
-                    return self.suspend_in(state_slot, rec);
-                }
-                Outcome::StackOverflow => return regexp_overflow(),
-                Outcome::NoMatch => break,
-                Outcome::Match => {
-                    let caps = st.captures(re::program(self.heap, r));
-                    let (m0, m1) = caps.get(0).expect("group 0 matched");
-                    if spans {
-                        for g in 0..caps.len() {
-                            let (x, y) =
-                                caps.get(g).map_or((-1, -1), |(x, y)| (x as i32, y as i32));
-                            push(self, &mut len, Value::int(x))?;
-                            push(self, &mut len, Value::int(y))?;
-                        }
-                    } else {
-                        let v = re::substring_value(self.heap, flat, m0, m1)?;
-                        push(self, &mut len, v)?;
-                    }
-                    last = if m1 == m0 {
-                        let view = self.heap.str_view(flat).expect("flat string");
-                        re::advance(view, m1, unicode)
-                    } else {
-                        m1
-                    };
-                }
-            }
-        }
-        re::set_last_index(self.heap, r, Value::int(0))?;
-        let v = if len == 0 {
-            Value::NULL
-        } else {
             Value::object(a)
+        } else {
+            re::set_last_index(self.heap, r, Value::int(0))?;
+            if self.heap.array_length(a) == 0 {
+                Value::NULL
+            } else {
+                Value::object(a)
+            }
         };
         self.sp = base;
         self.push(v);
