@@ -10,7 +10,6 @@
 //! language (interp/run/dense.rs) and the `@fast` entries (builtins/fast.rs) share
 //! these. Each charges the heap for the elements it handled (`heap/work.rs`).
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::builtins::string;
@@ -200,67 +199,66 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
     {
         return Ok(None);
     }
-    // Strings and holes only (the common case): the result written once from the
-    // pieces (0110: each element went through its own Vec of units before).
+    // Integers (and holes): their digits written into the result as it is built
+    // (heap/build.rs), not made strings first.
     if values
         .iter()
-        .all(|v| v.as_string().is_some() || v.is_nullish())
+        .all(|v| v.as_int().is_some() || v.is_nullish())
     {
-        heap.charge_steps(values.len(), per::JOIN_PIECE)?;
-        // (Each non-empty piece adds a unit to the result: no more than the room.)
-        let (sep_len, room) = (heap.str_len(sep), heap.room());
-        let mut pieces = Vec::new();
-        for (i, v) in values.iter().enumerate() {
-            if i > 0 && sep_len > 0 {
-                crate::buf::try_push(&mut pieces, (sep, 0, sep_len), room)?;
-            }
-            if let Some(s) = v.as_string()
-                && heap.str_len(s) > 0
-            {
-                crate::buf::try_push(&mut pieces, (s, 0, heap.str_len(s)), room)?;
-            }
-        }
-        return Ok(Some(string::join(heap, &mut pieces)?));
+        return Ok(Some(join_ints(heap, &values, sep)?));
     }
-    // Everything a string, flat, first: the output is built at the arena's top, where
-    // nothing else may be allocated meanwhile (heap/build.rs).
+    // Anything else as its string first (numbers, booleans; paid as it goes, 0319).
     let mut values = values;
-    for v in &mut values {
-        if let Some(s) = v.as_string() {
-            heap.contiguous(s)?;
-        } else if !v.is_nullish() && v.as_int().is_none() {
-            let s = conv::to_string(heap, *v)?;
-            *v = Value::string(s);
-            heap.contiguous(s)?;
+    for (i, v) in values.iter_mut().enumerate() {
+        if v.as_string().is_none() && !v.is_nullish() {
+            heap.charge_step(i, per::NUMBER_TO_STRING)?;
+            *v = Value::string(conv::to_string(heap, *v)?);
         }
     }
+    heap.charge_steps(values.len(), per::JOIN_PIECE)?;
+    // The result written once from the pieces (0110). (Each non-empty piece adds a unit to
+    // it: no more than the room.)
+    let (sep_len, room) = (heap.str_len(sep), heap.room());
+    let mut pieces = Vec::new();
+    for (i, v) in values.iter().enumerate() {
+        if i > 0 && sep_len > 0 {
+            crate::buf::try_push(&mut pieces, (sep, 0, sep_len), room)?;
+        }
+        if let Some(s) = v.as_string()
+            && heap.str_len(s) > 0
+        {
+            crate::buf::try_push(&mut pieces, (s, 0, heap.str_len(s)), room)?;
+        }
+    }
+    Ok(Some(string::join(heap, &mut pieces)?))
+}
+
+/// join of integers and holes.
+#[inline(never)]
+fn join_ints(heap: &mut Heap, values: &[Value], sep: Str) -> Result<Str, HeapError> {
     let sep = heap.str_to_utf16(sep)?;
     let mut out = heap.build();
-    let mut buf = String::new();
-    for (i, v) in values.into_iter().enumerate() {
+    for (i, v) in values.iter().enumerate() {
         // (Paid as it goes, 0319.)
-        out.heap.charge_step(
-            i,
-            if v.is_number() {
-                per::JOIN_PIECE + per::NUMBER_TO_STRING
-            } else {
-                per::JOIN_PIECE
-            },
-        )?;
+        out.heap
+            .charge_step(i, per::JOIN_PIECE + per::NUMBER_TO_STRING)?;
         if out.error().is_some() {
             break;
         }
         if i > 0 {
-            out.push_units(&sep);
+            for &u in &sep {
+                out.push(u);
+            }
         }
-        if let Some(s) = v.as_string() {
-            let s = out.heap.str_to_utf16(s)?;
-            out.push_units(&s);
-        } else if let Some(n) = v.as_int() {
-            buf.clear();
-            crate::text::cat_to!(&mut buf, n);
-            out.push_latin1(buf.as_bytes());
+        if let Some(n) = v.as_int() {
+            if n < 0 {
+                out.push(u16::from(b'-'));
+            }
+            let mut buf = [0u8; 10];
+            for &c in crate::num::u32_decimal(n.unsigned_abs(), &mut buf) {
+                out.push(u16::from(c));
+            }
         }
     }
-    Ok(Some(out.finish()?))
+    out.finish()
 }

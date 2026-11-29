@@ -84,20 +84,6 @@ impl Build<'_> {
         self.len += 1;
     }
 
-    /// Appends one-byte units.
-    pub(crate) fn push_latin1(&mut self, units: &[u8]) {
-        for &c in units {
-            self.push(u16::from(c));
-        }
-    }
-
-    /// Appends units.
-    pub(crate) fn push_units(&mut self, units: &[u16]) {
-        for &c in units {
-            self.push(c);
-        }
-    }
-
     /// Switches to two bytes per unit.
     #[cold]
     fn widen(&mut self) -> bool {
@@ -209,7 +195,9 @@ mod tests {
             b.push(b'a' as u16 + i % 26);
         }
         b.push(0x20AC);
-        b.push_latin1(b"xyz");
+        for c in b"xyz" {
+            b.push(u16::from(*c));
+        }
         let s = b.finish().unwrap();
         assert!(h.str_is_two_byte(s));
         let u = units(&h, s);
@@ -223,7 +211,9 @@ mod tests {
         h.verify().unwrap();
         // One-byte units stay one byte.
         let mut b = h.build();
-        b.push_latin1(b"\xe9t\xe9");
+        for c in [0xE9, b't' as u16, 0xE9] {
+            b.push(c);
+        }
         let s = b.finish().unwrap();
         assert!(!h.str_is_two_byte(s));
         assert_eq!(h.str_to_string(s), "été");
@@ -243,7 +233,9 @@ mod tests {
     fn moves_when_no_longer_the_last_cell() {
         let mut h = Heap::new().unwrap();
         let mut b = h.build();
-        b.push_latin1(b"abc");
+        for c in b"abc" {
+            b.push(u16::from(*c));
+        }
         let other = b.heap.alloc_latin1(b"other").unwrap();
         for _ in 0..200 {
             b.push(b'x' as u16);
@@ -261,9 +253,7 @@ mod tests {
         assert_eq!(h.str_to_string(other), "other");
         h.verify().unwrap();
         // A builder dropped half way leaves a valid heap too.
-        let mut b = h.build();
-        b.push_latin1(b"left behind");
-        drop(b);
+        h.build().push(b'x' as u16);
         h.alloc_latin1(b"next").unwrap();
         h.verify().unwrap();
     }

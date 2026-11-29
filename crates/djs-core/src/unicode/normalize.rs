@@ -147,18 +147,16 @@ fn unzigzag(base: u32, z: u32) -> u32 {
     }
 }
 
+/// What [`decode_block`] calls with each entry: `(first, last, compat, mapping)`.
+type Entry<'a> = dyn FnMut(u32, u32, bool, &[u32]) -> bool + 'a;
+
 /// Decodes the entries of index block `block` (the stream format is described in
 /// `scripts/gen-unicode.py`, D2337) and calls `f(first, last, compat, mapping)` for each:
 /// a run maps `first..=last` one-to-one onto consecutive code points from `mapping[0]`,
 /// any other entry has `first == last`. `f` returns true to stop. Only entries that end
 /// at `from` or later are given to `f` (so a lookup makes one call: `dyn`, one copy of
 /// the decoder for its two callers, 0325).
-fn decode_block(
-    t: Norm<'_>,
-    block: usize,
-    from: u32,
-    f: &mut dyn FnMut(u32, u32, bool, &[u32]) -> bool,
-) {
+fn decode_block(t: Norm<'_>, block: usize, from: u32, f: &mut Entry<'_>) {
     let (entries, targets) = (t.bytes(DECOMP_ENTRIES), t.bytes(DECOMP_TARGETS));
     let (mut cp, mut pe, mut pt) = t.index(block);
     // The previous entry's mapping, overwritten in place by each entry's: position i is
