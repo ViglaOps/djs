@@ -52,7 +52,7 @@ pub(crate) fn split_units(heap: &mut Heap, s: Str, count: u32) -> Result<Obj, Fa
     let count = count.min(heap.str_len(s));
     heap.new_array_with(Some(proto), count, |heap, i| {
         // (Each piece paid as it is made, 0319.)
-        heap.charge_step(i as usize, crate::heap::work::per::PIECE)?;
+        heap.charge_step(i as usize, crate::heap::work::per::UNIT_PIECE)?;
         Ok(Value::string(substring(heap, s, i, i + 1)?))
     })
 }

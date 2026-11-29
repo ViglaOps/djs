@@ -70,15 +70,17 @@ pub(crate) mod per {
     pub(crate) const NUMBER_TO_STRING: u64 = 16 * 16;
     /// A string a loop makes and stores (a split's piece, ~20-50 ns).
     pub(crate) const PIECE: u64 = 16 * 16;
+    /// A one-unit piece (`split('')`'s, the strings shared, ~5 ns).
+    pub(crate) const UNIT_PIECE: u64 = 16 * 4;
     /// A string a join copies (~10 ns).
     pub(crate) const JOIN_PIECE: u64 = 16 * 6;
-    /// A value `JSON.parse` makes and stores, a property key it reads, an object or
-    /// array it builds (~40 ns each, the build more).
-    pub(crate) const JSON_VALUE: u64 = 16 * 24;
+    /// A value `JSON.parse` makes and stores (~20 ns), a property key it reads (~40 ns),
+    /// an object or array it builds (more).
+    pub(crate) const JSON_VALUE: u64 = 16 * 12;
     pub(crate) const JSON_KEY: u64 = 16 * 24;
     pub(crate) const JSON_CONTAINER: u64 = 16 * 48;
-    /// A value `JSON.stringify` writes (~30 ns).
-    pub(crate) const JSON_WRITE: u64 = 16 * 20;
+    /// A value `JSON.stringify` writes (~15 ns).
+    pub(crate) const JSON_WRITE: u64 = 16 * 12;
     /// An element a `Set` or `Map` constructor hashes and adds (~100 ns).
     pub(crate) const COLLECTION_ADD: u64 = 16 * 64;
     /// A property key made a value and stored (`Object.keys`, ~40 ns).
