@@ -45,11 +45,11 @@
 # raised by 0322, D3891 (owner): no builtin traps on a huge output (bounded fallible buffers,
 # D3890), 500,824 -> 502,170 B, the ceiling +1,346 B, the allowance with it; lowered by 0325,
 # D3900: strings built at the arena's top, normalize streaming, snapshot strings from the heap,
-# 502,170 -> 501,066 B, the ceiling that.
+# 502,170 -> 501,066 B, the ceiling 501,100 (a few bytes for the build hash's noise).
 # quickjs_wasi_gzip: quickjs-wasi 3.6.2 quickjs.wasm (pi's engine), gzip -9.
 # budget_allowance_gzip: added to 1.5x by the owner (D3510, 2026-11-21) to land the speedups
 # parked for size, raised by 1,024 for the fuel fix (D3591, 2026-11-22); the ceiling below
 # still rises only by recorded batches.
 quickjs_wasi_gzip	286655
 budget_allowance_gzip	5954
-ceiling_gzip	501066
+ceiling_gzip	501100

@@ -15231,7 +15231,8 @@ date: 2026-11-29 · by: pbuild · issue: 0325 (replaces D3890's `buf::Grow`; win
   host memory`: no copy of each string meanwhile (half the peak).
 Size: 502,170 → 501,066 B gz (−1,104; raw −2,628): normalize ~250, the composition sort
 ~230, the decoder ~170, snapshot ~280, `[...s]` ~110, the builder and its users the rest.
-The ceiling is lowered to the new size. Speed (scripts/perf/slope.py, instructions per
+The ceiling is lowered to 501,100 (the new size and a few bytes: the gzip moves by some with
+the build hash). Speed (scripts/perf/slope.py, instructions per
 iteration, main → branch): encodeURIComponent −8%, decodeURIComponent −2%, escape+unescape
 −24%, toUpperCase −1%, toLowerCase −1%, toWellFormed+isWellFormed −35%, NFD+NFC −3%,
 localeCompare in a sort +0.5%, `[...s]` −14%, join of integers −35%, of strings and

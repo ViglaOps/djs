@@ -58,7 +58,8 @@ check, error and exit. The owner expected the fix to shrink the module. ptrap's 
   whose separator is huge: the probe's 1e3 x 1e7-unit join now takes ~5 s in wasm to reach
   out of host memory, was 0.14 s with a memcpy; under a cap it stops at once).
 - Size (shipped module, gzip -9): 502,170 → 501,066 (−1,104, 82% of 0322's +1,346); raw
-  1,170,839 → 1,168,211. Ceiling lowered to 501,066 (tests/scores/size.tsv); the allowance
+  1,170,839 → 1,168,211. Ceiling lowered to 501,100 (tests/scores/size.tsv; the same raw module gzips a few bytes
+  differently from commit to commit); the allowance
   (D3891) left as it is.
 - Speed (slope.py, main → branch): encodeURIComponent −8%, decodeURIComponent −2%,
   escape+unescape −24%, toUpperCase −1%, toLowerCase −1%, toWellFormed+isWellFormed −35%,
@@ -96,7 +97,7 @@ check, error and exit. The owner expected the fix to shrink the module. ptrap's 
   of integers. `buf::Grow` is gone. normalize streams by segment (no whole-text buffers);
   its decoder is one copy and its composition table uses the shared sort. Snapshot strings
   are written straight from the heap. `[...s]` shares the String iterator's code.
-- Shipped module 502,170 → 501,066 B gz (−1,104), ceiling lowered to 501,066. No builtin
+- Shipped module 502,170 → 501,066 B gz (−1,104), ceiling lowered to 501,100. No builtin
   touched got slower beyond noise (most faster; table in the log).
 - Known gaps: a join of integers with a huge separator fills memory a unit at a time
   (seconds to the host's out of memory without a cap); follow-ups above.
