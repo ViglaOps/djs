@@ -544,6 +544,12 @@ sandbox, for tools that walk the heap with the layout tables of
 [`js/src/layout.generated.ts`](../../js/src/layout.generated.ts), as this site's live
 examples do.
 
+`buildHash` is the engine's build hash, 8 hex digits, the one a journal records. It
+changes with the engine's sources, its builtins and its build features, so a host can
+key whatever depends on how the engine runs a script by it, a cache of results for
+instance. The package's own JavaScript, which converts values at the boundary, is
+versioned by the package version.
+
 ## Where to look
 
 - [`js/src/sandbox.ts`](../../js/src/sandbox.ts): the `Sandbox` and `Run` classes and

@@ -37,6 +37,18 @@ test("the module is compiled once", async () => {
   b.dispose();
 });
 
+test("buildHash: the module's engine build, as the journal records it", async () => {
+  const a = await Sandbox.create({ deterministic: { startedAt: 0, seed: 1 } });
+  const b = await Sandbox.create();
+  assert.match(a.buildHash, /^[0-9a-f]{8}$/);
+  assert.equal(a.buildHash, b.buildHash);
+  const journal: JournalEntry[] = [];
+  a.run("return 1", {}, { journal });
+  assert.equal(journal[0].type === "run" && journal[0].engine, a.buildHash);
+  a.dispose();
+  b.dispose();
+});
+
 test("heapView walks the arena; collect frees garbage", async () => {
   const sb = await Sandbox.create();
   // Every cell starts with its kind (u8) and its size (u32 at +4), back to back.

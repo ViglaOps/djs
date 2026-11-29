@@ -1679,7 +1679,7 @@ export class Sandbox {
     if (head?.type !== "run") throw new SandboxError("misuse", "a journal starts with a run entry");
     if (this.opts.deterministic === undefined) throw new SandboxError("misuse", "replay needs a deterministic sandbox");
     const j = new Journal("replay", journal);
-    j.expect(head.engine === this.buildHash(), () => `engine ${this.buildHash()}, the journal was made by ${head.engine}`);
+    j.expect(head.engine === this.buildHash, () => `engine ${this.buildHash}, the journal was made by ${head.engine}`);
     j.expect(head.hash === this.canonicalHash(), () => "the sandbox's state before the run differs from the recording's");
     j.next = 1;
     const core = this.open(head.code, head.params, { filename: head.filename });
@@ -1723,7 +1723,13 @@ export class Sandbox {
     });
   }
 
-  private buildHash(): string {
+  /**
+   * The engine build hash, 8 hex digits: it changes with the engine's sources (the
+   * prelude included) and its build features, so two modules with the same hash run a
+   * script the same way and load each other's VM images. A host keys what depends on how
+   * the engine runs a script by it; the package's JavaScript is versioned by the package.
+   */
+  get buildHash(): string {
     return (this.x.djs_build_hash() >>> 0).toString(16).padStart(8, "0");
   }
 
@@ -1733,7 +1739,7 @@ export class Sandbox {
     this.journal = null;
     if (opts.journal === undefined) return;
     if (this.opts.deterministic === undefined) throw new SandboxError("misuse", "recording needs a deterministic sandbox");
-    const head: JournalEntry = { type: "run", engine: this.buildHash(), code, params, hash: this.canonicalHash() };
+    const head: JournalEntry = { type: "run", engine: this.buildHash, code, params, hash: this.canonicalHash() };
     if (opts.filename !== undefined) head.filename = opts.filename;
     opts.journal.push(head);
     this.journal = new Journal("record", opts.journal);
