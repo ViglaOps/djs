@@ -810,6 +810,8 @@ export class Sandbox {
   private dead: string | null = null;
   /** Deterministic mode: the VM's clock, moved only by async results (never backwards). */
   private clock: number | undefined;
+  /** A run began (`enter`): its first slice's clock is its time origin (`setClock`). */
+  private originPending = false;
   /** `setClock`'s time zone offset (minutes east of UTC) and the time it is for. */
   private tz = 0;
   private tzAt = Number.NaN;
@@ -1945,8 +1947,10 @@ export class Sandbox {
       x.vm_handle_free(vm, f);
       for (const h of handles) if (h !== 0) x.vm_handle_free(vm, h);
       if (r !== 0) throw new SandboxError("misuse", "a call is already in progress");
-      // `performance.timeOrigin`: the run begins now (deterministic: at the VM's clock).
-      x.vm_set_time_origin(vm, this.clock ?? this.setClock()!);
+      // `performance.timeOrigin`: the VM's clock (deterministic), else the clock of the
+      // run's first slice (`setClock`).
+      if (this.clock !== undefined) x.vm_set_time_origin(vm, this.clock);
+      else this.originPending = true;
     });
   }
 
@@ -2138,15 +2142,19 @@ export class Sandbox {
   }
 
   /**
-   * Passes the host clock and time zone to the VM (before every slice); returns the time
-   * set. Not in deterministic mode: there the clock moves only with async results
-   * (`complete`).
+   * Passes the host clock and time zone to the VM (before every slice), and at a run's
+   * first slice the clock as its time origin. Not in deterministic mode: there the clock
+   * moves only with async results (`complete`).
    */
-  private setClock(): number | undefined {
-    if (this.clock !== undefined) return undefined;
+  private setClock(): void {
+    if (this.clock !== undefined) return;
     const { timeZoneOffset } = this.opts;
     const ms = this.now();
     this.x.vm_set_now(this.vm, ms);
+    if (this.originPending) {
+      this.originPending = false;
+      this.x.vm_set_time_origin(this.vm, ms);
+    }
     let tz = timeZoneOffset;
     if (tz === undefined) {
       // The zone's offset of a second ago still holds (a slice runs longer than that with
@@ -2158,7 +2166,6 @@ export class Sandbox {
       tz = this.tz;
     }
     this.x.vm_set_time_zone_offset(this.vm, tz);
-    return ms;
   }
 
   /** Calls host function `fnId` with arguments read from the VM. */
