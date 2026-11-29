@@ -15156,3 +15156,10 @@ heap 0.16 ms; from a worker through a SharedArrayBuffer likewise (js test). Spee
 (slope.py, n = 2M, one run, main → branch): empty -1.3%, tight +0.4%, call -0.3%, method
 -0.4%, prop 0, push -1.9%, strm +2.0%, indexOf +1.1%, split -0.5%, JSON.parse +0.2%: noise.
 Size: 500,417 → 500,824 B gz (+407): D3881.
+
+## D3881: The size budget gets 512 B more for the host interrupt (owner)
+date: 2026-11-29 · by: owner (recorded by pstop) · issue: 0320
+owner: allowance raised for the host interrupt. D3880 makes the shipped module 407 B gz
+bigger (500,417 → 500,824) after slimming (the import called from djs-core in wasm, no
+stored hook; the stop through 0319's path; helpers out of line); `budget_allowance_gzip`
+goes from 4,096 to 4,608, the ceiling to 500,824.

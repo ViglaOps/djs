@@ -47,5 +47,5 @@
 # parked for size, raised by 1,024 for the fuel fix (D3591, 2026-11-22); the ceiling below
 # still rises only by recorded batches.
 quickjs_wasi_gzip	286655
-budget_allowance_gzip	4096
-ceiling_gzip	500429
+budget_allowance_gzip	4608
+ceiling_gzip	500824

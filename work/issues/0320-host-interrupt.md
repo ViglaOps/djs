@@ -1,6 +1,6 @@
 # 0320: A host interrupt callback that stops a run, inside builtins too
 
-status: in-progress
+status: done
 agent: pstop
 branch: issue/0320-host-interrupt
 depends-on: 0319
@@ -57,7 +57,7 @@ Lower priority than 0318/0319; start after 0319 merges (same check points).
   SharedArrayBuffer).
 - Guide: host.md (the import, status 9), limits.md (Time: the interrupt), js-api.md
   (option), rust-api.md (Limits, Interrupted), goals.md, js/README.md.
-- Size (owner decision pending): 500,417 → 500,824 B gz (+407), 395 over the ceiling.
+- Size (owner approved as D3881): 500,417 → 500,824 B gz (+407), 395 over the ceiling.
   Draft:
   > D3881: The size budget gets 512 B more for the host interrupt (owner). D3880 makes
   > the shipped module 407 B gz bigger (500,417 → 500,824) after slimming; the ceiling
@@ -68,3 +68,9 @@ Lower priority than 0318/0319; start after 0319 merges (same check points).
   matters to pi.
 
 ## Result
+Landed: the module's one import `env.djs_interrupt() -> i32` (ABI 18), polled every 64K
+units of builtin work and of fuel and before a collection; nonzero ends the run where it
+is (wasm status INTERRUPTED 9, the call abandoned). Sandbox option `interrupt?: () =>
+boolean` (fails `aborted`); djs-embed `Limits::interrupt` / `Error::Interrupted`; native
+`Vm::set_interrupt`. Stops within 0.07-0.27 ms in wasm (D3880). A running collection is
+not broken (skipped once interrupted). Size +407 B gz (D3881).
