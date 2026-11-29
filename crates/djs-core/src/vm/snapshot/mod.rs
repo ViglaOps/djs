@@ -335,7 +335,7 @@ fn container(
     // them at once: refused when the host has no memory for them (0322).
     let text: usize = (ex.strings.iter())
         .map(|e| match e {
-            export::StrEntry::Heap(s) => (h.str_len(*s) as usize) << h.str_is_two_byte(*s) as u8,
+            export::StrEntry::Heap(_, _, n) => *n,
             export::StrEntry::Lit(_, d) => d.len(),
         })
         .sum();
@@ -376,11 +376,9 @@ fn container(
     w.u(ex.strings.len() as u64);
     for e in &ex.strings {
         match e {
-            export::StrEntry::Heap(s) => {
-                let two = h.str_is_two_byte(*s);
-                let n = u64::from(h.str_len(*s)) << two as u8;
-                w.u(n << 1 | u64::from(two));
-                for c in h.str_chunks(*s) {
+            &export::StrEntry::Heap(s, two, n) => {
+                w.u((n as u64) << 1 | u64::from(two));
+                for c in h.str_chunks(s) {
                     if two && !c.is_two_byte() {
                         // (A one-byte leaf of a two-byte rope.)
                         for &b in c.bytes() {

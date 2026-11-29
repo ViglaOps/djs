@@ -47,7 +47,8 @@ enum HostSpot {
 /// a name (two-byte: its UTF-16LE bytes).
 #[derive(PartialEq)]
 pub(super) enum StrEntry {
-    Heap(Str),
+    /// The string, whether it is two-byte, and its bytes.
+    Heap(Str, bool, usize),
     Lit(bool, Vec<u8>),
 }
 
@@ -373,7 +374,9 @@ impl<'a> Exporter<'a> {
     fn push_string(&mut self, s: Str) -> u32 {
         // (Written from the heap with the container: no copy of it meanwhile, 0325.)
         let id = self.strings.len() as u32;
-        self.strings.push(StrEntry::Heap(s));
+        let (h, two) = (self.h, self.h.str_is_two_byte(s));
+        let n = (h.str_len(s) as usize) << two as u8;
+        self.strings.push(StrEntry::Heap(s, two, n));
         id
     }
 
@@ -394,7 +397,7 @@ impl<'a> Exporter<'a> {
         let same = |e: &StrEntry| {
             match e {
             // (A flat one: the names are atoms.)
-            StrEntry::Heap(x) => h.str_view(*x).is_some_and(|v| {
+            StrEntry::Heap(x, ..) => h.str_view(*x).is_some_and(|v| {
                 matches!(&entry, StrEntry::Lit(t, d) if *t == v.is_two_byte() && d[..] == *v.bytes())
             }),
             lit => *lit == entry,
