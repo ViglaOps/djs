@@ -15163,3 +15163,23 @@ owner: allowance raised for the host interrupt. D3880 makes the shipped module 4
 bigger (500,417 → 500,824) after slimming (the import called from djs-core in wasm, no
 stored hook; the stop through 0319's path; helpers out of line); `budget_allowance_gzip`
 goes from 4,096 to 4,608, the ceiling to 500,824.
+## D3880: Script-sized Rust buffers grow fallibly within the heap's room
+date: 2026-11-29 · by: ptrap · issue: 0322 (extends 0318's `buf::try_push`)
+A builtin's Rust work or output buffer that grows with script data (escaped, case-mapped
+or normalized units, joined pieces, a long JSON string, the values of `[...s]`, a compile's
+phase-1 instructions, a snapshot's strings) must neither overflow a `Vec`'s capacity
+(wasm32: 2 GiB) nor abort on a failed allocation: both trapped the module.
+- **`buf::Grow<T>`**: grows with `try_reserve`, never past a maximum length from
+  `Heap::room()` (its contents become a heap value at least as large, so past that the
+  result cannot be made); once it cannot grow it drops pushes and keeps the reason, and
+  `finish()` returns `OutOfMemory` (the cap's catchable error) or `HostOutOfMemory` (the
+  host refused, or past `isize::MAX`). Filling loops need no error path; loops that would
+  run long after it is full check `error()` and stop. `try_push` (early return) stays for
+  element buffers. Input copies of a string are fallible (`Heap::str_to_utf16`).
+- **Determinism**: the bounds depend only on the heap, so a run fails at the same point
+  for every fuel slicing. Output kept in the heap across a builtin's suspensions changes
+  the heap's size with the slicing (seen in the harvest re-run test), so suspendable
+  leaves keep their output outside the heap between slices as before.
+- **The probe** (`djs-core/tests/allocs.rs`): huge-output cases under an 8 MiB cap, the
+  test allocator refusing Rust allocations past four caps as wasm32's memory does; a new
+  builtin with an output buffer adds its case there.

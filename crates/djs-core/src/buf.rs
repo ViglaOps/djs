@@ -130,6 +130,9 @@ impl<T: Copy> Grow<T> {
             self.err = Some(HeapError::OutOfMemory);
         } else if self.v.try_reserve(xs.len()).is_err() {
             self.err = Some(HeapError::HostOutOfMemory);
+        } else if xs.len() <= 16 {
+            // (Short pieces, the usual: a loop beats a memmove call.)
+            self.v.extend(xs.iter().copied());
         } else {
             self.v.extend_from_slice(xs);
         }

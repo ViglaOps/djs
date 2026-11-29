@@ -98,12 +98,30 @@ of 3e8 > 90 s; match(/a/g) of 3e8 64 s; split(/a/) 32 s.
 - Speed (wasm, vs main before 0318): toUpperCase 2e6 units x20 458 -> 382 ms, encodeURIComponent
   390 -> 369, [...s]+normalize 1401 -> 1292, JSON.stringify of a 15 MB string x5 221 -> 191,
   join of 2e5 numbers x50 192 -> 243 (+25%: digits pushed one by one into Grow).
-- Size (shipped module, gzip): main 499,100; this branch 500,550: +1,450, 1,418 over the
-  ceiling 499,132. By area (raw bytes, per-function diff with names): snapshot ~830, URI
+- Size before the rebase (shipped module, gzip): main 499,100; this branch 500,550: +1,450. By area (raw bytes, per-function diff with names): snapshot ~830, URI
   ~740, case/well-formed/code points ~750, `str_to_utf16`'s chunk loop ~370, Grow itself
   ~590, join ~340, `[...s]` ~270, compiler ~190, JSON ~170 net; minus ~2,900 removed
   (the old quote, the units copies, code_points_of's list). Tried: dyn closures, inline vs
   out-of-line pushes (inline: +450 gzip for ~parity speed; out-of-line kept).
+- Rebased on main dede937d (0319 merged, ceiling 500,429, D3861): conflicts in dense.rs
+  (dense_range is fallible and charges per step now: both kept) and string.rs (0319's
+  `charge_units(..)?`). Size on the shipped module (scripts/build-wasm.sh, gzip -9):
+  main 500,417, branch 501,851: **+1,434 B gz** (raw +3,347). join of numbers: digits
+  appended in bulk and short pieces by a loop (memmove per piece showed in the profile):
+  +29% -> +16% vs main.
+- Speed vs main dede937d (wasm, node, median of two): join of 2e5 numbers x50 248 -> 291 ms
+  (+16%), toUpperCase 2.8 MB x20 384 -> 412 (+7%), encodeURIComponent x20 380 -> 416 (+9%),
+  [...s] + normalize NFD 1,422 -> 1,281 (-10%), JSON.stringify of a 15 MB string x5 212 ->
+  189 (-11%).
+- D-draft for the owner (size), in the style of D3591/D3861:
+  > ## D38xx: The size budget gets 1.5 KB more for builtins that cannot trap (owner)
+  > owner: allowance raised for D3880. 0322 makes the shipped module 1,434 B gz bigger
+  > (500,417 -> 501,851) so that no builtin traps on a huge output: bounded fallible
+  > buffers (`buf::Grow`, ~590 B raw) in the URI functions (~740), case mapping,
+  > toWellFormed and the code-point walks (~750), the string copy (~370), join (~340),
+  > `[...s]` (~270), the compiler's phase-1 code (~190) and JSON (~170 net), and a snapshot
+  > writer that refuses instead of aborting (~830); ~2,900 B of the code it replaces go.
+  > `budget_allowance_gzip` 4,096 -> 5,530, the ceiling 500,429 -> 501,851.
 - Checked: djs-core lib, allocs, e2e (all modes), djs-wasm, djs-bgen, test262
   (String.prototype, encode/decodeURI(Component), JSON, Array.prototype.join,
   RegExp.prototype[@@replace], eval, Function), difftest builtins + codemode with
@@ -122,6 +140,7 @@ of 3e8 > 90 s; match(/a/g) of 3e8 64 s; split(/a/) 32 s.
 - normalize: `table_decomposition` ~1 µs per character (90% of NFKD's time).
 - The snapshot's string table copies every string once before the output does it again
   (2x the strings at the peak); writing them straight from the heap would halve it.
-- Size: +1,450 B gzip over main; the coordinator/owner decide on the ceiling.
+- join of numbers is still 16% slower than main (Grow's per-piece reserve check).
+- Size: +1,434 B gz over main dede937d; waiting for the owner (D-draft above).
 
 ## Result
