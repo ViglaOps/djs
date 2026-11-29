@@ -1,7 +1,7 @@
 # 0320: A host interrupt callback that stops a run, inside builtins too
 
 status: open
-agent: -
+agent: pstop
 branch: issue/0320-host-interrupt
 depends-on: 0319
 touches: crates/djs-core/src/heap/work.rs and 0319's stop check, crates/djs-core/src/interp (safepoints), crates/djs-wasm (its first import, ABI), crates/djs-embed (native hook), js/src/sandbox.ts (option, import), js/test/
