@@ -7,39 +7,20 @@ use alloc::vec::Vec;
 
 use crate::heap::HeapError;
 
-/// Sorts `v` stably by `less`: a bottom-up merge sort of indexes, then one permutation.
-/// (Its own loop, not [`try_sort_by`]'s: the step's countdown in every instantiation
-/// cost wasm size.)
+/// Sorts `v` stably by `less`: [`try_sort_indexes`]'s order, then one permutation. (The
+/// merge is that one copy for every element type, `less` called through `dyn`: a merge
+/// of its own in each instantiation was ~230 B gz each, 0326.)
 pub(crate) fn sort_by<T>(v: &mut Vec<T>, mut less: impl FnMut(&T, &T) -> bool) {
-    let n = v.len();
-    if n < 2 {
+    if v.len() < 2 {
         return;
     }
-    let mut idx: Vec<u32> = (0..n as u32).collect();
-    let mut tmp: Vec<u32> = vec![0; n];
-    let mut width = 1;
-    while width < n {
-        let mut i = 0;
-        while i < n {
-            let mid = (i + width).min(n);
-            let end = (i + 2 * width).min(n);
-            let (mut a, mut b) = (i, mid);
-            for slot in &mut tmp[i..end] {
-                // Take from the right run only when strictly less: stable.
-                let right = b < end && (a >= mid || less(&v[idx[b] as usize], &v[idx[a] as usize]));
-                if right {
-                    *slot = idx[b];
-                    b += 1;
-                } else {
-                    *slot = idx[a];
-                    a += 1;
-                }
-            }
-            i = end;
-        }
-        core::mem::swap(&mut idx, &mut tmp);
-        width *= 2;
-    }
+    let Ok(idx) = try_sort_indexes(
+        v.len(),
+        &mut |a, b| less(&v[a as usize], &v[b as usize]),
+        &mut |_| Ok(()),
+    ) else {
+        return;
+    };
     let mut items: Vec<Option<T>> = v.drain(..).map(Some).collect();
     v.extend(
         idx.iter()
