@@ -1,6 +1,6 @@
 # 0322: No builtin traps on a huge output: one bounded, fallible output buffer
 
-status: open
+status: in-progress
 agent: ptrap
 branch: issue/0322-huge-outputs
 depends-on: 0318
