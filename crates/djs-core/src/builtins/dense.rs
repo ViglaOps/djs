@@ -234,7 +234,7 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
             heap.contiguous(s)?;
         }
     }
-    let sep = heap.flat(sep)?;
+    let sep = heap.str_to_utf16(sep)?;
     let mut out = heap.build();
     let mut buf = String::new();
     for (i, v) in values.into_iter().enumerate() {
@@ -251,11 +251,11 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
             break;
         }
         if i > 0 {
-            out.push_flat(sep, 0, sep.len);
+            out.push_units(&sep);
         }
         if let Some(s) = v.as_string() {
-            let s = out.heap.flat(s)?;
-            out.push_flat(s, 0, s.len);
+            let s = out.heap.str_to_utf16(s)?;
+            out.push_units(&s);
         } else if let Some(n) = v.as_int() {
             buf.clear();
             crate::text::cat_to!(&mut buf, n);

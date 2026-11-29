@@ -24,37 +24,7 @@ use crate::value::Str;
 /// Where a flat cell's units start.
 const DATA: u32 = Str8::DATA.offset;
 
-/// A contiguous string's units where they lie ([`Heap::flat`]).
-#[derive(Clone, Copy)]
-pub(crate) struct Flat {
-    data: u32,
-    pub(crate) len: usize,
-    two: bool,
-}
-
 impl Heap {
-    /// The units of `s` in place (a rope is flattened first).
-    pub(crate) fn flat(&mut self, s: Str) -> Result<Flat, HeapError> {
-        let s = self.contiguous(s)?;
-        let (data, two) = self.contiguous_data(s);
-        let len = self.str_len(s) as usize;
-        Ok(Flat { data, len, two })
-    }
-
-    /// The unit at `i` of `f`, if there is one.
-    #[inline]
-    pub(crate) fn unit(&self, f: Flat, i: usize) -> Option<u16> {
-        if i >= f.len {
-            return None;
-        }
-        let i = i as u32;
-        Some(if f.two {
-            self.arena.read::<u16>(f.data + 2 * i)
-        } else {
-            u16::from(self.arena.read::<u8>(f.data + i))
-        })
-    }
-
     /// A string builder (module docs).
     pub(crate) fn build(&mut self) -> Build<'_> {
         Build {
@@ -115,35 +85,16 @@ impl Build<'_> {
     }
 
     /// Appends one-byte units.
-    #[inline(never)]
     pub(crate) fn push_latin1(&mut self, units: &[u8]) {
-        if self.shift == 1 {
-            for &c in units {
-                self.push(u16::from(c));
-            }
-            return;
-        }
-        let n = units.len() as u32;
-        if self.len + n <= self.cap || self.grow(n) {
-            let at = self.at(self.len);
-            self.heap.arena.slice_mut(at, n).copy_from_slice(units);
-            self.len += n;
+        for &c in units {
+            self.push(u16::from(c));
         }
     }
 
-    /// Appends the units `a .. b` of `f`.
-    #[inline(never)]
-    pub(crate) fn push_flat(&mut self, f: Flat, a: usize, b: usize) {
-        let (a, n) = (a as u32, (b - a) as u32);
-        if f.two != (self.shift == 1) {
-            for i in a..a + n {
-                self.push(self.heap.unit(f, i as usize).unwrap_or(0));
-            }
-        } else if self.len + n <= self.cap || self.grow(n) {
-            let s = self.shift;
-            let at = self.at(self.len);
-            self.heap.arena.copy_within(f.data + (a << s), n << s, at);
-            self.len += n;
+    /// Appends units.
+    pub(crate) fn push_units(&mut self, units: &[u16]) {
+        for &c in units {
+            self.push(c);
         }
     }
 
