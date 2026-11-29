@@ -356,12 +356,8 @@ fn quick_yes(t: Norm<'_>, c: u32, form: Form) -> bool {
     }
 }
 
-/// The text a normalization reads and writes: the code points of the input, the output,
-/// and the cache of primary composites.
+/// Where a normalization writes, and the cache of primary composites it uses.
 pub trait Text {
-    /// The code point that starts at unit `i` and its length in units (lone surrogates
-    /// as themselves).
-    fn at(&self, i: usize) -> Option<(u32, usize)>;
     /// Appends `c` to the output.
     fn push(&mut self, c: u32);
     /// Whether the output takes no more (the loop stops; the caller has the reason).
@@ -369,19 +365,27 @@ pub trait Text {
     fn compositions(&mut self) -> &mut Compositions;
 }
 
-/// The quick check (UAX #15 section 9): true only when the text whose code points `at`
-/// reads (as [`Text::at`]) is certainly normalized in `form` (YES), so it can be
-/// returned as is.
-pub fn is_normalized_quick(
-    t: Norm<'_>,
-    at: impl Fn(usize) -> Option<(u32, usize)>,
-    form: Form,
-) -> bool {
+/// The code point of `u` that starts at `i` and its length in units (lone surrogates as
+/// themselves).
+fn code_point(u: &[u16], i: usize) -> Option<(u32, usize)> {
+    let h = *u.get(i)?;
+    Some(match u.get(i + 1) {
+        Some(&l) if (h & 0xFC00) == 0xD800 && (l & 0xFC00) == 0xDC00 => (
+            0x10000 + ((h as u32 - 0xD800) << 10) + (l as u32 - 0xDC00),
+            2,
+        ),
+        _ => (h as u32, 1),
+    })
+}
+
+/// The quick check (UAX #15 section 9): true only when `units` is certainly normalized in
+/// `form` (YES), so it can be returned as is.
+pub fn is_normalized_quick(t: Norm<'_>, units: &[u16], form: Form) -> bool {
     // Below U+0300 there are no combining marks; below U+00A0 nothing decomposes or
     // composes either (NFC of Latin-1 is itself).
     let fast_limit = if form == Form::Nfc { 0x300 } else { 0xA0 };
     let (mut i, mut last) = (0, 0u8);
-    while let Some((c, w)) = at(i) {
+    while let Some((c, w)) = code_point(units, i) {
         i += w;
         if c < fast_limit {
             last = 0;
@@ -400,19 +404,20 @@ pub fn is_normalized_quick(
     true
 }
 
-/// Normalizes `text` into its output, in segments: a starter and the non-starters that
+/// Normalizes `units` into `text`, in segments: a starter and the non-starters that
 /// follow it, decomposed, put in canonical order and composed when the next starter
 /// comes. Only a segment is held at a time (0325); it grows within `max` bytes (the heap's
 /// room: no segment is longer than the output), else the error.
 pub fn normalize(
     t: Norm<'_>,
-    text: &mut impl Text,
+    units: &[u16],
     form: Form,
+    text: &mut impl Text,
     max: usize,
 ) -> Result<(), HeapError> {
     let mut seg: Vec<u32> = Vec::new();
     let mut i = 0;
-    while let Some((c, w)) = text.at(i) {
+    while let Some((c, w)) = code_point(units, i) {
         i += w;
         let mut d = Cps::new();
         decompose_char(t, c, form.compat(), &mut d);
@@ -495,26 +500,13 @@ mod tests {
 
     const T: Norm<'static> = Norm(include_bytes!("norm.bin"));
 
-    /// A normalization's text over UTF-16 units.
+    /// A normalization's output in UTF-16 units.
     struct Units<'a> {
-        from: &'a [u16],
         out: Vec<u16>,
         comp: &'a mut Compositions,
     }
 
-    fn at(u: &[u16], i: usize) -> Option<(u32, usize)> {
-        char::decode_utf16(u.get(i..)?.iter().copied())
-            .next()
-            .map(|r| match r {
-                Ok(ch) => (ch as u32, ch.len_utf16()),
-                Err(e) => (e.unpaired_surrogate() as u32, 1),
-            })
-    }
-
     impl Text for Units<'_> {
-        fn at(&self, i: usize) -> Option<(u32, usize)> {
-            at(self.from, i)
-        }
         fn push(&mut self, c: u32) {
             let mut b = [0u16; 2];
             match char::from_u32(c) {
@@ -532,16 +524,15 @@ mod tests {
 
     fn normalized(from: &[u16], form: Form, comp: &mut Compositions) -> Vec<u16> {
         let mut text = Units {
-            from,
             out: Vec::new(),
             comp,
         };
-        normalize(T, &mut text, form, usize::MAX).unwrap();
+        normalize(T, from, form, &mut text, usize::MAX).unwrap();
         text.out
     }
 
     fn quick(u: &[u16], form: Form) -> bool {
-        is_normalized_quick(T, |i| at(u, i), form)
+        is_normalized_quick(T, u, form)
     }
 
     /// Code points of UTF-16 units (lone surrogates as themselves).

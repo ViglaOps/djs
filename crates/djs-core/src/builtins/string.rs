@@ -634,7 +634,7 @@ pub(crate) fn normalize(heap: &mut Heap, s: Str, form: u8) -> Result<Option<Str>
             _ => Form::Nfkd,
         };
         let u = units(heap, s)?;
-        if norm::is_normalized_quick(t, |i| code_point(&u, i, false), form) {
+        if norm::is_normalized_quick(t, &u, form) {
             return Ok(Some(s));
         }
         Ok(Some(normalized(heap, t, &u, form)?))
@@ -650,34 +650,21 @@ fn normalized(
     form: crate::unicode::normalize::Form,
 ) -> Result<Str, crate::heap::HeapError> {
     let max = heap.room();
-    let mut text = Normalizing {
-        out: heap.build(),
-        from: u,
-    };
-    crate::unicode::normalize::normalize(t, &mut text, form, max)?;
-    text.out.finish()
-}
-
-/// A normalization from a string in the heap into a new one.
-#[cfg(feature = "unicode-normalization")]
-struct Normalizing<'h, 'u> {
-    out: Build<'h>,
-    from: &'u [u16],
+    let mut out = heap.build();
+    crate::unicode::normalize::normalize(t, u, form, &mut out, max)?;
+    out.finish()
 }
 
 #[cfg(feature = "unicode-normalization")]
-impl crate::unicode::normalize::Text for Normalizing<'_, '_> {
-    fn at(&self, i: usize) -> Option<(u32, usize)> {
-        code_point(self.from, i, false)
-    }
+impl crate::unicode::normalize::Text for Build<'_> {
     fn push(&mut self, c: u32) {
-        push_code_point(&mut self.out, c);
+        push_code_point(self, c);
     }
     fn stopped(&self) -> bool {
-        self.out.error().is_some()
+        self.error().is_some()
     }
     fn compositions(&mut self) -> &mut crate::unicode::normalize::Compositions {
-        &mut self.out.heap.compositions
+        &mut self.heap.compositions
     }
 }
 
@@ -709,7 +696,7 @@ pub(crate) fn locale_compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fau
             _ if plain(&ua) && plain(&ub) => (ua, ub),
             Some(t) => {
                 let mut nfc = |u: Vec<u16>| -> Result<Vec<u16>, Fault> {
-                    if norm::is_normalized_quick(t, |i| code_point(&u, i, false), Form::Nfc) {
+                    if norm::is_normalized_quick(t, &u, Form::Nfc) {
                         return Ok(u);
                     }
                     let n = normalized(heap, t, &u, Form::Nfc)?;
