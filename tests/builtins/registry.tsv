@@ -1443,3 +1443,8 @@ value	%prelude:StackResources%
 value	%prelude:NewCallbackHelper%
 value	%prelude:ZipCloseAll%
 intrinsic	StrSplitUnits
+value	performance
+value	performance.now
+value	get performance.timeOrigin
+intrinsic	PerformanceNow
+intrinsic	PerformanceTimeOrigin

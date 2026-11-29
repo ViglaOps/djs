@@ -129,7 +129,7 @@ Every VM's memory holds the base, so it is built to be small:
 - the final collection is a copying one, so the layout depends only on the object
   graph, and the cells are then ordered by kind so that the compressed base is smaller.
 
-The base is <!--n base/bytes kb-->191 KB<!--/n-->. Building it twice gives the same bytes,
+The base is <!--n base/bytes kb-->192 KB<!--/n-->. Building it twice gives the same bytes,
 and a test checks that the realm djs-wasm builds inside wasm32 is byte for byte the base
 built natively, so nothing in it depends on the platform.
 

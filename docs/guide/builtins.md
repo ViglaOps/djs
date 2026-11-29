@@ -33,7 +33,7 @@ has state on the Rust stack, which cannot be saved. So:
 ## The builtin language
 
 The builtins live in [`builtins/`](../../builtins/): about a thousand functions, of which
-<!--n builtins/all-->458<!--/n--> are installed as builtins and the rest are the spec's
+<!--n builtins/all-->459<!--/n--> are installed as builtins and the rest are the spec's
 abstract operations and helpers. A builtin does the conversions and checks in spec order,
 where user code can run, and hands the work to leaf intrinsics. Here is
 `Array.prototype.includes` from [`builtins/array.ts`](../../builtins/array.ts):
@@ -90,7 +90,7 @@ The subset is small on purpose:
 The intrinsics are declared in
 [`builtins/intrinsics.d.ts`](../../builtins/intrinsics.d.ts), each tagged `@leaf` (never
 runs user code) or `@reentrant` (may call one user function whose result completes the
-operation, as `Get` calls a getter): <!--n intrinsics/leaf-->298<!--/n--> leaves and
+operation, as `Get` calls a getter): <!--n intrinsics/leaf-->300<!--/n--> leaves and
 <!--n intrinsics/reentrant-->30<!--/n--> reentrant ones. Builtins tagged `@intrinsic` join
 them, so that the interpreter and other builtins can call them as `%Name(...)`; the
 [intrinsics reference](ref-intrinsics.md) lists them all.

@@ -53,7 +53,7 @@ Machine instructions per workload (`scripts/perf/w/`), measured at edd129067f,
 <!-- gen:status size -->
 `djs_wasm.wasm`, the one module djs ships, is 1,163 KB (499 KB gzip, 419 KB brotli): 987
 KB of code, 79 KB of data, and the base image (the initialized realm with all builtins,
-191 KB) coded to 45 KB in a custom section. Module sizes measured at 89f83fc2a6,
+192 KB) coded to 45 KB in a custom section. Module sizes measured at 89f83fc2a6,
 2026-11-28.
 <!-- /gen -->
 
@@ -64,12 +64,12 @@ KB of code, 79 KB of data, and the base image (the initialized realm with all bu
 | --- | ---: |
 | opcodes ([reference](ref-opcodes.md)) | 215 |
 | cell kinds ([reference](ref-cells.md)) | 26 |
-| intrinsics ([reference](ref-intrinsics.md)) | 470 |
-| builtins in `builtins/*.ts` | 458 |
+| intrinsics ([reference](ref-intrinsics.md)) | 472 |
+| builtins in `builtins/*.ts` | 459 |
 | of them `@native` (also compiled to Rust) | 8 |
 | of them `@fast` (a Rust leaf entry) | 50 |
 | difftest corpus cases | 665 |
-| base image, bytes | 190,560 |
+| base image, bytes | 191,672 |
 <!-- /gen -->
 
 ## Every recorded measurement

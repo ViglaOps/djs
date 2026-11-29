@@ -232,7 +232,7 @@ a virtual clock that moves only with results, the basis of
 
 A VM created with `vm_new` is a copy of the [base image](images.md#the-base-image), so
 creating one is a memory copy, not an initialization. The module carries the base coded
-with djs's own small compressor (<!--n wasm/base-coded kb-->45 KB<!--/n--> for the full build's <!--n base/bytes kb-->191 KB<!--/n-->), in a
+with djs's own small compressor (<!--n wasm/base-coded kb-->45 KB<!--/n--> for the full build's <!--n base/bytes kb-->192 KB<!--/n-->), in a
 custom section named `djs_base`. A custom section is outside linear memory; a copy in
 memory would cost every instance pages for bytes it reads once.
 
