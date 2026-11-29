@@ -132,9 +132,9 @@ the array at its final size before it makes any piece, so `"x".repeat(1e8).split
 under a 256 MiB cap throws out of memory within milliseconds instead of cutting a hundred
 million pieces first. An escaped, case-mapped or normalized string, or a join of
 integers, is written straight into the heap where it ends up, so the cap stops it as it
-grows. Where a builtin works in a buffer outside the heap (a copy of its input's units,
-the pieces still to be joined, the positions of the matches, the output of a `replace`,
-the instructions of a function that `eval` compiles), that buffer stops growing at the
+grows; a global `replace` moves its output into the heap a few thousand units at a time.
+Where a builtin works in a buffer outside the heap (a copy of its input's units, the
+pieces still to be joined, the positions of the matches, the instructions of a function that `eval` compiles), that buffer stops growing at the
 point where its contents would not fit in the room the cap leaves, and the builtin fails
 with the same out-of-memory error. Such buffers are also allocated so that a
 refusal from the host is an `out of host memory` (below) rather than a crash: a script

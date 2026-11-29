@@ -15237,3 +15237,32 @@ iteration, main → branch): encodeURIComponent −8%, decodeURIComponent −2%,
 −24%, toUpperCase −1%, toLowerCase −1%, toWellFormed+isWellFormed −35%, NFD+NFC −3%,
 localeCompare in a sort +0.5%, `[...s]` −14%, join of integers −35%, of strings and
 doubles −44%, of strings and integers −15%, of long strings −58%.
+
+## D3910: Global regexp operations: replace's output in pieces, the matches in a leaf
+date: 2026-11-29 · by: pbuild · issue: 0326 (extends D1503, keeps D3890)
+- **replace(/g, string)** (`%RegExpReplaceRaw`) moves its output into the heap every 4,096
+  units (`REPLACE_SPILL`): a piece string, concatenated to what was moved before. The
+  points depend only on the output's length, so the heap is the same for every slicing
+  (D3890); at a slice's end the record keeps the moved part (a heap string) and the units
+  not yet moved (at most a piece and one substitution), which the resume copies back and
+  frees. Before, every resume copied the whole output so far out of the heap and back:
+  quadratic in the slices (1e7 units in 16 s at 10k-fuel slices; now 0.18 s, 3e8 in ~5 s).
+- **`%RegExpMatchesRaw(r, s, spans, state)`**, for a pristine global RegExp (D1503): every
+  match from lastIndex 0 in one leaf, lastIndex 0 at the end. Without spans it is
+  @@match's array of matched strings (null for none; also `String.prototype.match`
+  straight from a string); with spans the positions @@replace with a function needs (the
+  capture count m, then 2m + 2 positions per match, -1 for a capture that did not
+  participate), and `ReplaceSpans` (builtins/regexp.ts) makes the calls and the result as
+  the spec's steps after the matches do. Undefined for a RegExp with named groups (the
+  general steps make their groups objects). It is `RegExpSplitRaw`'s loop (one function,
+  `regexp_scan_raw`), suspendable the same way; results are appended through
+  `set_element_fast`.
+- **Interrupts**: the loops over matches poll the host's interrupt every `POLL` units of
+  fuel (`Exec::leaf_poll`, 0320): a slice can be the whole run's fuel, and a replace that
+  allocates nothing never reached `charge16`'s poll. Budget stops are the matcher's fuel as
+  before.
+- **`sort::sort_by`** (the 0325 follow-up): the order from the shared `try_sort_indexes`
+  (`less` through `dyn`), then the permutation; a merge of its own in every instantiation
+  was ~880 B gz over its eight callers. Object.keys of 50 unordered index keys +4%
+  instructions, a `Function` compile −2%.
+Size 501,066 → 500,868 B gz; the ceiling lowered to 500,900.
