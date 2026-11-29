@@ -116,7 +116,10 @@ fn performance_times_the_call_from_its_start() {
          function later() { return performance.now(); }",
     );
     i.set_now(1.5e12 + 0.25).unwrap();
-    assert_eq!(call(&mut i, "t").unwrap(), "1500000000000.25,0,1500000000000".into());
+    assert_eq!(
+        call(&mut i, "t").unwrap(),
+        "1500000000000.25,0,1500000000000".into()
+    );
     // The clock the host sets between steps moves it; the origin stays the call's start.
     i.start("later", &[]).unwrap();
     i.set_now(1.5e12 + 1000.75).unwrap();

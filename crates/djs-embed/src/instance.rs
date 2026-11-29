@@ -299,7 +299,9 @@ impl Instance {
                 _ => return Err(Error::Usage(format!("{path} is not a function"))),
             };
             // The call is the run `performance` times (performance.now() is 0 here).
-            let now = intrinsic(vm.heap(), Intrinsic::Clock).as_number().unwrap_or(0.0);
+            let now = intrinsic(vm.heap(), Intrinsic::Clock)
+                .as_number()
+                .unwrap_or(0.0);
             vm.set_time_origin(now);
             let mut raw = Vec::with_capacity(args.len());
             for a in args {

@@ -281,14 +281,20 @@ pub fn intrinsic(heap: &Heap, i: Intrinsic) -> Value {
 /// `Date.now()`: the host's clock as a time value, truncated to an integer as TimeClip
 /// does (a host's clock may have sub-ms precision for `performance.now()`).
 pub(crate) fn now(heap: &Heap) -> f64 {
-    let t = intrinsic(heap, Intrinsic::Clock).as_number().unwrap_or(f64::NAN);
+    let t = intrinsic(heap, Intrinsic::Clock)
+        .as_number()
+        .unwrap_or(f64::NAN);
     djs_libm::trunc(t) + 0.0
 }
 
 /// `performance.now()`: the host's clock minus the run's time origin (0324).
 pub(crate) fn performance_now(heap: &Heap) -> f64 {
-    let t = intrinsic(heap, Intrinsic::Clock).as_number().unwrap_or(f64::NAN);
-    t - intrinsic(heap, Intrinsic::TimeOrigin).as_number().unwrap_or(f64::NAN)
+    let t = intrinsic(heap, Intrinsic::Clock)
+        .as_number()
+        .unwrap_or(f64::NAN);
+    t - intrinsic(heap, Intrinsic::TimeOrigin)
+        .as_number()
+        .unwrap_or(f64::NAN)
 }
 
 /// Replaces a value intrinsic (the clock, the time zone offset, the time origin).
