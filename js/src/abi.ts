@@ -61,14 +61,18 @@ export function djsExports(module: WebAssembly.Module, instance = new WebAssembl
   }
   const x: Record<string, unknown> = { memory: e.memory, __stack_pointer: e.__stack_pointer };
   for (const [name, op, float] of ops) {
-    // (One arrow per kind, no wrapper: these are the host's hottest calls. The two with a
-    // float return nothing and an i32.)
+    // (One arrow per kind, no wrapper: these are the host's hottest calls.)
+    const signed = SIGNED_OPS.includes(name);
     x[name] =
       float === 1
-        ? (a: number, t: number) => djs(op, a, 0, 0, 0, 0, 0, t)
+        ? signed
+          ? (a: number, t: number) => djs(op, a, 0, 0, 0, 0, 0, t)
+          : (a: number, t: number) => djs(op, a, 0, 0, 0, 0, 0, t) >>> 0
         : float === 4
-          ? (a: number, b: number, c: number, d: number, t: number) => djs(op, a, b, c, d, 0, 0, t)
-          : SIGNED_OPS.includes(name)
+          ? signed
+            ? (a: number, b: number, c: number, d: number, t: number) => djs(op, a, b, c, d, 0, 0, t)
+            : (a: number, b: number, c: number, d: number, t: number) => djs(op, a, b, c, d, 0, 0, t) >>> 0
+          : signed
             ? (a?: number, b?: number, c?: number, d?: number, e?: number, f?: number) => djs(op, a, b, c, d, e, f)
             : (a?: number, b?: number, c?: number, d?: number, e?: number, f?: number) => djs(op, a, b, c, d, e, f) >>> 0;
   }

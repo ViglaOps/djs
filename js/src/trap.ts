@@ -36,12 +36,12 @@ export function trapText(x: TrapExports, e: Error): string {
 
 /** `vm_run`'s status for an instruction that compiles something deeper than the stack allows. */
 const NEED_STACK = 6;
-/** `vm_compile_file`'s result for such a compile (`u32::MAX` as an i32). */
-const COMPILE_NEED_STACK = -1;
+/** `vm_compile_file`'s result for such a compile (`u32::MAX`). */
+const COMPILE_NEED_STACK = 0xffff_ffff;
 /** `vm_run`'s status for an instruction that needs Unicode tables the module leaves out (D3350). */
 const NEED_TABLES = 7;
-/** `vm_compile_file`'s result for a compile that needs them (`u32::MAX - 1` as an i32). */
-const COMPILE_NEED_TABLES = -2;
+/** `vm_compile_file`'s result for a compile that needs them (`u32::MAX - 1`). */
+const COMPILE_NEED_TABLES = 0xffff_fffe;
 /** The larger stack: the parser's deepest accepted nesting needs at most ~115 KiB (D2540). */
 const BIG_STACK = 128 * 1024;
 
