@@ -574,6 +574,18 @@ impl Exec<'_> {
         Ok(getter(self, ctor, atoms::SYM_SPECIES) == Some(installed(self, REGEXP_SPECIES)))
     }
 
+    /// The host's interrupt every [`POLL`](crate::heap::work::POLL) units of fuel (0320),
+    /// for a leaf that loops over matches: a slice of the run's fuel can be all of it.
+    fn leaf_poll(&mut self) -> Result<(), Fault> {
+        if self.fuel <= self.next_poll {
+            self.next_poll = self.fuel - crate::heap::work::POLL;
+            if self.heap.interrupt_requested() {
+                return Err(Fault::heap(crate::heap::HeapError::Interrupted));
+            }
+        }
+        Ok(())
+    }
+
     /// Appends `v` to the array `a` (the leaves' results).
     #[inline(never)]
     fn append(&mut self, a: Obj, v: Value) -> Result<(), Fault> {
@@ -659,6 +671,7 @@ impl Exec<'_> {
             if q > size || (split && q == size) {
                 break false;
             }
+            self.leaf_poll()?;
             let resume = core::mem::take(&mut pending);
             match self.run_matcher(r, flat, q, sticky, resume, &mut st) {
                 Outcome::OutOfFuel => {
@@ -834,8 +847,8 @@ impl Exec<'_> {
                     } else {
                         m1
                     };
-                    if out.len() >= REPLACE_SPILL {
-                        // (`Match`: a piece to move, then on.)
+                    // (`Match`: a piece to move, or the interrupt's poll, then on.)
+                    if out.len() >= REPLACE_SPILL || self.fuel - (budget - fuel) <= self.next_poll {
                         break Outcome::Match;
                     }
                 }
@@ -844,6 +857,10 @@ impl Exec<'_> {
             self.fuel -= budget - fuel;
             if o != Outcome::Match {
                 break o;
+            }
+            self.leaf_poll()?;
+            if out.len() < REPLACE_SPILL {
+                continue;
             }
             let piece =
                 core::mem::replace(&mut out, empty(REPLACE_SPILL)).into_string(self.heap)?;

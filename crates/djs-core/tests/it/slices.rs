@@ -170,6 +170,15 @@ fn fuel_independent_of_slice() {
         ),
         ("builtin-work", BUILTIN_WORK),
         (
+            // 0326: replace's output moved into the heap in pieces, the matches leaf.
+            "regexp-global",
+            r#"const s = "ab\u00e9c".repeat(3000); let n = 0;
+               n += s.replace(/a(b)/g, "[$1$&]").length + s.replace(/\u00e9/g, "\u20ac").length;
+               n += s.match(/b./g).length + s.split(/c/).length;
+               n += s.replace(/(a)|(x)/g, (m, a, x, p) => p % 7 ? a : "").length;
+               console.log(n);"#,
+        ),
+        (
             "backref",
             r#"const s = "a".repeat(2000) + "b"; let n = 0;
                for (let i = 0; i < 3; i++) { n += /(a{500})\1/.exec(s)[0].length; n += /(a+)\1b/.test(s) ? 1 : 0; }

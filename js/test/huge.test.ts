@@ -49,6 +49,19 @@ test("a run whose memory passes 2 GiB snapshots and loads", { skip: !huge && "se
   again.dispose();
 });
 
+// A global replace and match of 3e8 units in seconds (0326: the output goes into the heap in
+// pieces, so a slice's end no longer copies it all; 3e8 was over 200 s).
+test("a huge global replace and match take seconds", { skip: !huge && "set DJS_TEST_HUGE=1 (~10 s)" }, async () => {
+  await loadModule();
+  const sb = new Sandbox({});
+  try {
+    assert.equal(sb.run(`return "ab".repeat(1.5e8).replace(/a/g, "c").length`), 3e8);
+    assert.equal(sb.run(`return "ab".repeat(5e7).match(/a/g).length`), 5e7);
+  } finally {
+    sb.dispose();
+  }
+});
+
 // Outputs past wasm32's address space without a cap (0322): each must end in out of memory
 // (the script's error or the host's), never a trap. Each takes seconds and GiBs.
 const hugeOutputs: [string, string][] = [

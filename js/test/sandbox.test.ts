@@ -452,7 +452,9 @@ test("the host's interrupt stops a run, inside a long builtin too (0320)", async
   let deadline = Infinity;
   const sb = await Sandbox.create({ fuelSlice: 1e9, interrupt: () => Date.now() > deadline });
   sb.run("globalThis.a = []; for (let i = 0; i < 300000; i++) a.push((i * 7919) % 300007); globalThis.s = 'abc,'.repeat(2e6); s.indexOf('!')");
-  for (const src of ["for (;;) {}", "for (;;) a.sort()", "for (;;) s.split(',')", "for (;;) JSON.parse('[' + '1,'.repeat(1e6) + '1]')"]) {
+  for (const src of ["for (;;) {}", "for (;;) a.sort()", "for (;;) s.split(',')", "for (;;) JSON.parse('[' + '1,'.repeat(1e6) + '1]')",
+    // 0326: the regexp leaves that loop over matches.
+    "for (;;) s.replace(/,/g, ';')", "for (;;) s.match(/,/g)", "for (;;) s.split(/,/)"]) {
     deadline = Date.now() + 20;
     assert.throws(() => sb.run(src), (e: unknown) => e instanceof SandboxError && e.kind === "aborted", src);
     const late = Date.now() - deadline;
