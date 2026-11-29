@@ -58,6 +58,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0323 | `sandbox.buildHash`: the engine build hash, public (pi) | 3508e3aa (coordinator) |
 | 0321 | `run.takeDeliveries()` drains a deterministic run's recorded deliveries (pi) | 91c36953 (pdeliv) |
 | 0317 | Benchmarks page: wide tables fit the text column (tighter padding, short engine headers) | 4536b7f7 (coordinator) |
 | 0316 | Strings and bytes across the bridge at memcpy speed (Buffer.write at their width, wire tag 0x13 Latin-1, vm_bytes_reserve, ABI 16); cheaper sync host calls (1,000 calls 3.36 -> 1.94 ms) | 37b59f48 (coordinator; D3770) |
