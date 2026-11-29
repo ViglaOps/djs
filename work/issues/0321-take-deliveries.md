@@ -1,6 +1,6 @@
 # 0321: `run.takeDeliveries()`: drain a deterministic run's recorded deliveries
 
-status: open
+status: in-progress
 agent: pdeliv
 branch: issue/0321-take-deliveries
 depends-on: -
