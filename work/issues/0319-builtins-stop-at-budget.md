@@ -1,6 +1,6 @@
 # 0319: Long builtins stop where the fuel budget ends
 
-status: open
+status: in-progress
 agent: pstop
 branch: issue/0319-builtins-stop
 depends-on: -
