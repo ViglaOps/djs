@@ -1,6 +1,6 @@
 # 0322: No builtin traps on a huge output: one bounded, fallible output buffer
 
-status: in-progress
+status: done
 agent: ptrap
 branch: issue/0322-huge-outputs
 depends-on: 0318
@@ -113,15 +113,10 @@ of 3e8 > 90 s; match(/a/g) of 3e8 64 s; split(/a/) 32 s.
   (+16%), toUpperCase 2.8 MB x20 384 -> 412 (+7%), encodeURIComponent x20 380 -> 416 (+9%),
   [...s] + normalize NFD 1,422 -> 1,281 (-10%), JSON.stringify of a 15 MB string x5 212 ->
   189 (-11%).
-- D-draft for the owner (size), in the style of D3591/D3861:
-  > ## D3891: The size budget gets 1.5 KB more for builtins that cannot trap (owner)
-  > owner: allowance raised for D3890. 0322 makes the shipped module 1,434 B gz bigger
-  > (500,417 -> 501,851) so that no builtin traps on a huge output: bounded fallible
-  > buffers (`buf::Grow`, ~590 B raw) in the URI functions (~740), case mapping,
-  > toWellFormed and the code-point walks (~750), the string copy (~370), join (~340),
-  > `[...s]` (~270), the compiler's phase-1 code (~190) and JSON (~170 net), and a snapshot
-  > writer that refuses instead of aborting (~830); ~2,900 B of the code it replaces go.
-  > `budget_allowance_gzip` 4,096 -> 5,530, the ceiling 500,429 -> 501,851.
+- Owner approved D3891. Rebased on main 365f6a19 (0320 merged, ceiling 500,824): no
+  conflicts; regen changed nothing. Size: main 500,824, branch 502,170: +1,346 B gz (raw
+  +3,346); the ceiling 502,170 and `budget_allowance_gzip` 5,954 (tests/scores/size.tsv),
+  D3891 with these numbers.
 - Checked: djs-core lib, allocs, e2e (all modes), djs-wasm, djs-bgen, test262
   (String.prototype, encode/decodeURI(Component), JSON, Array.prototype.join,
   RegExp.prototype[@@replace], eval, Function), difftest builtins + codemode with
@@ -141,6 +136,17 @@ of 3e8 > 90 s; match(/a/g) of 3e8 64 s; split(/a/) 32 s.
 - The snapshot's string table copies every string once before the output does it again
   (2x the strings at the peak); writing them straight from the heap would halve it.
 - join of numbers is still 16% slower than main (Grow's per-piece reserve check).
-- Size: +1,434 B gz over main dede937d; waiting for the owner (D-draft above).
 
 ## Result
+- No builtin traps on a huge output (D3890): Rust work and output buffers grow through
+  `buf::Grow` (fallible, bounded by `Heap::room()`), string copies through the fallible
+  `Heap::str_to_utf16`; the URI functions, case mapping, toWellFormed, normalize,
+  localeCompare, join, JSON quoting (in spilled pieces), the string iterator, `[...s]`,
+  RegExp replace, a compile's phase-1 code and the snapshot writer end in out of memory /
+  out of host memory / RangeError instead. Every trap case of 0318's probe now ends that way
+  in wasm without a cap (table in the log); a snapshot of a 1e9-unit string works.
+- Tests: `djs-core/tests/allocs.rs` (huge outputs under an 8 MiB cap with Rust allocations
+  refused past four caps; snapshots refused, not aborted), js/test/huge.test.ts (the wasm
+  cases, DJS_TEST_HUGE=1).
+- Size +1,346 B gz (D3891). Known gaps: Follow-ups (replace(/g) quadratic under slicing,
+  match(/g) per-match cost, normalize's lookup, join of numbers +16%).

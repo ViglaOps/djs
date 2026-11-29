@@ -15163,7 +15163,7 @@ owner: allowance raised for the host interrupt. D3880 makes the shipped module 4
 bigger (500,417 → 500,824) after slimming (the import called from djs-core in wasm, no
 stored hook; the stop through 0319's path; helpers out of line); `budget_allowance_gzip`
 goes from 4,096 to 4,608, the ceiling to 500,824.
-## D3880: Script-sized Rust buffers grow fallibly within the heap's room
+
 ## D3890: Script-sized Rust buffers grow fallibly within the heap's room
 date: 2026-11-29 · by: ptrap · issue: 0322 (extends 0318's `buf::try_push`)
 A builtin's Rust work or output buffer that grows with script data (escaped, case-mapped
@@ -15184,3 +15184,13 @@ phase-1 instructions, a snapshot's strings) must neither overflow a `Vec`'s capa
 - **The probe** (`djs-core/tests/allocs.rs`): huge-output cases under an 8 MiB cap, the
   test allocator refusing Rust allocations past four caps as wasm32's memory does; a new
   builtin with an output buffer adds its case there.
+
+## D3891: The size budget gets 1.3 KB more for builtins that cannot trap (owner)
+date: 2026-11-29 · by: owner (recorded by ptrap) · issue: 0322
+owner: allowance raised for D3890. 0322 makes the shipped module 1,346 B gz bigger
+(500,824 → 502,170) so that no builtin traps on a huge output: bounded fallible buffers
+(`buf::Grow`, ~590 B raw) in the URI functions (~740), case mapping, toWellFormed and the
+code-point walks (~750), the string copy (~370), join (~340), `[...s]` (~270), the
+compiler's phase-1 code (~190) and JSON (~170 net), and a snapshot writer that refuses
+instead of aborting (~830); ~2,900 B of the code it replaces go. `budget_allowance_gzip`
+goes from 4,608 to 5,954, the ceiling to 502,170.
