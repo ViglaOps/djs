@@ -1,7 +1,7 @@
 # 0325: Win back 0322's size: output built in the arena, strings read in place
 
 status: open
-agent: -
+agent: pbuild
 branch: issue/0325-builders-in-the-arena
 depends-on: 0322
 touches: crates/djs-core/src/buf.rs (Grow), builtins: uri, string case/normalize/well-formed/localeCompare, dense join, regexp Units, json quoting, vm snapshot writer
