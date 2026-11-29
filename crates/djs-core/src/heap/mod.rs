@@ -559,6 +559,15 @@ impl Heap {
         &mut self.arena
     }
 
+    /// Bytes the arena can still grow by before the cap. A Rust buffer of a builtin that
+    /// grows with script data stays below this (`buf::try_push`): its contents end up in
+    /// the arena, at least as large, so past it the result could not be made anyway, and
+    /// the buffer does not escape the cap (0318).
+    #[inline]
+    pub(crate) fn room(&self) -> usize {
+        (self.arena.limit() - self.arena.len().min(self.arena.limit())) as usize
+    }
+
     /// Allocates a zeroed cell of at least `size` bytes and writes its header.
     pub fn alloc_cell(&mut self, kind: CellKind, size: u32) -> Result<u32, HeapError> {
         let size = align8(size.max(kind.min_size()));

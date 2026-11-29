@@ -469,6 +469,8 @@ declare function SymbolDescriptiveString(s: Sym): Str;
 declare function CompareStrings(a: Str, b: Str): f64;
 /** The code points of s as an array of strings (the string iterator's values). @leaf */
 declare function StringCodePoints(s: Str): Obj;
+/** split("")'s array: the first n (an integer, at most the length) code units of s as strings. @leaf */
+declare function StrSplitUnits(s: Str, n: f64): Obj;
 /**
  * Sorts the dense array `list` in place by SortCompare without a comparefn (undefined
  * last, then ToString order; stable) if every element is a primitive other than a

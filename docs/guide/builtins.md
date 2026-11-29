@@ -90,7 +90,7 @@ The subset is small on purpose:
 The intrinsics are declared in
 [`builtins/intrinsics.d.ts`](../../builtins/intrinsics.d.ts), each tagged `@leaf` (never
 runs user code) or `@reentrant` (may call one user function whose result completes the
-operation, as `Get` calls a getter): <!--n intrinsics/leaf-->297<!--/n--> leaves and
+operation, as `Get` calls a getter): <!--n intrinsics/leaf-->298<!--/n--> leaves and
 <!--n intrinsics/reentrant-->30<!--/n--> reentrant ones. Builtins tagged `@intrinsic` join
 them, so that the interpreter and other builtins can call them as `%Name(...)`; the
 [intrinsics reference](ref-intrinsics.md) lists them all.

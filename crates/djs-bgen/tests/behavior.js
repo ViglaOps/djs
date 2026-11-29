@@ -679,6 +679,7 @@ const I = {
   StrNormalize: (s, f) => s.normalize(["NFC", "NFD", "NFKC", "NFKD"][f]),
   CompareStrings: (a, b) => (check(typeof a === "string" && typeof b === "string", "CompareStrings"), a < b ? -1 : a > b ? 1 : 0),
   StringCodePoints: (s) => [...s],
+  StrSplitUnits: (s, n) => (check(Number.isInteger(n) && n >= 0 && n <= s.length, "StrSplitUnits"), s.slice(0, n).split("")),
   SortNumbers: (list) => {
     const big = list.length > 0 && typeof list[0] === "bigint";
     check(Array.isArray(list) && list.every((v) => typeof v === (big ? "bigint" : "number")), "SortNumbers");

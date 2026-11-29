@@ -677,3 +677,30 @@ fn ops_table_matches_the_js_host() {
     assert_eq!(djs(has, has, 0, 0, 0, 0, 0, 0.0), 1);
     assert_eq!(djs(has, OPS.len() as u32, 0, 0, 0, 0, 0, 0.0), 0);
 }
+
+#[test]
+fn signed_ops_match_the_js_host() {
+    // abi.ts reads every result as unsigned except those of the operations returning i32
+    // (0318: pointers past 2 GiB came out negative).
+    let src = include_str!("../../../js/src/abi.ts");
+    let start = src.find("export const SIGNED_OPS").expect("SIGNED_OPS in abi.ts");
+    let list = &src[start..start + src[start..].find("];").expect("end of SIGNED_OPS")];
+    let mut js: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    js.sort();
+    let lib = include_str!("lib.rs");
+    let mut rust: Vec<&str> = OPS
+        .iter()
+        .copied()
+        .filter(|op| {
+            // (`djs_has` is the macro's, a u32.)
+            let Some(at) = lib.find(&format!("pub extern \"C\" fn {op}(")) else {
+                assert_eq!(*op, "djs_has", "{op} in lib.rs");
+                return false;
+            };
+            let sig = &lib[at..at + lib[at..].find('{').unwrap()];
+            sig.trim_end().ends_with("-> i32")
+        })
+        .collect();
+    rust.sort();
+    assert_eq!(js, rust);
+}

@@ -2478,6 +2478,40 @@ fn out_of_memory_at(limits: &[usize]) {
     }
 }
 
+/// split, replace and the string iterator past the heap's cap end in the catchable
+/// out-of-memory error, and split's at once (0318: split("") of 1e8 units cut every
+/// piece into a Rust buffer outside the cap before the array failed, and the builtin then
+/// cut them again; past wasm32's 2 GiB that buffer's growth panicked).
+#[test]
+fn huge_string_results_are_out_of_memory() {
+    let cases = [
+        "'x'.repeat(5e6).split('')",
+        "'x'.repeat(5e6).split('', 4e6)",
+        "String.prototype.split.call('x'.repeat(5e6), { toString() { return ''; } })",
+        "'x,'.repeat(3e6).split(',')",
+        "'x\u{20ac}'.repeat(3e6).split('\u{20ac}')",
+        "[...'x'.repeat(5e6)]",
+        "Array.from('x\u{20ac}'.repeat(3e6))",
+        "'xy'.repeat(5e6).replaceAll('x', 'abcdefgh')",
+    ];
+    for src in cases {
+        let src = format!("try {{ {src}; console.log('made'); }} catch (e) {{ console.log(String(e)); }}");
+        let o = run_limited(&src, 16 << 20, 1 << 40, false).expect("a VM");
+        assert_eq!(o.log, ["InternalError: out of memory"], "{src}: {}", o.result);
+    }
+    // Results that fit are made as before.
+    let o = run_limited(
+        "const a = 'ab\\u{20ac}'.repeat(1e5).split(''); const b = 'a,b'.repeat(1e5).split(',');\n\
+         const c = 'ab'.repeat(1e5).replaceAll('a', ''); const d = [...'a\\u{1F600}'.repeat(1e5)];\n\
+         console.log(a.length, a[2], b.length, b[1], c.length, d.length, d[1]);",
+        64 << 20,
+        1 << 40,
+        false,
+    )
+    .expect("a VM");
+    assert_eq!(o.log, ["300000 \u{20ac} 100001 ba 100000 200000 \u{1F600}"], "{}", o.result);
+}
+
 fn oom_limits() -> Vec<usize> {
     (1024..12 * 1024).step_by(352).collect()
 }

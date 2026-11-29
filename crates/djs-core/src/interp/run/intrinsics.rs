@@ -226,6 +226,7 @@ const F64_TANH: u16 = id("F64Tanh");
 const F64_TRUNC: u16 = id("F64Trunc");
 const COMPARE_STRINGS: u16 = id("CompareStrings");
 const STRING_CODE_POINTS: u16 = id("StringCodePoints");
+const STR_SPLIT_UNITS: u16 = id("StrSplitUnits");
 const SORT_PRIMITIVES: u16 = id("SortPrimitives");
 const SORT_START: u16 = id("SortStart");
 const SORT_STEP: u16 = id("SortStep");
@@ -1015,6 +1016,12 @@ impl Exec<'_> {
                 STRING_CODE_POINTS => match a0.as_string() {
                     Some(s) => Value::object(string::code_points(self.heap, s)?),
                     None => break 'bad,
+                },
+                STR_SPLIT_UNITS => match (a0.as_string(), a1.as_number()) {
+                    (Some(s), Some(n)) if n >= 0.0 && n <= f64::from(self.heap.str_len(s)) => {
+                        Value::object(string::split_units(self.heap, s, n as u32)?)
+                    }
+                    _ => break 'bad,
                 },
                 ARRAY_CAN_POP_DENSE => Value::bool(
                     a0.as_object()

@@ -229,11 +229,9 @@ function StringPrototypeSplit(this: Value, separator: Value, limit: Value): Valu
   const len: f64 = StrLen(s);
   const separatorLength: f64 = StrLen(r);
   if (separatorLength === 0) {
-    const n: f64 = len < lim ? len : lim;
-    for (let i: f64 = 0; i < n; i++) {
-      CreateDataPropertyOrThrow(a, i, StrSubstring(s, i, i + 1));
-    }
-    return a;
+    // (A fresh array of the units in place of `a`, which nothing has seen; made at its
+    // final size, so a result too large for the heap fails at once, 0318.)
+    return StrSplitUnits(s, len < lim ? len : lim);
   }
   let lengthA: f64 = 0;
   let p: f64 = 0;

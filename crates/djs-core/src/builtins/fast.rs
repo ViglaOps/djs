@@ -350,26 +350,37 @@ fn replace(heap: &mut Heap, this: Value, args: &[Value], all: bool) -> Fast {
         return Ok(None);
     }
     let (n, m, rl) = (heap.str_len(s), heap.str_len(p), heap.str_len(r));
+    // Only the non-empty pieces: each then adds a unit to the result, which is made in
+    // the arena, so the pieces stay within the heap's room (0318: `"x".repeat(1e9)
+    // .replaceAll("x", "")` pushed 2e9 of them, past wasm32's address space).
+    let room = heap.room();
     let mut pieces = Vec::new();
-    let (mut end, mut from) = (0, 0);
+    let (mut end, mut from, mut found) = (0, 0, false);
     loop {
         let at = string::index_of(heap, s, p, from, false)?;
         if at < 0.0 {
             break;
         }
+        found = true;
         let k = at as u32;
-        pieces.push_out((s, end, k));
-        pieces.push_out((r, 0, rl));
+        if k > end {
+            crate::buf::try_push(&mut pieces, (s, end, k), room)?;
+        }
+        if rl > 0 {
+            crate::buf::try_push(&mut pieces, (r, 0, rl), room)?;
+        }
         end = k + m;
         from = k + m.max(1);
         if !all {
             break;
         }
     }
-    if pieces.is_empty() {
+    if !found {
         return Ok(Some(Value::string(s)));
     }
-    pieces.push_out((s, end, n));
+    if n > end {
+        crate::buf::try_push(&mut pieces, (s, end, n), room)?;
+    }
     Ok(Some(Value::string(string::join(heap, &mut pieces)?)))
 }
 
@@ -400,38 +411,39 @@ fn split(heap: &mut Heap, this: Value, args: &[Value]) -> Fast {
     }
     let n = heap.str_len(s);
     let m = heap.str_len(r);
-    let mut parts = Vec::new();
     if m == 0 {
-        for i in 0..n.min(lim) {
-            parts.push_out(Value::string(string::substring(heap, s, i, i + 1)?));
-        }
-        return new_array(heap, &parts);
+        return Ok(Some(Value::object(string::split_units(heap, s, n.min(lim))?)));
     }
+    let proto = Some(realm::intrinsic_obj(heap, Intrinsic::ArrayProto));
     // One-byte string and separator: find every piece in one pass over the bytes, then
     // copy them (0110: a search per piece repeated the setup of `index_of`).
     heap.str_view_flat(s)?;
     let r = heap.flatten(r)?;
+    // The cuts and pieces become array elements of 8 bytes each: past the heap's room
+    // the array could not be made (0318: unbounded, these buffers outgrew the cap and
+    // wasm32's address space).
+    let room = heap.room();
     if let (Some(StrView::Latin1(h)), Some(StrView::Latin1(t))) =
         (heap.str_view(s), heap.str_view(r))
     {
         let mut cuts: Vec<(u32, u32)> = crate::buf::vec_with_capacity(16);
         let mut p = 0;
         while let Some(q) = string::find_latin1_charged(heap, h, t, p) {
-            cuts.push_out((p as u32, q as u32));
+            crate::buf::try_push(&mut cuts, (p as u32, q as u32), room)?;
             if cuts.len() as u32 == lim {
                 break;
             }
             p = q + t.len();
         }
         if (cuts.len() as u32) < lim {
-            cuts.push_out((p as u32, n));
+            crate::buf::try_push(&mut cuts, (p as u32, n), room)?;
         }
         // Each piece a slice of `s` or copied straight from it (flat, one-byte), the empty
         // ones shared (0129: through `substring` and `join` each paid their checks again).
         let empty = Value::string(heap.atom_string(atoms::EMPTY)?);
-        parts.reserve_exact(cuts.len());
-        for (a, b) in cuts {
-            parts.push_out(if a == b {
+        let a = heap.new_array_with(proto, cuts.len() as u32, |heap, i| {
+            let (a, b) = cuts[i as usize];
+            Ok::<_, Fault>(if a == b {
                 empty
             } else if a == 0 && b == n {
                 Value::string(s)
@@ -440,21 +452,24 @@ fn split(heap: &mut Heap, this: Value, args: &[Value]) -> Fast {
                 Value::string(piece)
             } else {
                 Value::string(heap.latin1_piece(s, a, b, 0)?)
-            });
-        }
-        return new_array(heap, &parts);
+            })
+        })?;
+        return Ok(Some(Value::object(a)));
     }
+    let mut parts = Vec::new();
     let mut p = 0;
     let mut q = string::index_of(heap, s, r, 0, false)?;
     while q >= 0.0 {
-        parts.push_out(Value::string(string::substring(heap, s, p, q as u32)?));
+        let piece = Value::string(string::substring(heap, s, p, q as u32)?);
+        crate::buf::try_push(&mut parts, piece, room)?;
         if parts.len() as u32 == lim {
             return new_array(heap, &parts);
         }
         p = q as u32 + m;
         q = string::index_of(heap, s, r, p, false)?;
     }
-    parts.push_out(Value::string(string::substring(heap, s, p, n)?));
+    let piece = Value::string(string::substring(heap, s, p, n)?);
+    crate::buf::try_push(&mut parts, piece, room)?;
     new_array(heap, &parts)
 }
 

@@ -806,6 +806,36 @@ impl Heap {
         Ok(o)
     }
 
+    /// A new array of the `n` elements `f(heap, 0)`, ..., `f(heap, n - 1)`, made in that
+    /// order straight into its dense store. The store is allocated first at its final
+    /// size, so a result the heap cannot hold fails before any element is made, and no
+    /// Rust buffer holds the elements (0318: split's `Vec` of pieces outgrew wasm32's
+    /// address space). `f` may allocate (allocating moves no cell); it must not run user
+    /// code.
+    pub(crate) fn new_array_with<E: From<HeapError>>(
+        &mut self,
+        proto: Option<Obj>,
+        n: u32,
+        mut f: impl FnMut(&mut Heap, u32) -> Result<Value, E>,
+    ) -> Result<Obj, E> {
+        if n > atom_int_max() {
+            return Err(HeapError::OutOfMemory.into());
+        }
+        // (As `new_array_from_values` charges for values made one by one.)
+        self.charge_elements(2 * n as usize);
+        let o = self.new_array(proto, n)?;
+        if n > 0 {
+            let el = self.elements(o);
+            for i in 0..n {
+                let v = f(self, i)?;
+                self.value_array_set(el, i, v);
+            }
+            self.arena_mut().set(el, ValueArray::LEN, n);
+            self.set_array_length_raw(o, n);
+        }
+        Ok(o)
+    }
+
     /// A new array of `src[from .. to)`, copied in one step from `src`'s dense store
     /// (slice's fast path, 0129), or `None` (nothing allocated) unless `src` is an Array
     /// whose slots there are all dense, non-hole elements.

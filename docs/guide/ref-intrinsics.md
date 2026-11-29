@@ -149,334 +149,335 @@ result completes it) and JS builtins tagged `@intrinsic`. The id is the immediat
 | 136 | `SymbolDescriptiveString` | leaf | 1 | SymbolDescriptiveString ( sym ): `Symbol(description)`. |
 | 137 | `CompareStrings` | leaf | 2 | Compares two strings by code units (IsLessThan for strings): -1, 0 or 1. Also localeCompare's order (no Intl). |
 | 138 | `StringCodePoints` | leaf | 1 | The code points of s as an array of strings (the string iterator's values). |
-| 139 | `SortPrimitives` | leaf | 1 | Sorts the dense array `list` in place by SortCompare without a comparefn (undefined last, then ToString order; stable) if every element is a primitive other than a symbol. Returns false, leaving it unchanged, otherwise. |
-| 140 | `SortStart` | leaf | 1 | The state of a stable bottom-up merge sort of the dense array `list` (made by SortList, never seen by user code) by SortCompare: its undefined elements move to the end of the list (they sort last and are never compared), the others into the state. |
-| 141 | `SortStep` | leaf | 2 | Places the pending comparison's element by its result v, a Number (the right one if v > 0), then merges on to the next comparison: true if there is one (SortOperand reads it), false once the list is sorted (written back into it). |
-| 142 | `SortCompareCall` | reentrant | 2 | Calls `comparefn(left, right)` (SortOperand) with `this` undefined for the pending comparison of `st` and returns its result, for SortStep. Where comparefn is a plain closure, its results that are Numbers go to SortStep in place and the next comparison runs in the same frame (EachDense's mode 9): the result returned is then the first that is not a Number, or a Number once the list is sorted (SortStep is false from then on). |
-| 143 | `SortOperand` | leaf | 2 | The left (0) or right (1) value of the pending comparison of SortStep. |
-| 144 | `ArraySpliceDense` | leaf | 4 | Splice's element moves in one step on a plain dense Array (no holes, default attributes, extensible, writable length, no index properties on the prototype chain): o[start .. start + deleteCount) becomes itemCount undefined slots and `length` follows. False, with nothing changed, for any other object. |
-| 145 | `ArrayCanPopDense` | leaf | 1 | Whether `ArrayPopDense(o)` applies: an Array with only dense elements, a writable length, its last element present and no index properties on its prototype chain, where pop's Get, DeletePropertyOrThrow and Set observe nothing else. |
-| 146 | `ArrayPopDense` | leaf | 1 | Array.prototype.pop of an array `ArrayCanPopDense` accepts. |
-| 147 | `ArrayFillDense` | leaf | 4 | fill's Sets on an Array while each is a plain store (an existing dense element, or an append or hole fill of an extensible Array without index properties on its prototype chain), from k up to fin: the index the general loop continues from. |
-| 148 | `ArrayPushDense` | leaf | 2 | push(v)'s Set and length update in one step when the Set is a plain append to the Array `o` (extensible, writable length, no holes at its end, no index properties on its prototype chain). The new length, or -1 with nothing changed. |
-| 149 | `ArraySearchDense` | leaf | 5 | The search loops of indexOf (mode 0: `from` up to len, strict equality), lastIndexOf (1: `from` down to 0) and includes (2: up to len, SameValueZero) over an Array whose elements in the range are all present in dense storage, where HasProperty and Get observe nothing: the index found or -1. -2, for the general loop, for anything else (a hole, a shorter array, another object). |
-| 150 | `ArraySliceDense` | leaf | 4 | slice's copy loop: `a[0 .. fin - k) = o[k .. fin)` when every element of `o` in the range is present in dense storage and `a` is an extensible Array without index properties (a fresh ArraySpeciesCreate result), so HasProperty, Get and CreateDataPropertyOrThrow observe nothing. False, with nothing changed, otherwise. |
-| 151 | `EachDense` | reentrant | 7 | The dense part of the loops of the callback builtins. From `k`, while `o` is an Array whose element k is present in its dense store (so HasProperty and Get observe nothing), calls `f(o[k], k, o)` with `thisArg` and completes the step by `mode`: - 0 forEach; - 1 map: CreateDataPropertyOrThrow(a, k, result); - 2 filter: for a truthy result, CreateDataPropertyOrThrow(a, to, o[k]), with `to` the length of `a`, a fresh Array (the receiver's species is plain); - 3 some, 4 every: a truthy (some) or falsy (every) result decides; - 5 find: a truthy result decides, and o[k] goes to element 0 of the Array `a`; - 6 findIndex: a truthy result decides; - 7 reduce: calls `f(acc, o[k], k, o)` with `this` undefined; the accumulator starts as `thisArg`, and each result goes to element 0 of the Array `a` (so `a` holds the accumulator once the returned k is past the starting one); - 8 Array.from of an array-like: calls `f(o[k], k)` and does CreateDataPropertyOrThrow(a, k, result); `o` is any ordinary object (or array or function) whose element k, along its prototype chain, is a data property or absent (undefined), so Get observes nothing; - 9 sort with a comparator, for SortCompareCall only (its result is not a k). One frame for `f`, entered again per element. Returns the k the builtin's own loop goes on from (`len`: done; `k` itself when `f` is not a plain closure or `a` is not as required), or -1 - k when the result at k decided. |
-| 152 | `ArrayJoinDense` | leaf | 3 | join over o[0 .. len) when every element is present in dense storage and a primitive other than a symbol (ToString runs no user code): the string, or undefined for the general loop. |
-| 153 | `EnumerableOwnDataProperties` | leaf | 2 | EnumerableOwnProperties ( o, kind ) for kind 1 (values) and 2 (entries) in one step when no enumerable string-keyed own property is an accessor and `o` is not exotic (no Proxy): the array, or undefined for the general loop. |
-| 154 | `ObjectFromEntriesDense` | leaf | 1 | Object.fromEntries ( iterable ) in one step when iterating `iterable` runs no user code (an Array with the original iteration) and each element is an object whose "0" and "1" are present dense elements, "0" a string (ToPropertyKey runs no user code): the new object, or undefined for the general loop. |
-| 155 | `TypedArraySetFromDense` | leaf | 2 | Writes values[0 .. length) into the typed array `o` (at least that long) when `values` is an Array whose elements are all present in dense storage and primitives of `o`'s content type (ToNumber / ToBigInt run no user code). False, with nothing written, otherwise. |
-| 156 | `StrLocaleCompare` | leaf | 2 | localeCompare without Intl (as qjs): the difference of the first differing code points, else -1, 0 or 1 by length. |
-| 157 | `StrCharCodeAt` | leaf | 2 | The code unit at i as a Number, NaN out of range. |
-| 158 | `StrCodePointAt` | leaf | 2 | The code point at i (a surrogate pair combined), undefined out of range. |
-| 159 | `StrSubstring` | leaf | 3 | s[start .. end) in code units; the indexes are integers, clamped by the caller. |
-| 160 | `StrIndexOf` | leaf | 3 | The first index ≥ from where search occurs, or -1. |
-| 161 | `StrLastIndexOf` | leaf | 3 | The last index ≤ from where search occurs, or -1. |
-| 162 | `StrToCase` | leaf | 2 | Full Unicode upper- or lowercase (SpecialCasing, Final_Sigma; no locales). |
-| 163 | `StrTrim` | leaf | 2 | Trims WhiteSpace and LineTerminators: where 0 both ends, 1 start, 2 end. |
-| 164 | `StrIsWellFormed` | leaf | 1 | IsStringWellFormedUnicode. |
-| 165 | `StrToWellFormed` | leaf | 1 | Lone surrogates replaced by U+FFFD. |
-| 166 | `StrRepeat` | leaf | 2 | s repeated n times (an integer ≥ 0; RangeError past the string length limit). |
-| 167 | `StrPad` | leaf | 4 | s padded to its length + fillLen with the non-empty filler cycled (undefined: spaces), before s or after it (generated builtins only). |
-| 168 | `StrFromCodeUnits` | leaf | 1 | A string of the code units ToUint16(n) of the Numbers in a dense array. |
-| 169 | `StrFromCodePoints` | leaf | 1 | A string of the (valid) code points in a dense array. |
-| 170 | `StrNormalize` | leaf | 2 | String.prototype.normalize for form 0 NFC, 1 NFD, 2 NFKC, 3 NFKD: the normalized string; undefined only when djs is built without the `unicode-normalization` feature and the string would need its tables. |
-| 171 | `NewSymbol` | leaf | 1 | A new symbol; the description is a string or undefined. |
-| 172 | `SymbolDescription` | leaf | 1 | [[Description]] of a symbol: a string or undefined. |
-| 173 | `SymbolFor` | leaf | 1 | Symbol.for's GlobalSymbolRegistry lookup or insertion. |
-| 174 | `SymbolKeyFor` | leaf | 1 | Symbol.keyFor's registry lookup: the key, or undefined. |
-| 175 | `NumberToString` | leaf | 2 | Number::toString ( x, radix ) for an integral radix (RangeError outside 2..36), Number.prototype.toString. |
-| 176 | `NumberToFixed` | leaf | 2 | Number.prototype.toFixed after ToIntegerOrInfinity(fractionDigits). |
-| 177 | `NumberToExponential` | leaf | 2 | Number.prototype.toExponential; digits is undefined or an integral Number. |
-| 178 | `NumberToPrecision` | leaf | 2 | Number.prototype.toPrecision; precision is undefined or an integral Number. |
-| 179 | `StringParseFloat` | leaf | 1 | The global parseFloat after ToString. |
-| 180 | `StringParseInt` | leaf | 2 | The global parseInt after ToString; radix is ToInt32(radix). |
-| 181 | `UriEncode` | leaf | 2 | Encode ( string, extraUnescaped ), 19.2.6.5, after ToString: encodeURI keeps the reserved characters (`component` false), encodeURIComponent escapes them. URIError for a lone surrogate. |
-| 182 | `UriDecode` | leaf | 2 | Decode ( string, preserveEscapeSet ), 19.2.6.6, after ToString: decodeURI keeps the escapes of reserved characters (`component` false). URIError for a malformed escape or UTF-8 sequence. |
-| 183 | `StrEscape` | leaf | 1 | escape ( string ), B.2.1.1, after ToString. |
-| 184 | `StrUnescape` | leaf | 1 | unescape ( string ), B.2.1.2, after ToString. |
-| 185 | `CompileEval` | leaf | 1 | PerformEval's parse (19.2.1.1) for indirect eval: the source as a Script closure, to be called with `this` = the global object. SyntaxError for invalid source. Charges fuel per source byte. |
-| 186 | `CompileFunction` | leaf | 3 | CreateDynamicFunction's parse (20.2.1.1.1): `kind` 0 function, 1 generator, 2 async, 3 async generator; `params` joined with ","; a Script closure whose call returns the new function. SyntaxError for invalid source. Charges fuel per source byte. |
-| 187 | `GlobalObject` | leaf | 0 | The realm's global object. |
-| 188 | `EnqueueMicrotask` | leaf | 1 | Queues the job MicrotaskJob(callback) (queueMicrotask). |
-| 189 | `NumberToInt32` | leaf | 1 | ToInt32 of a number. |
-| 190 | `NumberToUint32` | leaf | 1 | ToUint32 of a number, as an f64. |
-| 191 | `F64Abs` | leaf | 1 |  |
-| 192 | `F64Acos` | leaf | 1 |  |
-| 193 | `F64Acosh` | leaf | 1 |  |
-| 194 | `F64Asin` | leaf | 1 |  |
-| 195 | `F64Asinh` | leaf | 1 |  |
-| 196 | `F64Atan` | leaf | 1 |  |
-| 197 | `F64Atanh` | leaf | 1 |  |
-| 198 | `F64Atan2` | leaf | 2 |  |
-| 199 | `F64Cbrt` | leaf | 1 |  |
-| 200 | `F64Hypot` | leaf | 2 |  |
-| 201 | `F64Ceil` | leaf | 1 |  |
-| 202 | `F64Clz32` | leaf | 1 | Math.clz32 of a number (ToUint32 inside). |
-| 203 | `F64Cos` | leaf | 1 |  |
-| 204 | `F64Cosh` | leaf | 1 |  |
-| 205 | `F64Exp` | leaf | 1 |  |
-| 206 | `F64Expm1` | leaf | 1 |  |
-| 207 | `F64Floor` | leaf | 1 |  |
-| 208 | `F64Fround` | leaf | 1 | Rounds to the nearest f32. |
-| 209 | `F64F16round` | leaf | 1 | Rounds to the nearest binary16 value (Math.f16round). |
-| 210 | `F64SumPrecise` | leaf | 1 | The exactly rounded sum of the Numbers of the dense Array list (Math.sumPrecise). |
-| 211 | `F64Imul` | leaf | 2 | Math.imul of two numbers (ToUint32 inside). |
-| 212 | `F64Log` | leaf | 1 |  |
-| 213 | `F64Log1p` | leaf | 1 |  |
-| 214 | `F64Log10` | leaf | 1 |  |
-| 215 | `F64Log2` | leaf | 1 |  |
-| 216 | `F64Round` | leaf | 1 | Math.round: half up, -0 kept. |
-| 217 | `F64Sign` | leaf | 1 |  |
-| 218 | `F64Sin` | leaf | 1 |  |
-| 219 | `F64Sinh` | leaf | 1 |  |
-| 220 | `F64Sqrt` | leaf | 1 |  |
-| 221 | `F64Tan` | leaf | 1 |  |
-| 222 | `F64Tanh` | leaf | 1 |  |
-| 223 | `F64Trunc` | leaf | 1 |  |
-| 224 | `MathRandom` | leaf | 0 | The next number in [0, 1) of the realm's generator (xorshift128+, seeded by the host). |
-| 225 | `CreateArrayIterator` | leaf | 2 | A new Array Iterator over o (kind 0: keys, 1: values, 2: entries), 23.1.5.1. |
-| 226 | `ArrayIteratorTarget` | leaf | 1 | The object an Array Iterator iterates, or undefined once it is exhausted. TypeError "Array Iterator object expected" if it is not an Array Iterator. |
-| 227 | `ArrayIteratorIndex` | leaf | 1 | The next index of an Array Iterator. |
-| 228 | `ArrayIteratorSetIndex` | leaf | 2 |  |
-| 229 | `ArrayIteratorFinish` | leaf | 1 | Marks an Array Iterator exhausted (its target becomes undefined). |
-| 230 | `ArrayIteratorKind` | leaf | 1 | The kind of an Array Iterator (0: keys, 1: values, 2: entries). |
-| 231 | `CreateStringIterator` | leaf | 1 | A String Iterator over s (CreateStringIterator, 22.1.5.1): an Array Iterator object of kind 3 with %StringIteratorPrototype%; ArrayIteratorIndex/SetIndex/Finish apply. |
-| 232 | `StringIteratorTarget` | leaf | 1 | The string a String Iterator iterates, or undefined once it is exhausted. TypeError "String Iterator object expected" otherwise. |
-| 233 | `StrCodePointString` | leaf | 2 | The code point at index i of s as a string (one or two code units). |
-| 234 | `HasOriginalIteration` | leaf | 1 | Whether v is an Array or a string whose iteration is the original Symbol.iterator method and `next` (data properties only): iterating it then equals reading it directly. |
-| 235 | `IteratorFastReady` | leaf | 2 | Whether the next step of `iterator` with `next` gives a value without running user code: `next` is the original one of an Array or String Iterator and the value is at hand. Then `IteratorFastValue` returns it; otherwise call `next`. |
-| 236 | `IteratorFastValue` | leaf | 2 | The next value of an iterator `IteratorFastReady` accepts (it advances). |
-| 237 | `IteratorFastDrain` | leaf | 4 | The values `IteratorFastValue` would give one by one for a keys or values Array Iterator, or the original `next` of a Map or Set Iterator would give, stored with CreateDataPropertyOrThrow into the Array `arr` at n, n + 1, ... in one step, while they are plain dense stores: the next n. Stops before a value only `next` can read (a hole), at the end (the next step finishes the iterator) and where a store is not plain; gives n back unchanged for anything else. |
-| 238 | `CreateIterResultObject` | leaf | 2 | CreateIterResultObject ( value, done ), 7.4.14. |
-| 239 | `CreateArrayFromPair` | leaf | 2 | A new Array [a, b]. |
-| 240 | `PromiseCreate` | leaf | 1 | A new pending Promise with prototype proto. |
-| 241 | `IsPromise` | leaf | 1 | Whether v is a Promise object (has [[PromiseState]]). |
-| 242 | `IntrinsicPromise` | leaf | 0 | The realm's %Promise% constructor. |
-| 243 | `PromiseState` | leaf | 1 | [[PromiseState]]: a `PromiseStates` member. |
-| 244 | `PromiseResult` | leaf | 1 | [[PromiseResult]]. |
-| 245 | `FulfillPromise` | leaf | 2 | FulfillPromise ( promise, value ), 27.2.1.4: reactions become jobs. No-op unless pending. |
-| 246 | `RejectPromise` | leaf | 2 | RejectPromise ( promise, reason ), 27.2.1.7, with the rejection tracker. No-op unless pending. |
-| 247 | `PromiseClaimResolve` | leaf | 1 | Sets the [[AlreadyResolved]] of p's own resolving functions (and internal capability); false if it was already set. |
-| 248 | `PerformPromiseThen` | leaf | 4 | PerformPromiseThen ( promise, onFulfilled, onRejected, resultCapability ), 27.2.5.4.1, without the result: handlers that are not callable count as empty. |
-| 249 | `PromiseCombinatorRun` | leaf | 5 | The elements of PerformPromiseCombinator (Promise.all kind 0, allSettled 1, any 2, race 3) that an Array values iterator gives without user code (as `IteratorFastValue` would), one after another while their steps run no user code either: `fixed` is the CombinatorRecord (promise.ts), C %Promise% with the original `resolve`, and the element a Promise of %Promise% or a value that fulfills one without a `then` call, whose `then`, `constructor` and %Promise%[@@species] are the original ones. Each is done as the loop body would (values slot, ElementRecord, functions, `then`); returns the next index. |
-| 250 | `EnqueuePromiseResolveThenableJob` | leaf | 3 | Queues NewPromiseResolveThenableJob ( promise, thenable, then ), 27.2.2.2. |
-| 251 | `NewRecord` | leaf | 1 | A new internal record of `schema` (an `@record` enum), its fields undefined. Its kind is in its header, so snapshots write it by name. |
-| 252 | `RecordGet` | leaf | 2 | Field i (`Schema.field`) of a record, or a slot of an object that keeps its state in slots (`@slots` enums: DisposableStack, FinalizationRegistry). |
-| 253 | `RecordSet` | leaf | 3 |  |
-| 254 | `NewBuiltinClosure` | leaf | 3 | A function (name "", `length`) that calls the builtin `kind` (the table in interp/run/intrinsics.rs: 0 PromiseResolveFunction, 1 PromiseRejectFunction, 2 GetCapabilitiesExecutor, 3 PromiseAllResolveElement, 4 PromiseAllSettledResolveElement, 5 PromiseAllSettledRejectElement, 6 PromiseAnyRejectElement, 7 PromiseThenFinally, 8 PromiseCatchFinally, 9 PromiseValueThunk, 10 PromiseThrower, 11 AsyncGeneratorAwaitReturnFulfilled, 12 AsyncGeneratorAwaitReturnRejected, 13 AsyncFromSyncIteratorUnwrap, 14 AsyncFromSyncIteratorCloseThrow, 15 ProxyRevokeFunction, 16 FromAsyncFulfilled, 17 FromAsyncRejected, 18 AsyncDisposeFulfilled, 19 AsyncDisposeRejected, 20 DecoratorAddInitializer, 21 DecoratorAccessGet, 22 DecoratorAccessSet, 23 DecoratorAccessHas) with `this` = data and its own arguments. |
-| 255 | `GeneratorState` | leaf | 1 | The state of a generator object (not an async state, a `GeneratorStates` member), or -1 for anything else. |
-| 256 | `GeneratorSetState` | leaf | 2 |  |
-| 257 | `GeneratorResume` | reentrant | 3 | Resumes a suspended generator or async function (start or suspendedYield) in a frame of its own: mode `ResumeMode.next` continues with value (a generator at a yield gets `value false`, an async function the value), `throw` throws value at the suspension point, `return` (generators at a yield) returns value from there (`value true`). The result is what the activation hands back when it next suspends or completes. |
-| 258 | `IsAsyncFunctionState` | leaf | 1 | Whether v is the state of an async function call. |
-| 259 | `AsyncFunctionPromise` | leaf | 1 | The result promise of an async function call. |
-| 260 | `AsyncGeneratorState` | leaf | 1 | The state of an async generator, or -1 for anything else. |
-| 261 | `AsyncGeneratorEnqueue` | leaf | 2 | Appends a request to the generator's queue. |
-| 262 | `AsyncGeneratorFirstRequest` | leaf | 1 | The oldest request, or undefined. |
-| 263 | `AsyncGeneratorDequeue` | leaf | 1 | Removes and returns the oldest request (undefined if none). |
-| 264 | `CreateAsyncFromSyncIterator` | leaf | 2 | CreateAsyncFromSyncIterator ( syncIteratorRecord ), 27.1.6.1: an AsyncFromSyncIterator record with %AsyncFromSyncIteratorPrototype%. |
-| 265 | `CreateIteratorHelper` | leaf | 2 | A new IteratorHelper object of record `schema` (iterator.ts) and `kind` (a HelperKinds member; `wrap`: Iterator.from's wrapper, with %WrapForValidIteratorPrototype%, else a helper, with %IteratorHelperPrototype%): its state `start`, the other fields undefined. |
-| 266 | `ThisIteratorHelper` | leaf | 2 | v if it is an iterator helper (wrap false) or Iterator.from's wrapper (wrap true), else TypeError "Iterator Helper object expected" / "Iterator Wrap object expected". |
-| 267 | `WeakRefCreate` | leaf | 2 | A new WeakRef with prototype proto and target (AddToKeptObjects ( target ) too). |
-| 268 | `WeakRefDeref` | leaf | 1 | WeakRefDeref of v (AddToKeptObjects of a live target): the target, or undefined once it died. TypeError "WeakRef object expected" for anything else. |
-| 269 | `FinalizationRegistryCreate` | leaf | 2 | A new FinalizationRegistry with prototype proto and cleanupCallback. |
-| 270 | `ThisFinalizationRegistry` | leaf | 1 | v if it is a FinalizationRegistry, else TypeError "FinalizationRegistry object expected". |
-| 271 | `FinalizationRegistryRegister` | leaf | 4 | Appends a cell (token undefined for none). |
-| 272 | `FinalizationRegistryUnregister` | leaf | 2 | Removes the cells registered with token; whether there were any. |
-| 273 | `FinalizationRegistryNextDead` | leaf | 1 | The index of the first cell whose target died, or -1. |
-| 274 | `FinalizationRegistryTake` | leaf | 2 | The held value of dead cell i, removing the cell. |
-| 275 | `FinalizationRegistrySetQueued` | leaf | 2 | Marks whether a cleanup job for r is queued. |
-| 276 | `DisposableStackCreate` | leaf | 2 | A new DisposableStack (isAsync false) or AsyncDisposableStack with prototype proto: slot 0 isAsync, 1 state 0 (pending), 2 a new empty Array of resources. |
-| 277 | `ThisDisposableStack` | leaf | 2 | v if it is a DisposableStack (isAsync false) or an AsyncDisposableStack, else TypeError "DisposableStack object expected" / "AsyncDisposableStack object expected". |
-| 278 | `TextCodecCreate` | leaf | 2 | A new TextEncoder (flags 0) or TextDecoder (flags 1 \| fatal 2 \| ignoreBOM 4). |
-| 279 | `TextCodecFlags` | leaf | 2 | The flags of v, a TextDecoder (decoder) or a TextEncoder; else TypeError. |
-| 280 | `IsBufferSource` | leaf | 1 | Whether v is an ArrayBuffer, a typed array or a DataView. |
-| 281 | `Utf8Encode` | leaf | 4 | buffer undefined: a new Uint8Array of the UTF-8 of s (lone surrogates as U+FFFD). Else encodeInto into bytes offset..offset + length of the ArrayBuffer buffer: { read, written }. |
-| 282 | `Utf8Decode` | leaf | 5 | The decoder's output for bytes offset..offset + length (length -1: to the end) of the ArrayBuffer buffer (none if undefined, detached or out of range), keeping an incomplete sequence for the next call if stream; undefined for a fatal error. |
-| 283 | `JsonParse` | leaf | 2 | JSON.parse of text without a reviver; qjs's SyntaxError for invalid JSON. With withSource, an Array [value, record] where record is the JSON Parse Record tree for the reviver's source text access: [value, source, elements, entries]. |
-| 284 | `JsonRawJSON` | leaf | 1 | JSON.rawJSON's work after ToString: a frozen, null-prototype RawJSON object with the own property rawJSON = text; SyntaxError "invalid rawJSON string" unless text is a JSON primitive without leading or trailing whitespace. |
-| 285 | `IsRawJSON` | leaf | 1 | Whether v has [[IsRawJSON]] (a JSON.rawJSON object). |
-| 286 | `JsonStringifyFast` | leaf | 2 | JSON.stringify(v, undefined, space) with gap already computed, for plain data: the string, undefined for an undefined result, or null when the value needs the full algorithm (accessors, toJSON, wrappers, exotic objects; nothing observable happened). TypeError "circular reference" and RangeError "Maximum call stack size exceeded" are final. |
-| 287 | `JsonStringifyFastAt` | leaf | 4 | JsonStringifyFast for an object the full algorithm reached, after its toJSON and replacer (its own toJSON is not looked at again), nested in the objects of the algorithm's `stack` (a cycle back to one throws; they set the indentation), with an array replacer's PropertyList or undefined: the string, or null when it is not plain data. |
-| 288 | `JsonQuote` | leaf | 1 | QuoteJSONString ( value ), 25.5.2.3. |
-| 289 | `CreateDataProperty` | reentrant | 3 | CreateDataProperty ( O, P, V ): false if refused. |
-| 290 | `IsBigInt` | leaf | 1 |  |
-| 291 | `ToBigIntPrimitive` | leaf | 1 | ToBigInt of a primitive: TypeError for undefined, null, numbers and symbols; SyntaxError for a bad string. |
-| 292 | `NumberToBigInt` | leaf | 1 | NumberToBigInt ( number ), 21.2.1.1.1: RangeError unless integral. |
-| 293 | `BigIntToString` | leaf | 2 | The digits of a BigInt in radix 2..36. |
-| 294 | `BigIntAsIntN` | leaf | 2 | BigInt.asIntN on an index and a BigInt. |
-| 295 | `BigIntAsUintN` | leaf | 2 | BigInt.asUintN on an index and a BigInt. |
-| 296 | `BigIntToNumber` | leaf | 1 | The Number value of a BigInt (rounded to nearest). |
-| 297 | `IsRegExpObject` | leaf | 1 | Whether v is a RegExp object (has [[RegExpMatcher]]). |
-| 298 | `RegExpCreate` | leaf | 3 | RegExpAlloc + RegExpInitialize after the ToStrings: a new RegExp with prototype proto (%RegExp.prototype% for undefined) and lastIndex 0. qjs's SyntaxError for a bad pattern or flags. Regex literals compile to this. The pattern may be a RegExp object instead of its source: with the same flags the new one shares its program. |
-| 299 | `RegExpSource` | leaf | 1 | [[OriginalSource]] of a RegExp object. |
-| 300 | `RegExpFlags` | leaf | 1 | [[OriginalFlags]] of a RegExp object, in canonical order. |
-| 301 | `RegExpHasFlag` | leaf | 2 | Whether a RegExp object has the flag letter `flag`. |
-| 302 | `RegExpEscapedSource` | leaf | 1 | EscapeRegExpPattern of [[OriginalSource]] (`(?:)` when empty). |
-| 303 | `RegExpExecRaw` | leaf | 4 | RegExpBuiltinExec ( R, S ) once lastIndex is Get(R, "lastIndex") as a Number (ToLength is applied here): the match array or null, and lastIndex updated for g and y. Pass undefined as state: when the fuel runs out mid-match the interpreter suspends here and keeps the matcher's state in that argument. InternalError "out of memory in regexp execution" if the backtracking stack overflows. |
-| 304 | `RegExpTestRaw` | leaf | 4 | RegExpExecRaw without the match array: whether it matched (lastIndex is updated the same way). Suspendable like RegExpExecRaw. |
-| 305 | `RegExpExecOwn` | leaf | 4 | RegExpExec ( R, S ) when its lookups read only data: R is a RegExp without an own `exec`, whose prototype is %RegExp.prototype% with the original `exec`, and whose own lastIndex is a Number. Then the match array or null (with `test`, true or false), lastIndex updated; else undefined, with nothing done. Suspendable like RegExpExecRaw (pass undefined as state). |
-| 306 | `IsOriginalRegExpExec` | leaf | 1 | Whether v is the original RegExp.prototype.exec (the installed builtin). |
-| 307 | `CreateRegExpStringIterator` | leaf | 4 | A RegExp String Iterator (CreateRegExpStringIterator, 22.2.9.1). |
-| 308 | `RegExpStringIteratorSlot` | leaf | 2 | Slot i of a RegExp String Iterator: 0 the regexp, 1 the string, 2 global, 3 unicode, 4 done. TypeError "RegExp String Iterator object expected" for anything else. |
-| 309 | `RegExpStringIteratorFinish` | leaf | 1 | Marks a RegExp String Iterator done. |
-| 310 | `RegExpEscapeString` | leaf | 1 | RegExp.escape of a string (EncodeForRegExpEscape, qjs's lowercase hex). |
-| 311 | `IsPristineRegExp` | leaf | 1 | Whether v is a RegExp whose protocol lookups (exec, flags and the flag getters, constructor, Symbol.species, Symbol.match, lastIndex) are all original data, so that skipping them is unobservable. |
-| 312 | `RegExpSplitRaw` | leaf | 4 | RegExp.prototype[Symbol.split] of a pristine RegExp on a non-empty string with 0 < lim: the result array. Suspendable like RegExpExecRaw (pass undefined as state). |
-| 313 | `RegExpReplaceRaw` | leaf | 4 | RegExp.prototype[Symbol.replace] of a pristine global RegExp with a string replacement template: the result, and lastIndex 0. Suspendable like RegExpExecRaw. |
-| 314 | `IsDenseArray` | leaf | 1 | Whether v is an Array whose elements 0 .. length-1 are all present in its dense store (no holes): reading them with Get then runs no user code. |
-| 315 | `AllNumbers` | leaf | 1 | Whether every element of a dense array (no holes) is a Number. |
-| 316 | `AllCodePoints` | leaf | 1 | Whether every element of a dense array is an integral Number in [0, 0x10FFFF]. |
-| 317 | `InstallMethod` | leaf | 4 | Defines f as a method of the object at the dotted path `target` (from the global object): writable, configurable, not enumerable, with `name` = key and `length`. The key is a string or a symbol (`[Symbol.iterator]` paths). |
-| 318 | `InstallConstructor` | leaf | 5 | `@constructor`: defines f as the global constructor `key` (writable, configurable, not enumerable) and sets its `name` and `length`; with a parent (a dotted path), f's [[Prototype]] is the parent constructor. Its statics follow, then InstallPrototype. |
-| 319 | `InstallPrototype` | leaf | 3 | The `prototype` of the constructor `key`, installed after its statics (qjs's order): the realm's intrinsic prototype for that name if there is one, else a new object inheriting from the parent's prototype (or Object.prototype). Sets `f.prototype`. |
-| 320 | `InstallPrototypeConstructor` | leaf | 1 | `prototype.constructor` of the constructor `key`, installed among the prototype's methods where qjs's order puts it. |
-| 321 | `InstallAccessor` | leaf | 4 | `@getter`/`@setter`: one half of an accessor (configurable, not enumerable). |
-| 322 | `InstallValue` | leaf | 4 | `@value`: a data property with `attrs` (writable 1, enumerable 2, configurable 4). |
-| 323 | `InstallIntrinsic` | leaf | 2 | Registers f so that privileged code can call it as %name(...). |
-| 324 | `MarkNative` | leaf | 2 | Makes the builtin f native builtin `index` of the generated table: with native builtins on, its calls run the Rust state machine. |
-| 325 | `MarkFast` | leaf | 1 | Gives the builtin f its leaf fast path (`@fast`): with native builtins on, a call first tries the Rust function of the same name in builtins/fast.rs. |
-| 326 | `NsOp` | leaf | 4 | Internal method op (builtins/module.ts ModuleOp) of the module namespace whose proxy target is target, on key: 0 [[Get]] (a symbol key: the target's; ReferenceError in a binding's TDZ), 1 [[GetOwnProperty]] as a descriptor object or undefined, 2 [[DefineOwnProperty]] with descriptor object desc (its own fields), 3 [[OwnPropertyKeys]] as a new array. For import(): 4 the VM's async host function for imports or undefined, 5 the linked module record of key target (an Error if none), 6 the namespace of module record target, 7 the reaction that finishes an import. |
-| 327 | `ArraySpeciesCreate` | builtin (JS) | 2 |  |
-| 328 | `ArrayConstructor` | builtin (JS) | 0 + rest |  |
-| 329 | `ArraySpecies` | builtin (JS) | 0 |  |
-| 330 | `FindViaPredicate` | builtin (JS) | 6 |  |
-| 331 | `EveryOrSome` | builtin (JS) | 4 |  |
-| 332 | `SortList` | builtin (JS) | 2 |  |
-| 333 | `CollectPresent` | builtin (JS) | 3 |  |
-| 334 | `ArraySetLength` | builtin (JS) | 3 |  |
-| 335 | `AsyncGeneratorStep` | builtin (JS) | 3 |  |
-| 336 | `AsyncGeneratorAwaitReturnFulfilled` | builtin (JS) | 1 |  |
-| 337 | `AsyncGeneratorAwaitReturnRejected` | builtin (JS) | 1 |  |
-| 338 | `GetAsyncIterator` | builtin (JS) | 1 |  |
-| 339 | `AsyncIteratorReturnMethod` | builtin (JS) | 1 |  |
-| 340 | `AsyncIteratorCloseThrow` | builtin (JS) | 1 |  |
-| 341 | `AsyncFromSyncIteratorUnwrap` | builtin (JS) | 1 |  |
-| 342 | `AsyncFromSyncIteratorCloseThrow` | builtin (JS) | 1 |  |
-| 343 | `ToBigInt` | builtin (JS) | 1 |  |
-| 344 | `GetSite` | builtin (JS) | 2 |  |
-| 345 | `ToPrimitive` | builtin (JS) | 2 |  |
-| 346 | `ToNumber` | builtin (JS) | 1 |  |
-| 347 | `ToString` | builtin (JS) | 1 |  |
-| 348 | `LengthOfArrayLike` | builtin (JS) | 1 |  |
-| 349 | `ToPropertyKey` | builtin (JS) | 1 |  |
-| 350 | `GetPrototypeFromConstructorSlow` | builtin (JS) | 2 |  |
-| 351 | `ToNumeric` | builtin (JS) | 1 |  |
-| 352 | `DatePrototypeValueOf` | builtin (JS) | 0 |  |
-| 353 | `DatePrototypeToISOString` | builtin (JS) | 0 |  |
-| 354 | `DatePrototypeToJSON` | builtin (JS) | 1 |  |
-| 355 | `DatePrototypeToPrimitive` | builtin (JS) | 1 |  |
-| 356 | `DecoratorStart` | builtin (JS) | 2 |  |
-| 357 | `ApplyDecorators` | builtin (JS) | 6 |  |
-| 358 | `DecoratorRunInits` | builtin (JS) | 3 |  |
-| 359 | `DecoratorRunExtras` | builtin (JS) | 3 |  |
-| 360 | `DecoratorAddInitializer` | builtin (JS) | 1 |  |
-| 361 | `DecoratorAccessGet` | builtin (JS) | 1 |  |
-| 362 | `DecoratorAccessSet` | builtin (JS) | 2 |  |
-| 363 | `DecoratorAccessHas` | builtin (JS) | 1 |  |
-| 364 | `AsyncDisposeFulfilled` | builtin (JS) | 1 |  |
-| 365 | `AsyncDisposeRejected` | builtin (JS) | 1 |  |
-| 366 | `UsingCreate` | builtin (JS) | 0 |  |
-| 367 | `UsingAdd` | builtin (JS) | 2 |  |
-| 368 | `AwaitUsingAdd` | builtin (JS) | 2 |  |
-| 369 | `UsingDisposeError` | builtin (JS) | 2 |  |
-| 370 | `UsingDispose` | builtin (JS) | 1 |  |
-| 371 | `UsingDisposeStep` | builtin (JS) | 1 |  |
-| 372 | `UsingAwaitValue` | builtin (JS) | 1 |  |
-| 373 | `CallPrepareStackTrace` | builtin (JS) | 4 |  |
-| 374 | `ThrowWithStack` | builtin (JS) | 1 |  |
-| 375 | `MicrotaskJob` | builtin (JS) | 1 |  |
-| 376 | `FromAsyncFulfilled` | builtin (JS) | 1 |  |
-| 377 | `FromAsyncRejected` | builtin (JS) | 1 |  |
-| 378 | `InstanceofOperator` | builtin (JS) | 2 |  |
-| 379 | `ClassHeritage` | builtin (JS) | 1 |  |
-| 380 | `ThrowTypeError` | builtin (JS) | 1 |  |
-| 381 | `FunctionPrototypeBehavior` | builtin (JS) | 0 |  |
-| 382 | `AsyncAwait` | builtin (JS) | 2 |  |
-| 383 | `AsyncFunctionReturn` | builtin (JS) | 2 |  |
-| 384 | `GeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
-| 385 | `AsyncGeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
-| 386 | `AsyncFunctionConstructor` | builtin (JS) | 0 + rest |  |
-| 387 | `DynamicImport` | builtin (JS) | 2 |  |
-| 388 | `GetIterator` | builtin (JS) | 1 |  |
-| 389 | `IteratorClose` | builtin (JS) | 1 |  |
-| 390 | `IteratorCloseThrow` | builtin (JS) | 1 |  |
-| 391 | `IteratorRest` | builtin (JS) | 2 |  |
-| 392 | `ArrayPrototypeValues` | builtin (JS) | 0 |  |
-| 393 | `ArrayIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 394 | `StringPrototypeIterator` | builtin (JS) | 0 |  |
-| 395 | `StringIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 396 | `SerializeJSONProperty` | builtin (JS) | 7 |  |
-| 397 | `JSONStackIncludes` | builtin (JS) | 2 |  |
-| 398 | `JSONJoin` | builtin (JS) | 7 |  |
-| 399 | `SerializeJSONObject` | builtin (JS) | 6 |  |
-| 400 | `SerializeJSONArray` | builtin (JS) | 6 |  |
-| 401 | `AddEntriesFromIterable` | builtin (JS) | 3 |  |
-| 402 | `MapPrototypeSet` | builtin (JS) | 2 |  |
-| 403 | `MapIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 404 | `ModuleOp` | builtin (JS) | 3 |  |
-| 405 | `ResolvePromise` | builtin (JS) | 2 |  |
-| 406 | `PromiseResolveFunction` | builtin (JS) | 1 |  |
-| 407 | `PromiseRejectFunction` | builtin (JS) | 1 |  |
-| 408 | `GetCapabilitiesExecutor` | builtin (JS) | 2 |  |
-| 409 | `PromiseReactionJob` | builtin (JS) | 4 |  |
-| 410 | `PromiseResolveThenableJob` | builtin (JS) | 3 |  |
-| 411 | `PromiseConstructor` | builtin (JS) | 1 |  |
-| 412 | `PromiseSpecies` | builtin (JS) | 0 |  |
-| 413 | `PromiseStaticResolve` | builtin (JS) | 1 |  |
-| 414 | `PromiseAllResolveElement` | builtin (JS) | 1 |  |
-| 415 | `PromiseAllSettledResolveElement` | builtin (JS) | 1 |  |
-| 416 | `PromiseAllSettledRejectElement` | builtin (JS) | 1 |  |
-| 417 | `PromiseAnyRejectElement` | builtin (JS) | 1 |  |
-| 418 | `PromisePrototypeThen` | builtin (JS) | 2 |  |
-| 419 | `PromiseThenFinally` | builtin (JS) | 1 |  |
-| 420 | `PromiseCatchFinally` | builtin (JS) | 1 |  |
-| 421 | `PromiseValueThunk` | builtin (JS) | 0 |  |
-| 422 | `PromiseThrower` | builtin (JS) | 0 |  |
-| 423 | `HostCallSettle` | builtin (JS) | 3 |  |
-| 424 | `ProxyRevokeFunction` | builtin (JS) | 0 |  |
-| 425 | `ProxyGetPrototypeOf` | builtin (JS) | 1 |  |
-| 426 | `ProxySetPrototypeOf` | builtin (JS) | 2 |  |
-| 427 | `ProxyIsExtensible` | builtin (JS) | 1 |  |
-| 428 | `ProxyPreventExtensions` | builtin (JS) | 1 |  |
-| 429 | `ProxyGetOwnPropertyDescriptorObject` | builtin (JS) | 2 |  |
-| 430 | `ProxyHasOwnProperty` | builtin (JS) | 2 |  |
-| 431 | `ProxyOwnPropertyAttributes` | builtin (JS) | 2 |  |
-| 432 | `ProxyDefineOwnPropertyFromRecord` | builtin (JS) | 3 |  |
-| 433 | `ProxyDefineDataPropertyOrThrow` | builtin (JS) | 4 |  |
-| 434 | `ProxyCreateDataProperty` | builtin (JS) | 3 |  |
-| 435 | `ProxyCreateDataPropertyOrThrow` | builtin (JS) | 3 |  |
-| 436 | `ProxyHas` | builtin (JS) | 2 |  |
-| 437 | `ProxyGet` | builtin (JS) | 3 |  |
-| 438 | `ProxySet` | builtin (JS) | 4 |  |
-| 439 | `ProxySetOrThrow` | builtin (JS) | 4 |  |
-| 440 | `ProxySetOnReceiver` | builtin (JS) | 3 |  |
-| 441 | `ProxyDeleteProperty` | builtin (JS) | 2 |  |
-| 442 | `ProxyDeletePropertyOrThrow` | builtin (JS) | 2 |  |
-| 443 | `ProxyOwnPropertyKeys` | builtin (JS) | 2 |  |
-| 444 | `ProxyCall` | builtin (JS) | 3 |  |
-| 445 | `ProxyConstruct` | builtin (JS) | 3 |  |
-| 446 | `OrdinaryConstructSlow` | builtin (JS) | 3 |  |
-| 447 | `ProxySetIntegrityLevel` | builtin (JS) | 2 |  |
-| 448 | `ProxyTestIntegrityLevel` | builtin (JS) | 2 |  |
-| 449 | `ForInStep` | builtin (JS) | 1 |  |
-| 450 | `RegExpSpecies` | builtin (JS) | 0 |  |
-| 451 | `RegExpPrototypeHasIndices` | builtin (JS) | 0 |  |
-| 452 | `RegExpPrototypeGlobal` | builtin (JS) | 0 |  |
-| 453 | `RegExpPrototypeIgnoreCase` | builtin (JS) | 0 |  |
-| 454 | `RegExpPrototypeMultiline` | builtin (JS) | 0 |  |
-| 455 | `RegExpPrototypeDotAll` | builtin (JS) | 0 |  |
-| 456 | `RegExpPrototypeUnicode` | builtin (JS) | 0 |  |
-| 457 | `RegExpPrototypeUnicodeSets` | builtin (JS) | 0 |  |
-| 458 | `RegExpPrototypeSticky` | builtin (JS) | 0 |  |
-| 459 | `RegExpPrototypeFlags` | builtin (JS) | 0 |  |
-| 460 | `RegExpPrototypeExec` | builtin (JS) | 1 |  |
-| 461 | `RegExpPrototypeMatch` | builtin (JS) | 1 |  |
-| 462 | `SetPrototypeAdd` | builtin (JS) | 1 |  |
-| 463 | `SetIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 464 | `ArraySpread` | builtin (JS) | 2 |  |
-| 465 | `CopyDataProperties` | builtin (JS) | 2 |  |
-| 466 | `CopyDataPropertiesExcluding` | builtin (JS) | 2 |  |
-| 467 | `TypedArraySetElementSlow` | builtin (JS) | 3 |  |
-| 468 | `FinalizationRegistryCleanupJob` | builtin (JS) | 1 |  |
+| 139 | `StrSplitUnits` | leaf | 2 | split("")'s array: the first n (an integer, at most the length) code units of s as strings. |
+| 140 | `SortPrimitives` | leaf | 1 | Sorts the dense array `list` in place by SortCompare without a comparefn (undefined last, then ToString order; stable) if every element is a primitive other than a symbol. Returns false, leaving it unchanged, otherwise. |
+| 141 | `SortStart` | leaf | 1 | The state of a stable bottom-up merge sort of the dense array `list` (made by SortList, never seen by user code) by SortCompare: its undefined elements move to the end of the list (they sort last and are never compared), the others into the state. |
+| 142 | `SortStep` | leaf | 2 | Places the pending comparison's element by its result v, a Number (the right one if v > 0), then merges on to the next comparison: true if there is one (SortOperand reads it), false once the list is sorted (written back into it). |
+| 143 | `SortCompareCall` | reentrant | 2 | Calls `comparefn(left, right)` (SortOperand) with `this` undefined for the pending comparison of `st` and returns its result, for SortStep. Where comparefn is a plain closure, its results that are Numbers go to SortStep in place and the next comparison runs in the same frame (EachDense's mode 9): the result returned is then the first that is not a Number, or a Number once the list is sorted (SortStep is false from then on). |
+| 144 | `SortOperand` | leaf | 2 | The left (0) or right (1) value of the pending comparison of SortStep. |
+| 145 | `ArraySpliceDense` | leaf | 4 | Splice's element moves in one step on a plain dense Array (no holes, default attributes, extensible, writable length, no index properties on the prototype chain): o[start .. start + deleteCount) becomes itemCount undefined slots and `length` follows. False, with nothing changed, for any other object. |
+| 146 | `ArrayCanPopDense` | leaf | 1 | Whether `ArrayPopDense(o)` applies: an Array with only dense elements, a writable length, its last element present and no index properties on its prototype chain, where pop's Get, DeletePropertyOrThrow and Set observe nothing else. |
+| 147 | `ArrayPopDense` | leaf | 1 | Array.prototype.pop of an array `ArrayCanPopDense` accepts. |
+| 148 | `ArrayFillDense` | leaf | 4 | fill's Sets on an Array while each is a plain store (an existing dense element, or an append or hole fill of an extensible Array without index properties on its prototype chain), from k up to fin: the index the general loop continues from. |
+| 149 | `ArrayPushDense` | leaf | 2 | push(v)'s Set and length update in one step when the Set is a plain append to the Array `o` (extensible, writable length, no holes at its end, no index properties on its prototype chain). The new length, or -1 with nothing changed. |
+| 150 | `ArraySearchDense` | leaf | 5 | The search loops of indexOf (mode 0: `from` up to len, strict equality), lastIndexOf (1: `from` down to 0) and includes (2: up to len, SameValueZero) over an Array whose elements in the range are all present in dense storage, where HasProperty and Get observe nothing: the index found or -1. -2, for the general loop, for anything else (a hole, a shorter array, another object). |
+| 151 | `ArraySliceDense` | leaf | 4 | slice's copy loop: `a[0 .. fin - k) = o[k .. fin)` when every element of `o` in the range is present in dense storage and `a` is an extensible Array without index properties (a fresh ArraySpeciesCreate result), so HasProperty, Get and CreateDataPropertyOrThrow observe nothing. False, with nothing changed, otherwise. |
+| 152 | `EachDense` | reentrant | 7 | The dense part of the loops of the callback builtins. From `k`, while `o` is an Array whose element k is present in its dense store (so HasProperty and Get observe nothing), calls `f(o[k], k, o)` with `thisArg` and completes the step by `mode`: - 0 forEach; - 1 map: CreateDataPropertyOrThrow(a, k, result); - 2 filter: for a truthy result, CreateDataPropertyOrThrow(a, to, o[k]), with `to` the length of `a`, a fresh Array (the receiver's species is plain); - 3 some, 4 every: a truthy (some) or falsy (every) result decides; - 5 find: a truthy result decides, and o[k] goes to element 0 of the Array `a`; - 6 findIndex: a truthy result decides; - 7 reduce: calls `f(acc, o[k], k, o)` with `this` undefined; the accumulator starts as `thisArg`, and each result goes to element 0 of the Array `a` (so `a` holds the accumulator once the returned k is past the starting one); - 8 Array.from of an array-like: calls `f(o[k], k)` and does CreateDataPropertyOrThrow(a, k, result); `o` is any ordinary object (or array or function) whose element k, along its prototype chain, is a data property or absent (undefined), so Get observes nothing; - 9 sort with a comparator, for SortCompareCall only (its result is not a k). One frame for `f`, entered again per element. Returns the k the builtin's own loop goes on from (`len`: done; `k` itself when `f` is not a plain closure or `a` is not as required), or -1 - k when the result at k decided. |
+| 153 | `ArrayJoinDense` | leaf | 3 | join over o[0 .. len) when every element is present in dense storage and a primitive other than a symbol (ToString runs no user code): the string, or undefined for the general loop. |
+| 154 | `EnumerableOwnDataProperties` | leaf | 2 | EnumerableOwnProperties ( o, kind ) for kind 1 (values) and 2 (entries) in one step when no enumerable string-keyed own property is an accessor and `o` is not exotic (no Proxy): the array, or undefined for the general loop. |
+| 155 | `ObjectFromEntriesDense` | leaf | 1 | Object.fromEntries ( iterable ) in one step when iterating `iterable` runs no user code (an Array with the original iteration) and each element is an object whose "0" and "1" are present dense elements, "0" a string (ToPropertyKey runs no user code): the new object, or undefined for the general loop. |
+| 156 | `TypedArraySetFromDense` | leaf | 2 | Writes values[0 .. length) into the typed array `o` (at least that long) when `values` is an Array whose elements are all present in dense storage and primitives of `o`'s content type (ToNumber / ToBigInt run no user code). False, with nothing written, otherwise. |
+| 157 | `StrLocaleCompare` | leaf | 2 | localeCompare without Intl (as qjs): the difference of the first differing code points, else -1, 0 or 1 by length. |
+| 158 | `StrCharCodeAt` | leaf | 2 | The code unit at i as a Number, NaN out of range. |
+| 159 | `StrCodePointAt` | leaf | 2 | The code point at i (a surrogate pair combined), undefined out of range. |
+| 160 | `StrSubstring` | leaf | 3 | s[start .. end) in code units; the indexes are integers, clamped by the caller. |
+| 161 | `StrIndexOf` | leaf | 3 | The first index ≥ from where search occurs, or -1. |
+| 162 | `StrLastIndexOf` | leaf | 3 | The last index ≤ from where search occurs, or -1. |
+| 163 | `StrToCase` | leaf | 2 | Full Unicode upper- or lowercase (SpecialCasing, Final_Sigma; no locales). |
+| 164 | `StrTrim` | leaf | 2 | Trims WhiteSpace and LineTerminators: where 0 both ends, 1 start, 2 end. |
+| 165 | `StrIsWellFormed` | leaf | 1 | IsStringWellFormedUnicode. |
+| 166 | `StrToWellFormed` | leaf | 1 | Lone surrogates replaced by U+FFFD. |
+| 167 | `StrRepeat` | leaf | 2 | s repeated n times (an integer ≥ 0; RangeError past the string length limit). |
+| 168 | `StrPad` | leaf | 4 | s padded to its length + fillLen with the non-empty filler cycled (undefined: spaces), before s or after it (generated builtins only). |
+| 169 | `StrFromCodeUnits` | leaf | 1 | A string of the code units ToUint16(n) of the Numbers in a dense array. |
+| 170 | `StrFromCodePoints` | leaf | 1 | A string of the (valid) code points in a dense array. |
+| 171 | `StrNormalize` | leaf | 2 | String.prototype.normalize for form 0 NFC, 1 NFD, 2 NFKC, 3 NFKD: the normalized string; undefined only when djs is built without the `unicode-normalization` feature and the string would need its tables. |
+| 172 | `NewSymbol` | leaf | 1 | A new symbol; the description is a string or undefined. |
+| 173 | `SymbolDescription` | leaf | 1 | [[Description]] of a symbol: a string or undefined. |
+| 174 | `SymbolFor` | leaf | 1 | Symbol.for's GlobalSymbolRegistry lookup or insertion. |
+| 175 | `SymbolKeyFor` | leaf | 1 | Symbol.keyFor's registry lookup: the key, or undefined. |
+| 176 | `NumberToString` | leaf | 2 | Number::toString ( x, radix ) for an integral radix (RangeError outside 2..36), Number.prototype.toString. |
+| 177 | `NumberToFixed` | leaf | 2 | Number.prototype.toFixed after ToIntegerOrInfinity(fractionDigits). |
+| 178 | `NumberToExponential` | leaf | 2 | Number.prototype.toExponential; digits is undefined or an integral Number. |
+| 179 | `NumberToPrecision` | leaf | 2 | Number.prototype.toPrecision; precision is undefined or an integral Number. |
+| 180 | `StringParseFloat` | leaf | 1 | The global parseFloat after ToString. |
+| 181 | `StringParseInt` | leaf | 2 | The global parseInt after ToString; radix is ToInt32(radix). |
+| 182 | `UriEncode` | leaf | 2 | Encode ( string, extraUnescaped ), 19.2.6.5, after ToString: encodeURI keeps the reserved characters (`component` false), encodeURIComponent escapes them. URIError for a lone surrogate. |
+| 183 | `UriDecode` | leaf | 2 | Decode ( string, preserveEscapeSet ), 19.2.6.6, after ToString: decodeURI keeps the escapes of reserved characters (`component` false). URIError for a malformed escape or UTF-8 sequence. |
+| 184 | `StrEscape` | leaf | 1 | escape ( string ), B.2.1.1, after ToString. |
+| 185 | `StrUnescape` | leaf | 1 | unescape ( string ), B.2.1.2, after ToString. |
+| 186 | `CompileEval` | leaf | 1 | PerformEval's parse (19.2.1.1) for indirect eval: the source as a Script closure, to be called with `this` = the global object. SyntaxError for invalid source. Charges fuel per source byte. |
+| 187 | `CompileFunction` | leaf | 3 | CreateDynamicFunction's parse (20.2.1.1.1): `kind` 0 function, 1 generator, 2 async, 3 async generator; `params` joined with ","; a Script closure whose call returns the new function. SyntaxError for invalid source. Charges fuel per source byte. |
+| 188 | `GlobalObject` | leaf | 0 | The realm's global object. |
+| 189 | `EnqueueMicrotask` | leaf | 1 | Queues the job MicrotaskJob(callback) (queueMicrotask). |
+| 190 | `NumberToInt32` | leaf | 1 | ToInt32 of a number. |
+| 191 | `NumberToUint32` | leaf | 1 | ToUint32 of a number, as an f64. |
+| 192 | `F64Abs` | leaf | 1 |  |
+| 193 | `F64Acos` | leaf | 1 |  |
+| 194 | `F64Acosh` | leaf | 1 |  |
+| 195 | `F64Asin` | leaf | 1 |  |
+| 196 | `F64Asinh` | leaf | 1 |  |
+| 197 | `F64Atan` | leaf | 1 |  |
+| 198 | `F64Atanh` | leaf | 1 |  |
+| 199 | `F64Atan2` | leaf | 2 |  |
+| 200 | `F64Cbrt` | leaf | 1 |  |
+| 201 | `F64Hypot` | leaf | 2 |  |
+| 202 | `F64Ceil` | leaf | 1 |  |
+| 203 | `F64Clz32` | leaf | 1 | Math.clz32 of a number (ToUint32 inside). |
+| 204 | `F64Cos` | leaf | 1 |  |
+| 205 | `F64Cosh` | leaf | 1 |  |
+| 206 | `F64Exp` | leaf | 1 |  |
+| 207 | `F64Expm1` | leaf | 1 |  |
+| 208 | `F64Floor` | leaf | 1 |  |
+| 209 | `F64Fround` | leaf | 1 | Rounds to the nearest f32. |
+| 210 | `F64F16round` | leaf | 1 | Rounds to the nearest binary16 value (Math.f16round). |
+| 211 | `F64SumPrecise` | leaf | 1 | The exactly rounded sum of the Numbers of the dense Array list (Math.sumPrecise). |
+| 212 | `F64Imul` | leaf | 2 | Math.imul of two numbers (ToUint32 inside). |
+| 213 | `F64Log` | leaf | 1 |  |
+| 214 | `F64Log1p` | leaf | 1 |  |
+| 215 | `F64Log10` | leaf | 1 |  |
+| 216 | `F64Log2` | leaf | 1 |  |
+| 217 | `F64Round` | leaf | 1 | Math.round: half up, -0 kept. |
+| 218 | `F64Sign` | leaf | 1 |  |
+| 219 | `F64Sin` | leaf | 1 |  |
+| 220 | `F64Sinh` | leaf | 1 |  |
+| 221 | `F64Sqrt` | leaf | 1 |  |
+| 222 | `F64Tan` | leaf | 1 |  |
+| 223 | `F64Tanh` | leaf | 1 |  |
+| 224 | `F64Trunc` | leaf | 1 |  |
+| 225 | `MathRandom` | leaf | 0 | The next number in [0, 1) of the realm's generator (xorshift128+, seeded by the host). |
+| 226 | `CreateArrayIterator` | leaf | 2 | A new Array Iterator over o (kind 0: keys, 1: values, 2: entries), 23.1.5.1. |
+| 227 | `ArrayIteratorTarget` | leaf | 1 | The object an Array Iterator iterates, or undefined once it is exhausted. TypeError "Array Iterator object expected" if it is not an Array Iterator. |
+| 228 | `ArrayIteratorIndex` | leaf | 1 | The next index of an Array Iterator. |
+| 229 | `ArrayIteratorSetIndex` | leaf | 2 |  |
+| 230 | `ArrayIteratorFinish` | leaf | 1 | Marks an Array Iterator exhausted (its target becomes undefined). |
+| 231 | `ArrayIteratorKind` | leaf | 1 | The kind of an Array Iterator (0: keys, 1: values, 2: entries). |
+| 232 | `CreateStringIterator` | leaf | 1 | A String Iterator over s (CreateStringIterator, 22.1.5.1): an Array Iterator object of kind 3 with %StringIteratorPrototype%; ArrayIteratorIndex/SetIndex/Finish apply. |
+| 233 | `StringIteratorTarget` | leaf | 1 | The string a String Iterator iterates, or undefined once it is exhausted. TypeError "String Iterator object expected" otherwise. |
+| 234 | `StrCodePointString` | leaf | 2 | The code point at index i of s as a string (one or two code units). |
+| 235 | `HasOriginalIteration` | leaf | 1 | Whether v is an Array or a string whose iteration is the original Symbol.iterator method and `next` (data properties only): iterating it then equals reading it directly. |
+| 236 | `IteratorFastReady` | leaf | 2 | Whether the next step of `iterator` with `next` gives a value without running user code: `next` is the original one of an Array or String Iterator and the value is at hand. Then `IteratorFastValue` returns it; otherwise call `next`. |
+| 237 | `IteratorFastValue` | leaf | 2 | The next value of an iterator `IteratorFastReady` accepts (it advances). |
+| 238 | `IteratorFastDrain` | leaf | 4 | The values `IteratorFastValue` would give one by one for a keys or values Array Iterator, or the original `next` of a Map or Set Iterator would give, stored with CreateDataPropertyOrThrow into the Array `arr` at n, n + 1, ... in one step, while they are plain dense stores: the next n. Stops before a value only `next` can read (a hole), at the end (the next step finishes the iterator) and where a store is not plain; gives n back unchanged for anything else. |
+| 239 | `CreateIterResultObject` | leaf | 2 | CreateIterResultObject ( value, done ), 7.4.14. |
+| 240 | `CreateArrayFromPair` | leaf | 2 | A new Array [a, b]. |
+| 241 | `PromiseCreate` | leaf | 1 | A new pending Promise with prototype proto. |
+| 242 | `IsPromise` | leaf | 1 | Whether v is a Promise object (has [[PromiseState]]). |
+| 243 | `IntrinsicPromise` | leaf | 0 | The realm's %Promise% constructor. |
+| 244 | `PromiseState` | leaf | 1 | [[PromiseState]]: a `PromiseStates` member. |
+| 245 | `PromiseResult` | leaf | 1 | [[PromiseResult]]. |
+| 246 | `FulfillPromise` | leaf | 2 | FulfillPromise ( promise, value ), 27.2.1.4: reactions become jobs. No-op unless pending. |
+| 247 | `RejectPromise` | leaf | 2 | RejectPromise ( promise, reason ), 27.2.1.7, with the rejection tracker. No-op unless pending. |
+| 248 | `PromiseClaimResolve` | leaf | 1 | Sets the [[AlreadyResolved]] of p's own resolving functions (and internal capability); false if it was already set. |
+| 249 | `PerformPromiseThen` | leaf | 4 | PerformPromiseThen ( promise, onFulfilled, onRejected, resultCapability ), 27.2.5.4.1, without the result: handlers that are not callable count as empty. |
+| 250 | `PromiseCombinatorRun` | leaf | 5 | The elements of PerformPromiseCombinator (Promise.all kind 0, allSettled 1, any 2, race 3) that an Array values iterator gives without user code (as `IteratorFastValue` would), one after another while their steps run no user code either: `fixed` is the CombinatorRecord (promise.ts), C %Promise% with the original `resolve`, and the element a Promise of %Promise% or a value that fulfills one without a `then` call, whose `then`, `constructor` and %Promise%[@@species] are the original ones. Each is done as the loop body would (values slot, ElementRecord, functions, `then`); returns the next index. |
+| 251 | `EnqueuePromiseResolveThenableJob` | leaf | 3 | Queues NewPromiseResolveThenableJob ( promise, thenable, then ), 27.2.2.2. |
+| 252 | `NewRecord` | leaf | 1 | A new internal record of `schema` (an `@record` enum), its fields undefined. Its kind is in its header, so snapshots write it by name. |
+| 253 | `RecordGet` | leaf | 2 | Field i (`Schema.field`) of a record, or a slot of an object that keeps its state in slots (`@slots` enums: DisposableStack, FinalizationRegistry). |
+| 254 | `RecordSet` | leaf | 3 |  |
+| 255 | `NewBuiltinClosure` | leaf | 3 | A function (name "", `length`) that calls the builtin `kind` (the table in interp/run/intrinsics.rs: 0 PromiseResolveFunction, 1 PromiseRejectFunction, 2 GetCapabilitiesExecutor, 3 PromiseAllResolveElement, 4 PromiseAllSettledResolveElement, 5 PromiseAllSettledRejectElement, 6 PromiseAnyRejectElement, 7 PromiseThenFinally, 8 PromiseCatchFinally, 9 PromiseValueThunk, 10 PromiseThrower, 11 AsyncGeneratorAwaitReturnFulfilled, 12 AsyncGeneratorAwaitReturnRejected, 13 AsyncFromSyncIteratorUnwrap, 14 AsyncFromSyncIteratorCloseThrow, 15 ProxyRevokeFunction, 16 FromAsyncFulfilled, 17 FromAsyncRejected, 18 AsyncDisposeFulfilled, 19 AsyncDisposeRejected, 20 DecoratorAddInitializer, 21 DecoratorAccessGet, 22 DecoratorAccessSet, 23 DecoratorAccessHas) with `this` = data and its own arguments. |
+| 256 | `GeneratorState` | leaf | 1 | The state of a generator object (not an async state, a `GeneratorStates` member), or -1 for anything else. |
+| 257 | `GeneratorSetState` | leaf | 2 |  |
+| 258 | `GeneratorResume` | reentrant | 3 | Resumes a suspended generator or async function (start or suspendedYield) in a frame of its own: mode `ResumeMode.next` continues with value (a generator at a yield gets `value false`, an async function the value), `throw` throws value at the suspension point, `return` (generators at a yield) returns value from there (`value true`). The result is what the activation hands back when it next suspends or completes. |
+| 259 | `IsAsyncFunctionState` | leaf | 1 | Whether v is the state of an async function call. |
+| 260 | `AsyncFunctionPromise` | leaf | 1 | The result promise of an async function call. |
+| 261 | `AsyncGeneratorState` | leaf | 1 | The state of an async generator, or -1 for anything else. |
+| 262 | `AsyncGeneratorEnqueue` | leaf | 2 | Appends a request to the generator's queue. |
+| 263 | `AsyncGeneratorFirstRequest` | leaf | 1 | The oldest request, or undefined. |
+| 264 | `AsyncGeneratorDequeue` | leaf | 1 | Removes and returns the oldest request (undefined if none). |
+| 265 | `CreateAsyncFromSyncIterator` | leaf | 2 | CreateAsyncFromSyncIterator ( syncIteratorRecord ), 27.1.6.1: an AsyncFromSyncIterator record with %AsyncFromSyncIteratorPrototype%. |
+| 266 | `CreateIteratorHelper` | leaf | 2 | A new IteratorHelper object of record `schema` (iterator.ts) and `kind` (a HelperKinds member; `wrap`: Iterator.from's wrapper, with %WrapForValidIteratorPrototype%, else a helper, with %IteratorHelperPrototype%): its state `start`, the other fields undefined. |
+| 267 | `ThisIteratorHelper` | leaf | 2 | v if it is an iterator helper (wrap false) or Iterator.from's wrapper (wrap true), else TypeError "Iterator Helper object expected" / "Iterator Wrap object expected". |
+| 268 | `WeakRefCreate` | leaf | 2 | A new WeakRef with prototype proto and target (AddToKeptObjects ( target ) too). |
+| 269 | `WeakRefDeref` | leaf | 1 | WeakRefDeref of v (AddToKeptObjects of a live target): the target, or undefined once it died. TypeError "WeakRef object expected" for anything else. |
+| 270 | `FinalizationRegistryCreate` | leaf | 2 | A new FinalizationRegistry with prototype proto and cleanupCallback. |
+| 271 | `ThisFinalizationRegistry` | leaf | 1 | v if it is a FinalizationRegistry, else TypeError "FinalizationRegistry object expected". |
+| 272 | `FinalizationRegistryRegister` | leaf | 4 | Appends a cell (token undefined for none). |
+| 273 | `FinalizationRegistryUnregister` | leaf | 2 | Removes the cells registered with token; whether there were any. |
+| 274 | `FinalizationRegistryNextDead` | leaf | 1 | The index of the first cell whose target died, or -1. |
+| 275 | `FinalizationRegistryTake` | leaf | 2 | The held value of dead cell i, removing the cell. |
+| 276 | `FinalizationRegistrySetQueued` | leaf | 2 | Marks whether a cleanup job for r is queued. |
+| 277 | `DisposableStackCreate` | leaf | 2 | A new DisposableStack (isAsync false) or AsyncDisposableStack with prototype proto: slot 0 isAsync, 1 state 0 (pending), 2 a new empty Array of resources. |
+| 278 | `ThisDisposableStack` | leaf | 2 | v if it is a DisposableStack (isAsync false) or an AsyncDisposableStack, else TypeError "DisposableStack object expected" / "AsyncDisposableStack object expected". |
+| 279 | `TextCodecCreate` | leaf | 2 | A new TextEncoder (flags 0) or TextDecoder (flags 1 \| fatal 2 \| ignoreBOM 4). |
+| 280 | `TextCodecFlags` | leaf | 2 | The flags of v, a TextDecoder (decoder) or a TextEncoder; else TypeError. |
+| 281 | `IsBufferSource` | leaf | 1 | Whether v is an ArrayBuffer, a typed array or a DataView. |
+| 282 | `Utf8Encode` | leaf | 4 | buffer undefined: a new Uint8Array of the UTF-8 of s (lone surrogates as U+FFFD). Else encodeInto into bytes offset..offset + length of the ArrayBuffer buffer: { read, written }. |
+| 283 | `Utf8Decode` | leaf | 5 | The decoder's output for bytes offset..offset + length (length -1: to the end) of the ArrayBuffer buffer (none if undefined, detached or out of range), keeping an incomplete sequence for the next call if stream; undefined for a fatal error. |
+| 284 | `JsonParse` | leaf | 2 | JSON.parse of text without a reviver; qjs's SyntaxError for invalid JSON. With withSource, an Array [value, record] where record is the JSON Parse Record tree for the reviver's source text access: [value, source, elements, entries]. |
+| 285 | `JsonRawJSON` | leaf | 1 | JSON.rawJSON's work after ToString: a frozen, null-prototype RawJSON object with the own property rawJSON = text; SyntaxError "invalid rawJSON string" unless text is a JSON primitive without leading or trailing whitespace. |
+| 286 | `IsRawJSON` | leaf | 1 | Whether v has [[IsRawJSON]] (a JSON.rawJSON object). |
+| 287 | `JsonStringifyFast` | leaf | 2 | JSON.stringify(v, undefined, space) with gap already computed, for plain data: the string, undefined for an undefined result, or null when the value needs the full algorithm (accessors, toJSON, wrappers, exotic objects; nothing observable happened). TypeError "circular reference" and RangeError "Maximum call stack size exceeded" are final. |
+| 288 | `JsonStringifyFastAt` | leaf | 4 | JsonStringifyFast for an object the full algorithm reached, after its toJSON and replacer (its own toJSON is not looked at again), nested in the objects of the algorithm's `stack` (a cycle back to one throws; they set the indentation), with an array replacer's PropertyList or undefined: the string, or null when it is not plain data. |
+| 289 | `JsonQuote` | leaf | 1 | QuoteJSONString ( value ), 25.5.2.3. |
+| 290 | `CreateDataProperty` | reentrant | 3 | CreateDataProperty ( O, P, V ): false if refused. |
+| 291 | `IsBigInt` | leaf | 1 |  |
+| 292 | `ToBigIntPrimitive` | leaf | 1 | ToBigInt of a primitive: TypeError for undefined, null, numbers and symbols; SyntaxError for a bad string. |
+| 293 | `NumberToBigInt` | leaf | 1 | NumberToBigInt ( number ), 21.2.1.1.1: RangeError unless integral. |
+| 294 | `BigIntToString` | leaf | 2 | The digits of a BigInt in radix 2..36. |
+| 295 | `BigIntAsIntN` | leaf | 2 | BigInt.asIntN on an index and a BigInt. |
+| 296 | `BigIntAsUintN` | leaf | 2 | BigInt.asUintN on an index and a BigInt. |
+| 297 | `BigIntToNumber` | leaf | 1 | The Number value of a BigInt (rounded to nearest). |
+| 298 | `IsRegExpObject` | leaf | 1 | Whether v is a RegExp object (has [[RegExpMatcher]]). |
+| 299 | `RegExpCreate` | leaf | 3 | RegExpAlloc + RegExpInitialize after the ToStrings: a new RegExp with prototype proto (%RegExp.prototype% for undefined) and lastIndex 0. qjs's SyntaxError for a bad pattern or flags. Regex literals compile to this. The pattern may be a RegExp object instead of its source: with the same flags the new one shares its program. |
+| 300 | `RegExpSource` | leaf | 1 | [[OriginalSource]] of a RegExp object. |
+| 301 | `RegExpFlags` | leaf | 1 | [[OriginalFlags]] of a RegExp object, in canonical order. |
+| 302 | `RegExpHasFlag` | leaf | 2 | Whether a RegExp object has the flag letter `flag`. |
+| 303 | `RegExpEscapedSource` | leaf | 1 | EscapeRegExpPattern of [[OriginalSource]] (`(?:)` when empty). |
+| 304 | `RegExpExecRaw` | leaf | 4 | RegExpBuiltinExec ( R, S ) once lastIndex is Get(R, "lastIndex") as a Number (ToLength is applied here): the match array or null, and lastIndex updated for g and y. Pass undefined as state: when the fuel runs out mid-match the interpreter suspends here and keeps the matcher's state in that argument. InternalError "out of memory in regexp execution" if the backtracking stack overflows. |
+| 305 | `RegExpTestRaw` | leaf | 4 | RegExpExecRaw without the match array: whether it matched (lastIndex is updated the same way). Suspendable like RegExpExecRaw. |
+| 306 | `RegExpExecOwn` | leaf | 4 | RegExpExec ( R, S ) when its lookups read only data: R is a RegExp without an own `exec`, whose prototype is %RegExp.prototype% with the original `exec`, and whose own lastIndex is a Number. Then the match array or null (with `test`, true or false), lastIndex updated; else undefined, with nothing done. Suspendable like RegExpExecRaw (pass undefined as state). |
+| 307 | `IsOriginalRegExpExec` | leaf | 1 | Whether v is the original RegExp.prototype.exec (the installed builtin). |
+| 308 | `CreateRegExpStringIterator` | leaf | 4 | A RegExp String Iterator (CreateRegExpStringIterator, 22.2.9.1). |
+| 309 | `RegExpStringIteratorSlot` | leaf | 2 | Slot i of a RegExp String Iterator: 0 the regexp, 1 the string, 2 global, 3 unicode, 4 done. TypeError "RegExp String Iterator object expected" for anything else. |
+| 310 | `RegExpStringIteratorFinish` | leaf | 1 | Marks a RegExp String Iterator done. |
+| 311 | `RegExpEscapeString` | leaf | 1 | RegExp.escape of a string (EncodeForRegExpEscape, qjs's lowercase hex). |
+| 312 | `IsPristineRegExp` | leaf | 1 | Whether v is a RegExp whose protocol lookups (exec, flags and the flag getters, constructor, Symbol.species, Symbol.match, lastIndex) are all original data, so that skipping them is unobservable. |
+| 313 | `RegExpSplitRaw` | leaf | 4 | RegExp.prototype[Symbol.split] of a pristine RegExp on a non-empty string with 0 < lim: the result array. Suspendable like RegExpExecRaw (pass undefined as state). |
+| 314 | `RegExpReplaceRaw` | leaf | 4 | RegExp.prototype[Symbol.replace] of a pristine global RegExp with a string replacement template: the result, and lastIndex 0. Suspendable like RegExpExecRaw. |
+| 315 | `IsDenseArray` | leaf | 1 | Whether v is an Array whose elements 0 .. length-1 are all present in its dense store (no holes): reading them with Get then runs no user code. |
+| 316 | `AllNumbers` | leaf | 1 | Whether every element of a dense array (no holes) is a Number. |
+| 317 | `AllCodePoints` | leaf | 1 | Whether every element of a dense array is an integral Number in [0, 0x10FFFF]. |
+| 318 | `InstallMethod` | leaf | 4 | Defines f as a method of the object at the dotted path `target` (from the global object): writable, configurable, not enumerable, with `name` = key and `length`. The key is a string or a symbol (`[Symbol.iterator]` paths). |
+| 319 | `InstallConstructor` | leaf | 5 | `@constructor`: defines f as the global constructor `key` (writable, configurable, not enumerable) and sets its `name` and `length`; with a parent (a dotted path), f's [[Prototype]] is the parent constructor. Its statics follow, then InstallPrototype. |
+| 320 | `InstallPrototype` | leaf | 3 | The `prototype` of the constructor `key`, installed after its statics (qjs's order): the realm's intrinsic prototype for that name if there is one, else a new object inheriting from the parent's prototype (or Object.prototype). Sets `f.prototype`. |
+| 321 | `InstallPrototypeConstructor` | leaf | 1 | `prototype.constructor` of the constructor `key`, installed among the prototype's methods where qjs's order puts it. |
+| 322 | `InstallAccessor` | leaf | 4 | `@getter`/`@setter`: one half of an accessor (configurable, not enumerable). |
+| 323 | `InstallValue` | leaf | 4 | `@value`: a data property with `attrs` (writable 1, enumerable 2, configurable 4). |
+| 324 | `InstallIntrinsic` | leaf | 2 | Registers f so that privileged code can call it as %name(...). |
+| 325 | `MarkNative` | leaf | 2 | Makes the builtin f native builtin `index` of the generated table: with native builtins on, its calls run the Rust state machine. |
+| 326 | `MarkFast` | leaf | 1 | Gives the builtin f its leaf fast path (`@fast`): with native builtins on, a call first tries the Rust function of the same name in builtins/fast.rs. |
+| 327 | `NsOp` | leaf | 4 | Internal method op (builtins/module.ts ModuleOp) of the module namespace whose proxy target is target, on key: 0 [[Get]] (a symbol key: the target's; ReferenceError in a binding's TDZ), 1 [[GetOwnProperty]] as a descriptor object or undefined, 2 [[DefineOwnProperty]] with descriptor object desc (its own fields), 3 [[OwnPropertyKeys]] as a new array. For import(): 4 the VM's async host function for imports or undefined, 5 the linked module record of key target (an Error if none), 6 the namespace of module record target, 7 the reaction that finishes an import. |
+| 328 | `ArraySpeciesCreate` | builtin (JS) | 2 |  |
+| 329 | `ArrayConstructor` | builtin (JS) | 0 + rest |  |
+| 330 | `ArraySpecies` | builtin (JS) | 0 |  |
+| 331 | `FindViaPredicate` | builtin (JS) | 6 |  |
+| 332 | `EveryOrSome` | builtin (JS) | 4 |  |
+| 333 | `SortList` | builtin (JS) | 2 |  |
+| 334 | `CollectPresent` | builtin (JS) | 3 |  |
+| 335 | `ArraySetLength` | builtin (JS) | 3 |  |
+| 336 | `AsyncGeneratorStep` | builtin (JS) | 3 |  |
+| 337 | `AsyncGeneratorAwaitReturnFulfilled` | builtin (JS) | 1 |  |
+| 338 | `AsyncGeneratorAwaitReturnRejected` | builtin (JS) | 1 |  |
+| 339 | `GetAsyncIterator` | builtin (JS) | 1 |  |
+| 340 | `AsyncIteratorReturnMethod` | builtin (JS) | 1 |  |
+| 341 | `AsyncIteratorCloseThrow` | builtin (JS) | 1 |  |
+| 342 | `AsyncFromSyncIteratorUnwrap` | builtin (JS) | 1 |  |
+| 343 | `AsyncFromSyncIteratorCloseThrow` | builtin (JS) | 1 |  |
+| 344 | `ToBigInt` | builtin (JS) | 1 |  |
+| 345 | `GetSite` | builtin (JS) | 2 |  |
+| 346 | `ToPrimitive` | builtin (JS) | 2 |  |
+| 347 | `ToNumber` | builtin (JS) | 1 |  |
+| 348 | `ToString` | builtin (JS) | 1 |  |
+| 349 | `LengthOfArrayLike` | builtin (JS) | 1 |  |
+| 350 | `ToPropertyKey` | builtin (JS) | 1 |  |
+| 351 | `GetPrototypeFromConstructorSlow` | builtin (JS) | 2 |  |
+| 352 | `ToNumeric` | builtin (JS) | 1 |  |
+| 353 | `DatePrototypeValueOf` | builtin (JS) | 0 |  |
+| 354 | `DatePrototypeToISOString` | builtin (JS) | 0 |  |
+| 355 | `DatePrototypeToJSON` | builtin (JS) | 1 |  |
+| 356 | `DatePrototypeToPrimitive` | builtin (JS) | 1 |  |
+| 357 | `DecoratorStart` | builtin (JS) | 2 |  |
+| 358 | `ApplyDecorators` | builtin (JS) | 6 |  |
+| 359 | `DecoratorRunInits` | builtin (JS) | 3 |  |
+| 360 | `DecoratorRunExtras` | builtin (JS) | 3 |  |
+| 361 | `DecoratorAddInitializer` | builtin (JS) | 1 |  |
+| 362 | `DecoratorAccessGet` | builtin (JS) | 1 |  |
+| 363 | `DecoratorAccessSet` | builtin (JS) | 2 |  |
+| 364 | `DecoratorAccessHas` | builtin (JS) | 1 |  |
+| 365 | `AsyncDisposeFulfilled` | builtin (JS) | 1 |  |
+| 366 | `AsyncDisposeRejected` | builtin (JS) | 1 |  |
+| 367 | `UsingCreate` | builtin (JS) | 0 |  |
+| 368 | `UsingAdd` | builtin (JS) | 2 |  |
+| 369 | `AwaitUsingAdd` | builtin (JS) | 2 |  |
+| 370 | `UsingDisposeError` | builtin (JS) | 2 |  |
+| 371 | `UsingDispose` | builtin (JS) | 1 |  |
+| 372 | `UsingDisposeStep` | builtin (JS) | 1 |  |
+| 373 | `UsingAwaitValue` | builtin (JS) | 1 |  |
+| 374 | `CallPrepareStackTrace` | builtin (JS) | 4 |  |
+| 375 | `ThrowWithStack` | builtin (JS) | 1 |  |
+| 376 | `MicrotaskJob` | builtin (JS) | 1 |  |
+| 377 | `FromAsyncFulfilled` | builtin (JS) | 1 |  |
+| 378 | `FromAsyncRejected` | builtin (JS) | 1 |  |
+| 379 | `InstanceofOperator` | builtin (JS) | 2 |  |
+| 380 | `ClassHeritage` | builtin (JS) | 1 |  |
+| 381 | `ThrowTypeError` | builtin (JS) | 1 |  |
+| 382 | `FunctionPrototypeBehavior` | builtin (JS) | 0 |  |
+| 383 | `AsyncAwait` | builtin (JS) | 2 |  |
+| 384 | `AsyncFunctionReturn` | builtin (JS) | 2 |  |
+| 385 | `GeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
+| 386 | `AsyncGeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
+| 387 | `AsyncFunctionConstructor` | builtin (JS) | 0 + rest |  |
+| 388 | `DynamicImport` | builtin (JS) | 2 |  |
+| 389 | `GetIterator` | builtin (JS) | 1 |  |
+| 390 | `IteratorClose` | builtin (JS) | 1 |  |
+| 391 | `IteratorCloseThrow` | builtin (JS) | 1 |  |
+| 392 | `IteratorRest` | builtin (JS) | 2 |  |
+| 393 | `ArrayPrototypeValues` | builtin (JS) | 0 |  |
+| 394 | `ArrayIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 395 | `StringPrototypeIterator` | builtin (JS) | 0 |  |
+| 396 | `StringIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 397 | `SerializeJSONProperty` | builtin (JS) | 7 |  |
+| 398 | `JSONStackIncludes` | builtin (JS) | 2 |  |
+| 399 | `JSONJoin` | builtin (JS) | 7 |  |
+| 400 | `SerializeJSONObject` | builtin (JS) | 6 |  |
+| 401 | `SerializeJSONArray` | builtin (JS) | 6 |  |
+| 402 | `AddEntriesFromIterable` | builtin (JS) | 3 |  |
+| 403 | `MapPrototypeSet` | builtin (JS) | 2 |  |
+| 404 | `MapIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 405 | `ModuleOp` | builtin (JS) | 3 |  |
+| 406 | `ResolvePromise` | builtin (JS) | 2 |  |
+| 407 | `PromiseResolveFunction` | builtin (JS) | 1 |  |
+| 408 | `PromiseRejectFunction` | builtin (JS) | 1 |  |
+| 409 | `GetCapabilitiesExecutor` | builtin (JS) | 2 |  |
+| 410 | `PromiseReactionJob` | builtin (JS) | 4 |  |
+| 411 | `PromiseResolveThenableJob` | builtin (JS) | 3 |  |
+| 412 | `PromiseConstructor` | builtin (JS) | 1 |  |
+| 413 | `PromiseSpecies` | builtin (JS) | 0 |  |
+| 414 | `PromiseStaticResolve` | builtin (JS) | 1 |  |
+| 415 | `PromiseAllResolveElement` | builtin (JS) | 1 |  |
+| 416 | `PromiseAllSettledResolveElement` | builtin (JS) | 1 |  |
+| 417 | `PromiseAllSettledRejectElement` | builtin (JS) | 1 |  |
+| 418 | `PromiseAnyRejectElement` | builtin (JS) | 1 |  |
+| 419 | `PromisePrototypeThen` | builtin (JS) | 2 |  |
+| 420 | `PromiseThenFinally` | builtin (JS) | 1 |  |
+| 421 | `PromiseCatchFinally` | builtin (JS) | 1 |  |
+| 422 | `PromiseValueThunk` | builtin (JS) | 0 |  |
+| 423 | `PromiseThrower` | builtin (JS) | 0 |  |
+| 424 | `HostCallSettle` | builtin (JS) | 3 |  |
+| 425 | `ProxyRevokeFunction` | builtin (JS) | 0 |  |
+| 426 | `ProxyGetPrototypeOf` | builtin (JS) | 1 |  |
+| 427 | `ProxySetPrototypeOf` | builtin (JS) | 2 |  |
+| 428 | `ProxyIsExtensible` | builtin (JS) | 1 |  |
+| 429 | `ProxyPreventExtensions` | builtin (JS) | 1 |  |
+| 430 | `ProxyGetOwnPropertyDescriptorObject` | builtin (JS) | 2 |  |
+| 431 | `ProxyHasOwnProperty` | builtin (JS) | 2 |  |
+| 432 | `ProxyOwnPropertyAttributes` | builtin (JS) | 2 |  |
+| 433 | `ProxyDefineOwnPropertyFromRecord` | builtin (JS) | 3 |  |
+| 434 | `ProxyDefineDataPropertyOrThrow` | builtin (JS) | 4 |  |
+| 435 | `ProxyCreateDataProperty` | builtin (JS) | 3 |  |
+| 436 | `ProxyCreateDataPropertyOrThrow` | builtin (JS) | 3 |  |
+| 437 | `ProxyHas` | builtin (JS) | 2 |  |
+| 438 | `ProxyGet` | builtin (JS) | 3 |  |
+| 439 | `ProxySet` | builtin (JS) | 4 |  |
+| 440 | `ProxySetOrThrow` | builtin (JS) | 4 |  |
+| 441 | `ProxySetOnReceiver` | builtin (JS) | 3 |  |
+| 442 | `ProxyDeleteProperty` | builtin (JS) | 2 |  |
+| 443 | `ProxyDeletePropertyOrThrow` | builtin (JS) | 2 |  |
+| 444 | `ProxyOwnPropertyKeys` | builtin (JS) | 2 |  |
+| 445 | `ProxyCall` | builtin (JS) | 3 |  |
+| 446 | `ProxyConstruct` | builtin (JS) | 3 |  |
+| 447 | `OrdinaryConstructSlow` | builtin (JS) | 3 |  |
+| 448 | `ProxySetIntegrityLevel` | builtin (JS) | 2 |  |
+| 449 | `ProxyTestIntegrityLevel` | builtin (JS) | 2 |  |
+| 450 | `ForInStep` | builtin (JS) | 1 |  |
+| 451 | `RegExpSpecies` | builtin (JS) | 0 |  |
+| 452 | `RegExpPrototypeHasIndices` | builtin (JS) | 0 |  |
+| 453 | `RegExpPrototypeGlobal` | builtin (JS) | 0 |  |
+| 454 | `RegExpPrototypeIgnoreCase` | builtin (JS) | 0 |  |
+| 455 | `RegExpPrototypeMultiline` | builtin (JS) | 0 |  |
+| 456 | `RegExpPrototypeDotAll` | builtin (JS) | 0 |  |
+| 457 | `RegExpPrototypeUnicode` | builtin (JS) | 0 |  |
+| 458 | `RegExpPrototypeUnicodeSets` | builtin (JS) | 0 |  |
+| 459 | `RegExpPrototypeSticky` | builtin (JS) | 0 |  |
+| 460 | `RegExpPrototypeFlags` | builtin (JS) | 0 |  |
+| 461 | `RegExpPrototypeExec` | builtin (JS) | 1 |  |
+| 462 | `RegExpPrototypeMatch` | builtin (JS) | 1 |  |
+| 463 | `SetPrototypeAdd` | builtin (JS) | 1 |  |
+| 464 | `SetIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 465 | `ArraySpread` | builtin (JS) | 2 |  |
+| 466 | `CopyDataProperties` | builtin (JS) | 2 |  |
+| 467 | `CopyDataPropertiesExcluding` | builtin (JS) | 2 |  |
+| 468 | `TypedArraySetElementSlow` | builtin (JS) | 3 |  |
+| 469 | `FinalizationRegistryCleanupJob` | builtin (JS) | 1 |  |
 <!-- /gen -->

@@ -189,6 +189,7 @@ pub const INTRINSICS: &[IntrinsicInfo] = &[
     i("SymbolDescriptiveString", L, 1, false),
     i("CompareStrings", L, 2, false),
     i("StringCodePoints", L, 1, false),
+    i("StrSplitUnits", L, 2, false),
     i("SortPrimitives", L, 1, false),
     i("SortStart", L, 1, false),
     i("SortStep", L, 2, false),

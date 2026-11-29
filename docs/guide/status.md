@@ -64,12 +64,12 @@ KB of code, 79 KB of data, and the base image (the initialized realm with all bu
 | --- | ---: |
 | opcodes ([reference](ref-opcodes.md)) | 215 |
 | cell kinds ([reference](ref-cells.md)) | 26 |
-| intrinsics ([reference](ref-intrinsics.md)) | 469 |
+| intrinsics ([reference](ref-intrinsics.md)) | 470 |
 | builtins in `builtins/*.ts` | 458 |
 | of them `@native` (also compiled to Rust) | 8 |
 | of them `@fast` (a Rust leaf entry) | 50 |
 | difftest corpus cases | 665 |
-| base image, bytes | 190,576 |
+| base image, bytes | 190,560 |
 <!-- /gen -->
 
 ## Every recorded measurement

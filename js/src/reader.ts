@@ -302,7 +302,7 @@ class Reader {
   /** A u16 view over the arena (two-byte string data is 2-aligned within it), if its base is 2-aligned. */
   get u16(): Uint16Array | null {
     const m = this.mem;
-    if (this.u16_ === undefined) this.u16_ = m.byteOffset % 2 === 0 ? new Uint16Array(m.buffer, m.byteOffset, m.length >> 1) : null;
+    if (this.u16_ === undefined) this.u16_ = m.byteOffset % 2 === 0 ? new Uint16Array(m.buffer, m.byteOffset, m.length >>> 1) : null;
     return this.u16_;
   }
 
@@ -458,8 +458,8 @@ class Reader {
       for (let i = 0; i < n; i++) copy[i] = this.view.getUint16(at + 2 * i, true);
       return chunked(copy);
     }
-    if (n < SHORT) return fromCodes(u16, at >> 1, n);
-    const units = u16.subarray(at >> 1, (at >> 1) + n);
+    if (n < SHORT) return fromCodes(u16, at >>> 1, n);
+    const units = u16.subarray(at >>> 1, (at >>> 1) + n);
     try {
       return utf16Decoder.decode(units);
     } catch {
@@ -738,13 +738,13 @@ class Reader {
           const at = el + VA_VALUES + 8 * i;
           if (w32 !== null) {
             // Numbers (the common element) straight from typed views.
-            const hi = w32[(at >> 2) + 1];
+            const hi = w32[(at >>> 2) + 1];
             if (hi >>> 16 !== TAG_PREFIX) {
-              a.push(f64![at >> 3]);
+              a.push(f64![at >>> 3]);
               continue;
             }
             if (hi === HI_INT) {
-              a.push(w32[at >> 2] | 0);
+              a.push(w32[at >>> 2] | 0);
               continue;
             }
           }

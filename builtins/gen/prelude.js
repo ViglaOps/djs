@@ -9553,11 +9553,7 @@ function StringPrototypeSplit(separator, limit) {
   const len = (%StrLength(s));
   const separatorLength = (%StrLength(r));
   if (separatorLength === 0) {
-    const n = len < lim ? len : lim;
-    for (let i = 0; i < n; i++) {
-      %CreateDataPropertyOrThrow(a, i, %StrSubstring(s, i, i + 1));
-    }
-    return a;
+    return %StrSplitUnits(s, len < lim ? len : lim);
   }
   let lengthA = 0;
   let p = 0;

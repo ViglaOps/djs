@@ -29,6 +29,16 @@ export type Op = (typeof OPS)[number];
 /** The operations whose argument at this position is the float `t` (the rest are integers). */
 const FLOAT_ARG: Partial<Record<Op, number>> = { vm_set_now: 1, vm_resolve_host_call_at: 4 };
 
+/**
+ * The operations whose result is signed (an `i32` in crates/djs-wasm/src/lib.rs; a test there
+ * compares). The rest return `u32` or `usize`: pointers, lengths, handles, which `djsExports`
+ * reads as unsigned, since `djs` returns them as an i32 that is negative past 2 GiB (0318).
+ */
+export const SIGNED_OPS: readonly Op[] = [
+  "vm_collect", "vm_define", "vm_call", "vm_canonical_hash", "vm_set_weak_refs",
+  "vm_resolve_host_call", "vm_resolve_host_call_at", "vm_snapshot",
+];
+
 type Djs = (op: number, a?: number, b?: number, c?: number, d?: number, e?: number, f?: number, t?: number) => number;
 
 /** The operations a module's build has (`djs_has`): name, number, position of a float argument. */
@@ -51,12 +61,16 @@ export function djsExports(module: WebAssembly.Module, instance = new WebAssembl
   }
   const x: Record<string, unknown> = { memory: e.memory, __stack_pointer: e.__stack_pointer };
   for (const [name, op, float] of ops) {
+    // (One arrow per kind, no wrapper: these are the host's hottest calls. The two with a
+    // float return nothing and an i32.)
     x[name] =
       float === 1
         ? (a: number, t: number) => djs(op, a, 0, 0, 0, 0, 0, t)
         : float === 4
           ? (a: number, b: number, c: number, d: number, t: number) => djs(op, a, b, c, d, 0, 0, t)
-          : (a?: number, b?: number, c?: number, d?: number, e?: number, f?: number) => djs(op, a, b, c, d, e, f);
+          : SIGNED_OPS.includes(name)
+            ? (a?: number, b?: number, c?: number, d?: number, e?: number, f?: number) => djs(op, a, b, c, d, e, f)
+            : (a?: number, b?: number, c?: number, d?: number, e?: number, f?: number) => djs(op, a, b, c, d, e, f) >>> 0;
   }
   return x;
 }

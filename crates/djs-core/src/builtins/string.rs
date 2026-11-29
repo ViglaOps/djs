@@ -21,24 +21,82 @@ pub(crate) fn compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fault> {
 /// The code points of `s` as an array of one- or two-unit strings (lone surrogates on
 /// their own), as the String iterator yields them.
 pub(crate) fn code_points(heap: &mut Heap, s: Str) -> Result<Obj, Fault> {
-    let units: Vec<u16> = heap.str_units(s).collect();
-    let mut values = Vec::new();
-    let mut i = 0;
-    while i < units.len() {
-        let n = if (0xD800..0xDC00).contains(&units[i])
-            && units
-                .get(i + 1)
-                .is_some_and(|u| (0xDC00..0xE000).contains(u))
-        {
-            2
-        } else {
-            1
-        };
-        values.push_out(Value::string(heap.alloc_utf16(&units[i..i + n])?));
-        i += n;
+    // Counted first, then made straight into the array (0318: a `Vec` of the units and
+    // one of the pieces were ten bytes per unit outside the heap's cap).
+    let s = heap.contiguous(s)?;
+    let data = heap.contiguous_data(s);
+    let len = heap.str_len(s);
+    heap.charge_units(len as usize);
+    let pair = |heap: &Heap, i: u32| {
+        (0xD800..0xDC00).contains(&unit_at(heap, data, i))
+            && i + 1 < len
+            && (0xDC00..0xE000).contains(&unit_at(heap, data, i + 1))
+    };
+    let mut count = 0;
+    if data.1 {
+        let mut i = 0;
+        while i < len {
+            i += if pair(heap, i) { 2 } else { 1 };
+            count += 1;
+        }
+    } else {
+        count = len;
     }
     let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
-    Ok(heap.new_array_from_values(Some(proto), &values)?)
+    let mut i = 0;
+    Ok(heap.new_array_with(Some(proto), count, |heap, _| {
+        let piece = if pair(heap, i) {
+            let units = [unit_at(heap, data, i), unit_at(heap, data, i + 1)];
+            i += 2;
+            heap.alloc_utf16(&units)?
+        } else {
+            i += 1;
+            unit_piece(heap, s, data, i - 1)?
+        };
+        Ok::<_, Fault>(Value::string(piece))
+    })?)
+}
+
+/// split("")'s array: the first `count` code units of `s`, each as a string. Made straight
+/// into the array, which is allocated first: a result too large for the heap fails at
+/// once, before any piece is cut, and no Rust buffer holds the pieces (0318).
+pub(crate) fn split_units(heap: &mut Heap, s: Str, count: u32) -> Result<Obj, Fault> {
+    let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
+    // (Flattened after the array is made: a rope is read once, not walked per unit.)
+    let mut src = None;
+    Ok(heap.new_array_with(Some(proto), count, |heap, i| {
+        let (s, data) = match src {
+            Some(x) => x,
+            None => {
+                let c = heap.contiguous(s)?;
+                *src.insert((c, heap.contiguous_data(c)))
+            }
+        };
+        Ok::<_, Fault>(Value::string(unit_piece(heap, s, data, i)?))
+    })?)
+}
+
+/// The code unit `i` of a contiguous string's data `(offset, two-byte)`
+/// ([`Heap::contiguous_data`]).
+#[inline]
+fn unit_at(heap: &Heap, (data, wide): (u32, bool), i: u32) -> u16 {
+    if wide {
+        heap.arena().read::<u16>(data + 2 * i)
+    } else {
+        u16::from(heap.arena().read::<u8>(data + i))
+    }
+}
+
+/// The unit `i` of the contiguous string `s` (data `data`) as a string: an ASCII one from
+/// the realm's cache.
+#[inline]
+fn unit_piece(heap: &mut Heap, s: Str, data: (u32, bool), i: u32) -> Result<Str, Fault> {
+    let u = unit_at(heap, data, i);
+    if u < 128 {
+        Ok(heap.unit_string(u as u8)?)
+    } else {
+        substring(heap, s, i, i + 1)
+    }
 }
 
 /// The code units of `s` (flattening a rope once). (Not charged here: the same code as
