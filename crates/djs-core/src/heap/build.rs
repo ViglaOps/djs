@@ -166,11 +166,12 @@ impl Build<'_> {
 
     /// The string, or why it could not be made.
     pub(crate) fn finish(mut self) -> Result<Str, HeapError> {
+        if self.size == 0 {
+            // (No unit came: the empty string's cell.)
+            self.grow(0);
+        }
         if let Some(e) = self.err {
             return Err(e);
-        }
-        if self.size == 0 && !self.grow(0) {
-            return Err(self.err.unwrap_or(HeapError::OutOfMemory));
         }
         let h = self.heap;
         let (cell, len) = (self.cell, self.len);

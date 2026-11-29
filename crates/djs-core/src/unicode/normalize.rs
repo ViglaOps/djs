@@ -301,8 +301,14 @@ impl Compositions {
                 false
             });
         }
-        crate::sort::sort_by(&mut pairs, |x, y| x < y);
-        self.pairs = pairs;
+        // (The shared sort of indexes: a sort of `u64`s of its own was wasm size, 0325.)
+        let order = crate::sort::try_sort_indexes(
+            pairs.len(),
+            &mut |x, y| pairs[x as usize] < pairs[y as usize],
+            &mut |_| Ok(()),
+        )
+        .unwrap_or_default();
+        self.pairs = order.iter().map(|&i| pairs[i as usize]).collect();
     }
 
     /// The primary composite of `a` and `b`, if any.
