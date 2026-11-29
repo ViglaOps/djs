@@ -114,8 +114,8 @@ of 3e8 > 90 s; match(/a/g) of 3e8 64 s; split(/a/) 32 s.
   [...s] + normalize NFD 1,422 -> 1,281 (-10%), JSON.stringify of a 15 MB string x5 212 ->
   189 (-11%).
 - D-draft for the owner (size), in the style of D3591/D3861:
-  > ## D38xx: The size budget gets 1.5 KB more for builtins that cannot trap (owner)
-  > owner: allowance raised for D3880. 0322 makes the shipped module 1,434 B gz bigger
+  > ## D3891: The size budget gets 1.5 KB more for builtins that cannot trap (owner)
+  > owner: allowance raised for D3890. 0322 makes the shipped module 1,434 B gz bigger
   > (500,417 -> 501,851) so that no builtin traps on a huge output: bounded fallible
   > buffers (`buf::Grow`, ~590 B raw) in the URI functions (~740), case mapping,
   > toWellFormed and the code-point walks (~750), the string copy (~370), join (~340),

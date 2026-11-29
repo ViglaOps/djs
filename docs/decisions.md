@@ -15164,6 +15164,7 @@ bigger (500,417 → 500,824) after slimming (the import called from djs-core in 
 stored hook; the stop through 0319's path; helpers out of line); `budget_allowance_gzip`
 goes from 4,096 to 4,608, the ceiling to 500,824.
 ## D3880: Script-sized Rust buffers grow fallibly within the heap's room
+## D3890: Script-sized Rust buffers grow fallibly within the heap's room
 date: 2026-11-29 · by: ptrap · issue: 0322 (extends 0318's `buf::try_push`)
 A builtin's Rust work or output buffer that grows with script data (escaped, case-mapped
 or normalized units, joined pieces, a long JSON string, the values of `[...s]`, a compile's
