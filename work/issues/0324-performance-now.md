@@ -1,6 +1,6 @@
 # 0324: `performance.now()` and `performance.timeOrigin`
 
-status: open
+status: in-progress
 agent: pperf
 branch: issue/0324-performance-now
 depends-on: -
