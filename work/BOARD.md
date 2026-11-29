@@ -8,7 +8,6 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | --- | --- | --- | --- |
 | 0271 | A smaller base image: idle at QuickJS parity (waiting on the owner: families) | pstart | parked |
 | 0319 | Long builtins stop where the fuel budget ends (final slice) (pi review) | pstop | .worktrees/pidle |
-| 0324 | `performance.now()` / `timeOrigin` (pi compatibility) | pperf | .worktrees/pscan |
 | 0322 | No builtin traps on a huge output: one bounded, fallible output buffer (0318 follow-ups) | ptrap | .worktrees/ppsycho |
 | 0293 | Outlines: a file's declarations without its code (prototype on the branch; parked by the owner: MCP .d.ts comes from schemas in pi) | coordinator | parked, branch issue/0293-declarations |
 
@@ -59,6 +58,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0324 | `performance.now()` / `timeOrigin` (pi compatibility; D3840) | a7381106 (pperf) |
 | 0318 | Huge strings: split/replace never trap (room-bounded buffers), host reads pointers unsigned, split('') fails fast (11.6 s -> 94 ms) | c3df7e93 (ptrap) |
 | 0323 | `sandbox.buildHash`: the engine build hash, public (pi) | 3508e3aa (coordinator) |
 | 0321 | `run.takeDeliveries()` drains a deterministic run's recorded deliveries (pi) | 91c36953 (pdeliv) |
