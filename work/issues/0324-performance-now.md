@@ -66,6 +66,7 @@ to time their own work. djs has no `performance` global.
   modes: suspended time counts in default mode).
 - Size: +416 B gzip (498,749 main -> 499,165), 33 B over the ceiling: raised by 416 (D3840,
   tests/scores/size.tsv). codemode-memory OK.
+  After the rebase onto 0318: 499,509 B against the new 499,548 ceiling.
 - Guide: language.md (host-like globals), js-api.md (`now` option), rust-api.md (embed
   clock/origin), host.md (op list, float arg), determinism.md (table row, deterministic
   mode, default-mode clock); regen: builtins/status/ref-intrinsics counts, snapshots.md and
