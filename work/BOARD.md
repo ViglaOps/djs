@@ -9,7 +9,6 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | 0271 | A smaller base image: idle at QuickJS parity (waiting on the owner: families) | pstart | parked |
 | 0318 | Huge strings/arrays never trap the engine; results past 2 GiB; split('') at speed (pi review) | ptrap | .worktrees/ppsycho |
 | 0319 | Long builtins stop where the fuel budget ends (final slice) (pi review) | pstop | .worktrees/pidle |
-| 0321 | `run.takeDeliveries()` drains a deterministic run's recorded deliveries (pi) | pdeliv | .worktrees/pone |
 | 0293 | Outlines: a file's declarations without its code (prototype on the branch; parked by the owner: MCP .d.ts comes from schemas in pi) | coordinator | parked, branch issue/0293-declarations |
 
 ## Open (ready)
@@ -59,6 +58,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0321 | `run.takeDeliveries()` drains a deterministic run's recorded deliveries (pi) | 91c36953 (pdeliv) |
 | 0317 | Benchmarks page: wide tables fit the text column (tighter padding, short engine headers) | 4536b7f7 (coordinator) |
 | 0316 | Strings and bytes across the bridge at memcpy speed (Buffer.write at their width, wire tag 0x13 Latin-1, vm_bytes_reserve, ABI 16); cheaper sync host calls (1,000 calls 3.36 -> 1.94 ms) | 37b59f48 (coordinator; D3770) |
 | 0315 | Benchmarks page: runaway-scripts table with outcome icons and footnotes; download-size chart from npm tarball and unpacked size | 9ad47e63 (coordinator) |
