@@ -247,9 +247,12 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
         } else if let Some(n) = v.as_int() {
             buf.clear();
             crate::text::cat_to!(&mut buf, n);
-            for b in buf.bytes() {
-                out.push(u16::from(b));
+            // (At most 11 digits and a sign: one bulk append.)
+            let mut units = [0u16; 12];
+            for (u, b) in units.iter_mut().zip(buf.bytes()) {
+                *u = u16::from(b);
             }
+            out.extend_from_slice(&units[..buf.len()]);
         } else if !v.is_nullish() {
             let s = conv::to_string(heap, v)?;
             out.extend_from_slice(&units_of(heap, s)?);
