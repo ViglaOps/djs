@@ -61,7 +61,52 @@ numbers 1.2 s; split of a 60 MB string 0.5 s; JSON.parse of 46 MB 0.33 s. With `
 - Repro harness: `work/scratch/fuel-repro/r2.mjs` in the primary checkout.
 
 ## Log
+- 2026-11-29 (pstop). Design change agreed with the coordinator and pi: `vm_run(vm, fuel,
+  left)` with the budget's fuel left in all (f64, Infinity none) instead of a final-slice
+  flag: with 1M slices a long builtin nearly always starts before the final slice, so a
+  flag would stop almost nothing. Stops in any slice, overshoot-as-debt within the budget.
+  D3860 has the whole design and the numbers.
+- Mechanism: the heap's limit armed at the leaf-call funnels with the exact fuel left
+  (call_intrinsic, fast_builtin_call/loop_leaf_call with the loop's fuel, try_fast_call,
+  try_fast_new, own_call, pure_leaf_hit), outermost wins; the one check in
+  `Heap::charge16` (the hook for 0320's interrupt poll); `HeapError::OutOfFuel` halts like
+  a host refusal; wasm status OUT_OF_BUDGET (8) because `vm_fuel_used` (u32) cannot carry
+  `left` (3e10). Found on the way: a halted throw collected before the (never run) handler
+  (`throw_value`'s OOM collection) — 100-300 ms on big heaps; fixed.
+- Charges as they go and calibration: per-step charges (`work::per`), chunked ahead
+  charges for cheap element loops, allocations charged before they are made, windowed
+  string search, `repeat` from a flat block. ELEMENTS 4 → 1 per unit.
+- Rebased twice (0318's split rework: the per-piece charges moved into its loops and
+  `split_units`; 0324).
+- Tests: `crates/djs-prelude/tests/budget_stop.rs` (17 leaves stop in the leaf at 2/3 of
+  their fuel; same fuel, state hash and stop for slices 997/4999/1999, tier-0 loop on and
+  off, GC stress; 1 s), `sort::tests::steps_count_every_placement`,
+  `string::tests::repeat_doubles_a_flat_block`, js `sandbox.test.ts` "a long builtin
+  stops at the budget's end" (step fuel and maxFuel, three slicings). builtin_fuel.rs
+  unchanged (its growth check still holds).
+- Guide: limits.md (fuel table, the budget's end), host.md (vm_run's `left`, status 8),
+  js-api.md (maxFuel); ARCH.md's ABI line.
+- Size (owner decision pending): main 499,509 → 500,429 B gz (+920), 881 over the
+  ceiling 499,548. Slimming done (-~1 KB): one non-generic sort of indexes (`dyn`) for
+  the three leaf sorts instead of a generic merge per element type (-750), charges out of
+  line (-195), arm/disarm out of line. What the +920 is, roughly (raw, names build): the
+  per-step charges and their `?` in ~25 leaves, the arm/disarm at 7 funnels (~140 B raw
+  each), split/join/entries/keys charges (~200 each), `repeat`'s block (+147), the
+  windowed search (+88), vm_run's f64 (+101). Draft for the owner:
+  > D3861: The size budget gets 1 KB more for the budget stop (owner). D3860 makes the
+  > shipped module 920 B gz bigger (499,509 → 500,429) after slimming; the ceiling goes
+  > to 500,429 and `budget_allowance_gzip` from 3,072 to 4,096.
 
 ## Follow-ups
+- A collection is not interrupted by the budget: on a heap of 3e7 elements one takes
+  50-170 ms in wasm, the remaining latency past a budget's end.
+- The tier-0 loop's inline primitives (string compare, concat, Map.get with a long key)
+  still overshoot as debt: one bounded op each.
+- Not windowed: the UTF-16 search in `string::index_of`, toUpperCase/normalize/hash
+  scans of one huge string (one scan each, ~0.3 ns/unit).
+- `vm_fuel_used` is u32: a slice whose overshoot passes 4.29e9 units is undercounted by
+  the host (the debt still carries in the VM).
+- `split('')` and others got faster with 0318; the per-step rates in `work::per` should
+  be re-measured when a builtin's implementation changes (no automatic check).
 
 ## Result

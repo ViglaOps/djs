@@ -162,7 +162,7 @@ impl Heap {
     /// early has paid for the rest of its chunk.
     #[inline(always)]
     pub(crate) fn charge_ahead(&self, i: usize, n: usize, cost: u64) -> Result<(), HeapError> {
-        if n > FREE_ELEMENTS && i % CHUNK == 0 {
+        if n > FREE_ELEMENTS && i.is_multiple_of(CHUNK) {
             return self.charge16((n - i).min(CHUNK) as u64 * cost);
         }
         Ok(())
