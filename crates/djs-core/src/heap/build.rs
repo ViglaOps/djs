@@ -191,3 +191,93 @@ impl Build<'_> {
         Ok(Str(cell))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::heap::{Heap, HeapError};
+
+    fn units(h: &Heap, s: crate::value::Str) -> alloc::vec::Vec<u16> {
+        h.str_to_utf16(s).unwrap()
+    }
+
+    #[test]
+    fn builds_one_byte_then_widens_in_place() {
+        let mut h = Heap::new().unwrap();
+        let mut b = h.build();
+        for i in 0..300u16 {
+            b.push(b'a' as u16 + i % 26);
+        }
+        b.push(0x20AC);
+        b.push_latin1(b"xyz");
+        let s = b.finish().unwrap();
+        assert!(h.str_is_two_byte(s));
+        let u = units(&h, s);
+        assert_eq!(u.len(), 304);
+        assert_eq!(
+            (u[0], u[299], u[300], u[303]),
+            (b'a' as u16, b'a' as u16 + 299 % 26, 0x20AC, b'z' as u16)
+        );
+        // The last cell, no larger than it needs.
+        assert_eq!(s.0 + h.cell_size(s.0), h.arena().len());
+        h.verify().unwrap();
+        // One-byte units stay one byte.
+        let mut b = h.build();
+        b.push_latin1(b"\xe9t\xe9");
+        let s = b.finish().unwrap();
+        assert!(!h.str_is_two_byte(s));
+        assert_eq!(h.str_to_string(s), "été");
+    }
+
+    #[test]
+    fn an_empty_build_is_the_empty_string() {
+        let mut h = Heap::new().unwrap();
+        let s = h.build().finish().unwrap();
+        assert_eq!(h.str_len(s), 0);
+        h.verify().unwrap();
+    }
+
+    /// Something allocated meanwhile: the units move to the top at the next growth, the
+    /// old cell is garbage, the heap stays valid.
+    #[test]
+    fn moves_when_no_longer_the_last_cell() {
+        let mut h = Heap::new().unwrap();
+        let mut b = h.build();
+        b.push_latin1(b"abc");
+        let other = b.heap.alloc_latin1(b"other").unwrap();
+        for _ in 0..200 {
+            b.push(b'x' as u16);
+        }
+        b.push(0x3A3);
+        let s = b.finish().unwrap();
+        assert!(s.0 > other.0);
+        let u = units(&h, s);
+        assert_eq!(u.len(), 204);
+        assert_eq!(
+            &u[..4],
+            &[b'a' as u16, b'b' as u16, b'c' as u16, b'x' as u16]
+        );
+        assert_eq!(u[203], 0x3A3);
+        assert_eq!(h.str_to_string(other), "other");
+        h.verify().unwrap();
+        // A builder dropped half way leaves a valid heap too.
+        let mut b = h.build();
+        b.push_latin1(b"left behind");
+        drop(b);
+        h.alloc_latin1(b"next").unwrap();
+        h.verify().unwrap();
+    }
+
+    #[test]
+    fn past_the_cap_is_out_of_memory_and_gives_the_cell_back() {
+        let mut h = Heap::with_limit(1 << 20).unwrap();
+        let before = h.arena().len();
+        let mut b = h.build();
+        for _ in 0..(1 << 20) {
+            b.push(b'x' as u16);
+        }
+        assert_eq!(b.error(), Some(HeapError::OutOfMemory));
+        assert_eq!(b.finish(), Err(HeapError::OutOfMemory));
+        assert_eq!(h.arena().len(), before);
+        h.verify().unwrap();
+    }
+}
