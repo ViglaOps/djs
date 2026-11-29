@@ -718,12 +718,26 @@ export class Run {
 
   /**
    * In a deterministic sandbox: the results this run applied since `begin` (re-run ones
-   * included) or `loadSnapshot`, in order, with their clocks. With the deliveries before a
-   * snapshot, the host can re-run the run from its script (`BeginOptions.deliveries`)
-   * when the snapshot no longer loads. Empty otherwise.
+   * included) or `loadSnapshot`, in order, with their clocks, but those `takeDeliveries`
+   * took. With the deliveries before a snapshot, the host can re-run the run from its
+   * script (`BeginOptions.deliveries`) when the snapshot no longer loads. Empty otherwise.
    */
   get deliveries(): readonly Delivery[] {
     return this.#core.deliveries;
+  }
+
+  /**
+   * Returns the deliveries recorded since the last take (or since `begin` or
+   * `loadSnapshot`), in order, and drops them from the run, which keeps no reference to
+   * them: a host that persists them as it goes (after each snapshot, say) does not hold
+   * every result in memory for the whole run. The takes of a run, concatenated, are its
+   * `deliveries`; a re-run from them is the uninterrupted run. After a re-run the first
+   * take holds the re-run's deliveries too. Empty in a sandbox that is not deterministic.
+   */
+  takeDeliveries(): Delivery[] {
+    const taken = this.#core.deliveries;
+    this.#core.deliveries = [];
+    return taken;
   }
 
   /**

@@ -9,6 +9,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { type Delivery, loadModule, type Run, Sandbox, SandboxError, type SandboxOptions } from "../src/sandbox.ts";
 import { answer, piOptions } from "./pi-setup.ts";
 
@@ -201,4 +203,96 @@ test("a deterministic snapshot loads only into a deterministic sandbox, and keep
   assert.deepEqual(loaded.value, want);
   assert.deepEqual(loaded.deliveries.map((d) => d.now), [9000]);
   again.dispose();
+});
+
+test("takeDeliveries drains the deliveries across steps and a snapshot; their concatenation re-runs the run", async () => {
+  const module = await loadModule();
+  let t = 1000;
+  const opts = (): SandboxOptions => ({ module, deterministic: { startedAt: 0, seed: 5 }, now: () => (t += 10), asyncFunctions: { "tools.read": () => 0 } });
+  const code = `let s = 0; for (let i = 0; i < 4; i++) s += await tools.read(i, s); return [s, Date.now(), Math.random()];`;
+  const answer = async (run: Run, v: number) => {
+    run.settle(run.calls[0].id, { ok: true, value: v });
+    await run.advance();
+  };
+  // The uninterrupted run.
+  const whole = new Sandbox(opts());
+  const ref = whole.begin(code);
+  for (const v of [1, 2, 3, 4]) await answer(ref, v);
+  assert.equal(ref.state, "done");
+  const all = [...ref.deliveries];
+  whole.dispose();
+
+  // The same answers, taken as they go, moved through a snapshot after the second one.
+  t = 1000;
+  const takes: Delivery[][] = [];
+  const sb = new Sandbox(opts());
+  let run = sb.begin(code);
+  assert.deepEqual(run.takeDeliveries(), []);
+  await answer(run, 1);
+  takes.push(run.takeDeliveries());
+  assert.equal(run.deliveries.length, 0);
+  await answer(run, 2);
+  const snap = run.snapshot();
+  takes.push(run.takeDeliveries());
+  sb.dispose();
+  const sb2 = new Sandbox(opts());
+  run = sb2.loadSnapshot(snap);
+  assert.deepEqual(run.takeDeliveries(), []);
+  await answer(run, 3);
+  await answer(run, 4);
+  assert.equal(run.deliveries.length, 2);
+  takes.push(run.takeDeliveries());
+  assert.deepEqual(run.takeDeliveries(), []);
+  assert.deepEqual(run.value, ref.value);
+  sb2.dispose();
+  assert.deepEqual(takes.map((d) => d.length), [1, 1, 2]);
+  assert.deepEqual(takes.flat(), all);
+
+  // A re-run from the concatenated takes, at every prefix: the first take holds the
+  // re-run's deliveries, and it goes on as the original did.
+  for (let k = 0; k <= all.length; k++) {
+    const again = new Sandbox(opts());
+    const re = again.begin(code, {}, { deliveries: takes.flat().slice(0, k) });
+    assert.deepEqual(re.takeDeliveries(), all.slice(0, k));
+    for (const d of all.slice(k)) {
+      assert.equal(re.state, "idle");
+      re.settle(re.calls[0].id, { ok: true, value: d.value, now: d.now });
+      await re.advance();
+    }
+    assert.equal(re.state, "done");
+    assert.deepEqual(re.value, ref.value);
+    again.dispose();
+  }
+
+  // A sandbox that is not deterministic records nothing.
+  const plain = new Sandbox({ module, asyncFunctions: { "tools.read": () => 0 } });
+  const p = plain.begin(code);
+  await answer(p, 1);
+  assert.deepEqual(p.takeDeliveries(), []);
+  assert.equal(p.deliveries.length, 0);
+  plain.dispose();
+});
+
+test("takeDeliveries releases what it took: the run keeps no reference to a taken value", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as () => void;
+  const module = await loadModule();
+  const sb = new Sandbox({ module, deterministic: { startedAt: 0, seed: 1 }, asyncFunctions: { "tools.read": () => 0 } });
+  const run = sb.begin(`const a = await tools.read(); await tools.read(); return a.big.length;`);
+  let ref: WeakRef<object> | undefined;
+  (() => {
+    const value = { big: "x".repeat(1 << 16) };
+    ref = new WeakRef(value);
+    run.settle(run.calls[0].id, { ok: true, value });
+  })();
+  await run.advance();
+  assert.equal(run.state, "idle");
+  assert.equal(run.takeDeliveries().length, 1);
+  await new Promise((r) => setImmediate(r));
+  gc();
+  assert.equal(ref!.deref(), undefined, "the run still holds the taken value");
+  run.settle(run.calls[0].id, { ok: true, value: 0 });
+  await run.advance();
+  assert.equal(run.value, 1 << 16);
+  sb.dispose();
 });
