@@ -324,6 +324,7 @@ impl<'a, 'h> Parser<'a, 'h> {
         } else {
             SMALL_DEPTH
         };
+        let room = heap.room();
         let mut p = Parser {
             lx,
             tok,
@@ -331,7 +332,7 @@ impl<'a, 'h> Parser<'a, 'h> {
             src,
             heap,
             opts,
-            f: FuncState::new(0, kind, None),
+            f: FuncState::new(0, kind, None, room),
             stack: Vec::new(),
             done: alloc::vec![None],
             scope: BODY_SCOPE,
@@ -453,7 +454,7 @@ impl<'a, 'h> Parser<'a, 'h> {
         mut self,
     ) -> PResult<(Ref, Option<Erased>, Option<Vec<crate::heap::Atom>>)> {
         self.end_async_region();
-        let top = core::mem::replace(&mut self.f, FuncState::new(0, FuncKind::Script, None));
+        let top = core::mem::replace(&mut self.f, FuncState::new(0, FuncKind::Script, None, 0));
         self.done[0] = Some(top);
         let funcs = core::mem::take(&mut self.done)
             .into_iter()
@@ -488,7 +489,7 @@ impl<'a, 'h> Parser<'a, 'h> {
         let id = self.done.len() as FuncId;
         self.done.push(None);
         #[allow(unused_mut)]
-        let mut child = FuncState::new(id, kind, Some((self.f.id, self.scope)));
+        let mut child = FuncState::new(id, kind, Some((self.f.id, self.scope)), self.heap.room());
         let parent = core::mem::replace(&mut self.f, child);
         self.stack.push(Suspended {
             f: parent,

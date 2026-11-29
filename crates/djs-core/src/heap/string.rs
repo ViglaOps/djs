@@ -693,7 +693,11 @@ impl Heap {
         }
         // One-byte flat strings and slices (the lines of a split): read in place, from
         // where their units start (found once, in the first pass).
-        let mut pieces: Vec<(u32, u32)> = crate::buf::vec_with_capacity(len as usize);
+        // (Fallibly: past the host's memory the general join does it, 0322.)
+        let mut pieces: Vec<(u32, u32)> = Vec::new();
+        if pieces.try_reserve_exact(len as usize).is_err() {
+            return Ok(None);
+        }
         let mut total = u64::from(sep_len) * u64::from(len.saturating_sub(1));
         for v in values {
             match v.as_string() {
@@ -1695,8 +1699,20 @@ impl Heap {
     }
 
     /// The code units as a vector (tests and debugging).
-    pub fn str_to_utf16(&self, s: Str) -> Vec<u16> {
-        self.str_units(s).collect()
+    pub fn str_to_utf16(&self, s: Str) -> Result<Vec<u16>, HeapError> {
+        // Fallibly (0322): a script's string can be most of the address space.
+        let mut v = Vec::new();
+        v.try_reserve_exact(self.str_len(s) as usize)
+            .map_err(|_| HeapError::HostOutOfMemory)?;
+        for c in self.str_chunks(s) {
+            match c {
+                StrView::Latin1(b) => v.extend(b.iter().map(|&u| u16::from(u))),
+                StrView::Utf16(b) => {
+                    v.extend(b.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)))
+                }
+            }
+        }
+        Ok(v)
     }
 }
 

@@ -125,13 +125,18 @@ and tries once more, so the error means that live data fills the cap. The cap is
 against the heap's own size, so where it is reached is a function of the program. An
 uncaught out-of-memory error ends the run as an ordinary exception (kind `threw`).
 
-A builtin whose result grows with its input, such as `split`, `replace`, `replaceAll`
-or spreading a string into an array, makes that result in the heap, so the cap bounds it.
-`split("")` allocates the array at its final size before it makes any piece, so `"x".repeat(1e8).split("")` under a 256 MiB cap throws out of memory
-within milliseconds instead of cutting a hundred million pieces first. Where such a
-builtin collects intermediate results outside the heap (the positions of the matches, the
-pieces still to be joined), that buffer stops growing at the point where its contents would not
-fit in the room the cap leaves, and the builtin fails with the same out-of-memory error.
+A builtin whose result grows with its input, such as `split`, `replace`, `join`,
+`JSON.stringify`, `encodeURIComponent`, `toUpperCase`, `normalize` or spreading a string
+into an array, makes that result in the heap, so the cap bounds it. `split("")` allocates
+the array at its final size before it makes any piece, so `"x".repeat(1e8).split("")`
+under a 256 MiB cap throws out of memory within milliseconds instead of cutting a hundred
+million pieces first. Where a builtin works in a buffer outside the heap (the units of
+an escaped or case-mapped string, the pieces still to be joined, the positions of the
+matches, the instructions of a function that `eval` compiles), that buffer stops growing
+at the point where its contents would not fit in the room the cap leaves, and the builtin
+fails with the same out-of-memory error. Such buffers are also allocated so that a
+refusal from the host is an `out of host memory` (below) rather than a crash: a script
+cannot make the engine trap however large a result it asks for.
 
 A host can also make the cap final, as the [Rust API](rust-api.md#limits) does for
 every VM. Reaching the cap then stops the run at once: no `catch` or `finally` block

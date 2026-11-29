@@ -126,8 +126,8 @@ pub(crate) fn to_boolean(heap: &Heap, v: Value) -> bool {
 
 /// The code units of a string as a vector (for the number parser on two-byte strings).
 fn units(heap: &mut Heap, s: Str) -> Result<Vec<u16>, Fault> {
-    let v = heap.str_view_flat(s)?;
-    Ok(v.units().collect())
+    let s = heap.contiguous(s)?;
+    Ok(heap.str_to_utf16(s)?)
 }
 
 pub(crate) fn string_to_number(heap: &mut Heap, s: Str) -> Result<f64, Fault> {

@@ -83,7 +83,7 @@ fn stringify_fast_at(
     to_json: bool,
     list: Option<&[Atom]>,
 ) -> Result<Value, Fault> {
-    let gap = heap.str_to_utf16(gap);
+    let gap = heap.str_to_utf16(gap)?;
     match json::stringify_fast_at(heap, v, &gap, outer, to_json, list) {
         Ok(Some(s)) => Ok(Value::string(s)),
         Ok(None) => Ok(Value::UNDEFINED),
@@ -180,7 +180,7 @@ fn decode_string(units: &[u16], i: &mut usize) -> Vec<u16> {
 /// text of every primitive and the records of every element and member, walked with an
 /// explicit stack next to the parsed values.
 pub(crate) fn source_records(heap: &mut Heap, text: Str, root: Value) -> Result<Value, Fault> {
-    let units = heap.str_to_utf16(text);
+    let units = heap.str_to_utf16(text)?;
     let is_ws = |u: u16| matches!(u, 0x09 | 0x0A | 0x0D | 0x20);
     let mut stack: Vec<Open> = Vec::new();
     let mut i = 0;

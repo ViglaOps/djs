@@ -361,6 +361,9 @@ holds:
   makes it ([frozen builtins](language.md#frozen-builtins));
 - a host value the host has no name for.
 
+It also refuses, with `out of host memory`, a heap whose strings the host's memory
+cannot copy into the snapshot (a run holding a string of a gigabyte in wasm32).
+
 The run goes on, and the host can snapshot it at a later idle point.
 
 ## Describing a snapshot

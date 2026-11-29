@@ -76,7 +76,10 @@ pub(super) fn dump(h: &Heap, v: Value) -> String {
                 format!("n:{}", num::to_string(n).as_str())
             }
         }
-        Kind::String => format!("s:{}", quote_units(&h.str_to_utf16(v.as_string().unwrap()))),
+        Kind::String => format!(
+            "s:{}",
+            quote_units(&h.str_to_utf16(v.as_string().unwrap()).unwrap())
+        ),
         Kind::Object => {
             let o = v.as_object().unwrap();
             if h.object_class(o) == crate::heap::ObjectClass::Array {
@@ -952,7 +955,7 @@ fn random_round_trips() {
         let mut h = Heap::new().unwrap();
         let v = json(&mut h, &text);
         let out = stringify_fast(&mut h, v, &[]).unwrap().unwrap();
-        let got = h.str_to_utf16(out);
+        let got = h.str_to_utf16(out).unwrap();
         assert_eq!(
             String::from_utf16_lossy(&got),
             compact,
@@ -990,7 +993,10 @@ fn results_survive_collection() {
     for (hd, want) in handles.iter().zip(&expect) {
         let v = h.get_handle(*hd);
         let out = stringify_fast(&mut h, v, &[]).unwrap().unwrap();
-        assert_eq!(String::from_utf16_lossy(&h.str_to_utf16(out)), *want);
+        assert_eq!(
+            String::from_utf16_lossy(&h.str_to_utf16(out).unwrap()),
+            *want
+        );
     }
     // Stringify after parse, collect, parse again: stable.
     h.collect().unwrap();
@@ -999,7 +1005,10 @@ fn results_survive_collection() {
         let out = stringify_fast(&mut h, v, &[]).unwrap().unwrap();
         let back = parse(&mut h, out, &ParseOptions::default()).unwrap();
         let out2 = stringify_fast(&mut h, back, &[]).unwrap().unwrap();
-        assert!(h.str_eq_str(out2, &String::from_utf16_lossy(&h.str_to_utf16(out))));
+        assert!(h.str_eq_str(
+            out2,
+            &String::from_utf16_lossy(&h.str_to_utf16(out).unwrap())
+        ));
         let _ = want;
     }
 }

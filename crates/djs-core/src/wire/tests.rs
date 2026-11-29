@@ -151,7 +151,10 @@ pub(super) fn dump(h: &mut Heap, v: Value) -> String {
                 format!("n:{}", num::to_string(n).as_str())
             }
         }
-        Kind::String => format!("s:{}", quote(&h.str_to_utf16(v.as_string().unwrap()))),
+        Kind::String => format!(
+            "s:{}",
+            quote(&h.str_to_utf16(v.as_string().unwrap()).unwrap())
+        ),
         Kind::Object => {
             let o = v.as_object().unwrap();
             if h.is_typed_array(o) {
@@ -176,7 +179,7 @@ pub(super) fn dump(h: &mut Heap, v: Value) -> String {
                 for k in h.own_keys(o) {
                     // The key's UTF-16 (atom_name would be lossy for lone surrogates).
                     let name_str = h.atom_string(k).unwrap();
-                    let name = h.str_to_utf16(name_str);
+                    let name = h.str_to_utf16(name_str).unwrap();
                     let p = h.get_own_property(o, k).unwrap();
                     items.push(format!("{}:{}", quote(&name), dump(h, p.value().unwrap())));
                 }
@@ -306,12 +309,18 @@ fn strings_choose_their_width() {
     ] {
         let (h, v) = decode_ok(&encode(&s(text)));
         let st = v.as_string().unwrap();
-        assert_eq!(h.str_to_utf16(st), text.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(
+            h.str_to_utf16(st).unwrap(),
+            text.encode_utf16().collect::<Vec<_>>()
+        );
         assert_eq!(h.str_is_two_byte(st), two_byte, "{text}");
     }
     // The UTF-16 form, with lone surrogates; narrowed when it can be.
     let (h, v) = decode_ok(&encode(&T::Str16(vec![0x61, 0xD800, 0x62])));
-    assert_eq!(h.str_to_utf16(v.as_string().unwrap()), [0x61, 0xD800, 0x62]);
+    assert_eq!(
+        h.str_to_utf16(v.as_string().unwrap()).unwrap(),
+        [0x61, 0xD800, 0x62]
+    );
     let (h, v) = decode_ok(&encode(&T::Str16(vec![0x61, 0xE9])));
     assert!(!h.str_is_two_byte(v.as_string().unwrap()));
     // A padded byte length varint is accepted.
@@ -337,7 +346,7 @@ fn strings_choose_their_width() {
     let (h, v) = decode_ok(&encode(&T::Str16(units.clone())));
     let st = v.as_string().unwrap();
     assert!(h.str_is_two_byte(st));
-    assert_eq!(h.str_to_utf16(st), units);
+    assert_eq!(h.str_to_utf16(st).unwrap(), units);
     let (h, v) = decode_ok(&encode(&T::Str16(vec![])));
     assert_eq!(h.str_len(v.as_string().unwrap()), 0);
     for text in ["", "caf\u{e9} \u{ff}\u{0}", &"é ascii".repeat(3000)] {

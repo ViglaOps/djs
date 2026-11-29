@@ -52,7 +52,10 @@ fn string_constructors() {
     let u = s(&mut h, "a€😀");
     assert_eq!(h.cell_kind(u.0), CellKind::Str16);
     assert_eq!(h.str_len(u), 4);
-    assert_eq!(h.str_to_utf16(u), vec![0x61, 0x20AC, 0xD83D, 0xDE00]);
+    assert_eq!(
+        h.str_to_utf16(u).unwrap(),
+        vec![0x61, 0x20AC, 0xD83D, 0xDE00]
+    );
     assert_eq!(h.str_to_string(u), "a€😀");
 
     // UTF-16 input narrows when possible.

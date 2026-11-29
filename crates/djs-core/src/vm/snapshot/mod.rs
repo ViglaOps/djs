@@ -244,7 +244,18 @@ impl Vm {
             ex.refusals.truncate(20);
             return Err(Refusal(ex.refusals));
         }
-        Ok(container(&mut ex, &fns, &root, opts))
+        // The strings, sources and records are copied in, the buffer reserved for all of
+        // them at once: refused when the host has no memory for them (0322).
+        let text: usize = ex.strings.iter().map(|e| e.1.len() + 10).sum();
+        let sources: usize = (ex.scripts.iter())
+            .map(|&s| crate::bytecode::template::script_source(h, s).map_or(0, <[u8]>::len))
+            .sum();
+        let all = text + sources + fns.buf.len() + root.buf.len() + ex.records.buf.len();
+        let mut buf = Vec::new();
+        if buf.try_reserve(all + (64 << 10)).is_err() {
+            return Err(Refusal(alloc::vec![String::from("out of host memory")]));
+        }
+        Ok(container(&mut ex, &fns, &root, opts, buf))
     }
 
     /// Loads a snapshot into a fresh VM made from `base`.
@@ -291,6 +302,7 @@ fn container(
     fns: &Writer,
     root: &Writer,
     opts: &SnapshotOptions,
+    buf: Vec<u8>,
 ) -> Vec<u8> {
     let h = ex.h();
     // Names first: they add strings.
@@ -334,6 +346,7 @@ fn container(
         .map(|&i| ex.str_lit(crate::bytecode::intrinsics::intrinsic_name(i)))
         .collect();
     let mut w = Writer::default();
+    w.buf = buf;
     w.buf.extend_from_slice(MAGIC);
     w.byte(FORMAT);
     let sets = export::flagsets(&ex.const_sets);

@@ -85,7 +85,7 @@ fn sample_imm(kind: ImmKind, label: Label) -> u32 {
 #[test]
 fn every_op_round_trips() {
     // Emit every opcode once (phase-1 mode keeps label ids), decode it back.
-    let mut buf = CodeBuf::phase1();
+    let mut buf = CodeBuf::phase1(usize::MAX);
     let label = buf.new_label();
     let mut expected = Vec::new();
     let mut byte_pc = 0;
@@ -338,7 +338,7 @@ fn label_errors() {
     b.jump(Label(5));
     assert_eq!(b.finish(), Err(CodeError::UnknownLabel(Label(5))));
 
-    let mut b = CodeBuf::phase1();
+    let mut b = CodeBuf::phase1(usize::MAX);
     let l = b.new_label();
     b.jump(l);
     assert_eq!(b.finish(), Err(CodeError::UnplacedLabel(l)));
@@ -354,7 +354,7 @@ fn label_errors() {
 fn phase1_reemit() {
     // Phase 1: symbolic labels as pseudo-ops, then a re-emit into final code with the
     // same label ids, the way the resolution pass does it.
-    let mut p = CodeBuf::phase1();
+    let mut p = CodeBuf::phase1(usize::MAX);
     let l_else = p.new_label();
     let l_end = p.new_label();
     p.name_get(0);
@@ -435,7 +435,7 @@ fn truncate_last() {
     assert!(b.finish().is_ok());
 
     // Phase 1: a label pseudo-op is not removable either.
-    let mut p = CodeBuf::phase1();
+    let mut p = CodeBuf::phase1(usize::MAX);
     let l = p.new_label();
     p.name_get(0);
     p.place_label(l);

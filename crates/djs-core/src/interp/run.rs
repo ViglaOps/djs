@@ -4353,6 +4353,8 @@ impl<'h> Exec<'h> {
     /// array and string is spread here (holes as undefined) and other values are a
     /// TypeError.
     fn array_spread(&mut self, arr: Obj, src: Value) -> Result<bool, Fault> {
+        // (Within the heap's room: the values become elements, 0322.)
+        let room = self.heap.room();
         let mut vals = alloc::vec::Vec::new();
         let has_prelude =
             !realm::installed_intrinsic(self.heap, intrinsics::ARRAY_SPREAD).is_undefined();
@@ -4363,7 +4365,7 @@ impl<'h> Exec<'h> {
             return Ok(false);
         }
         if let Some(s) = src.as_string() {
-            let units = self.heap.str_to_utf16(s);
+            let units = self.heap.str_to_utf16(s)?;
             let mut i = 0;
             while i < units.len() {
                 let pair = (0xD800..0xDC00).contains(&units[i])
@@ -4371,7 +4373,8 @@ impl<'h> Exec<'h> {
                         .get(i + 1)
                         .is_some_and(|u| (0xDC00..0xE000).contains(u));
                 let n = if pair { 2 } else { 1 };
-                vals.push(Value::string(self.heap.alloc_utf16(&units[i..i + n])?));
+                let v = Value::string(self.heap.alloc_utf16(&units[i..i + n])?);
+                crate::buf::try_push(&mut vals, v, room)?;
                 i += n;
             }
         } else if let Some(a) = src
@@ -4380,9 +4383,9 @@ impl<'h> Exec<'h> {
         {
             for i in 0..self.heap.array_length(a) {
                 match self.heap.get_element_fast(a, i) {
-                    Some(v) => vals.push(v),
+                    Some(v) => crate::buf::try_push(&mut vals, v, room)?,
                     None if has_prelude => return Ok(false),
-                    None => vals.push(Value::UNDEFINED),
+                    None => crate::buf::try_push(&mut vals, Value::UNDEFINED, room)?,
                 }
             }
         } else if has_prelude {

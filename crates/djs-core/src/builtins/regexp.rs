@@ -236,10 +236,7 @@ pub(crate) fn create_like(
 /// than compiling a short pattern).
 fn units(heap: &mut Heap, s: Str) -> Result<Vec<u16>, HeapError> {
     let flat = heap.contiguous(s)?;
-    Ok(match heap.str_view(flat).expect("flat string") {
-        StrView::Latin1(b) => b.iter().map(|&c| c as u16).collect(),
-        _ => heap.str_to_utf16(flat),
-    })
+    heap.str_to_utf16(flat)
 }
 
 /// The compiled program of a RegExp object, read in place from its cell (D3135).
@@ -295,7 +292,7 @@ pub(crate) fn escaped_source(heap: &mut Heap, o: Obj) -> Result<Str, Fault> {
     {
         return Ok(src);
     }
-    let units = heap.str_to_utf16(src);
+    let units = heap.str_to_utf16(src)?;
     if units.is_empty() {
         return Ok(heap.alloc_str("(?:)")?);
     }
@@ -503,7 +500,7 @@ pub(crate) fn input(view: StrView<'_>) -> regexp::Input<'_> {
 
 /// RegExp.escape ( S ) of a string, as QuickJS writes it (lowercase hex).
 pub(crate) fn escape(heap: &mut Heap, s: Str) -> Result<Str, Fault> {
-    let units = heap.str_to_utf16(s);
+    let units = heap.str_to_utf16(s)?;
     let mut out = String::new();
     let mut i = 0;
     while i < units.len() {

@@ -166,6 +166,14 @@ struct Resolved {
     decl: Option<u32>,
 }
 
+/// A bytecode buffer's error: out of memory (0322), else a compiler bug.
+fn code_error(e: crate::bytecode::CodeError) -> PErr {
+    match e {
+        crate::bytecode::CodeError::Heap(e) => e.into(),
+        e => internal(&crate::detail::detail("bytecode", &e)),
+    }
+}
+
 pub(super) fn internal(what: &str) -> PErr {
     PErr::syntax(
         0,
@@ -271,9 +279,7 @@ pub(super) fn finish(
     for id in (0..funcs.len()).rev() {
         let f = &mut funcs[id];
         let parent_storage = f.parent.map(|(p, _)| &storages[p as usize].0);
-        let mut phase1 = core::mem::take(&mut f.code)
-            .finish()
-            .map_err(|e| internal(&crate::detail::detail("bytecode", &e)))?;
+        let mut phase1 = core::mem::take(&mut f.code).finish().map_err(code_error)?;
         let f = &funcs[id];
         let t = emit_function(
             heap,
@@ -993,9 +999,7 @@ fn emit_function(
             _ => out.emit_insn(&insn),
         }
     }
-    let code = out
-        .finish()
-        .map_err(|e| internal(&crate::detail::detail("bytecode", &e)))?;
+    let code = out.finish().map_err(code_error)?;
     for e in &mut lines {
         e.0 = code.map_pos(e.0);
     }

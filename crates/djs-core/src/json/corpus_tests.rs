@@ -113,7 +113,7 @@ fn qjs_corpus() {
                 };
                 let want = lit(f[3]);
                 let got = stringify_fast(&mut h, v, &gap).unwrap().unwrap();
-                let got = h.str_to_utf16(got);
+                let got = h.str_to_utf16(got).unwrap();
                 if got != want {
                     failures.push(format!(
                         "line {}: stringify {} {}\n   want {}\n    got {}",

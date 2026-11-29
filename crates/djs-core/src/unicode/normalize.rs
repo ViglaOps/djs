@@ -9,6 +9,9 @@ use crate::PushOut;
 
 use alloc::vec::Vec;
 
+use crate::buf::Grow;
+use crate::heap::HeapError;
+
 use super::norm_tables::{
     CCC_RUNS, CCC_VALUES, COMPOSE_EXCLUDED, DECOMP_ENTRIES, DECOMP_INDEX, DECOMP_TARGETS,
     INDEX_STEP, NFC_QC_MAYBE, NFC_QC_NO,
@@ -220,19 +223,19 @@ fn table_decomposition(t: Norm<'_>, c: u32, out: &mut Vec<u32>) -> Option<bool> 
 }
 
 /// Appends the full decomposition of `c` (canonical, or also compatibility) to `out`.
-fn decompose_char(t: Norm<'_>, c: u32, compat: bool, out: &mut Vec<u32>) {
+fn decompose_char(t: Norm<'_>, c: u32, compat: bool, out: &mut Grow<u32>) {
     if (S_BASE..S_BASE + S_COUNT).contains(&c) {
         let s = c - S_BASE;
-        out.push_out(L_BASE + s / N_COUNT);
-        out.push_out(V_BASE + (s % N_COUNT) / T_COUNT);
+        out.push(L_BASE + s / N_COUNT);
+        out.push(V_BASE + (s % N_COUNT) / T_COUNT);
         let t = s % T_COUNT;
         if t != 0 {
-            out.push_out(T_BASE + t);
+            out.push(T_BASE + t);
         }
         return;
     }
     if c < 0xA0 {
-        out.push_out(c);
+        out.push(c);
         return;
     }
     let mut map = Vec::new();
@@ -242,7 +245,7 @@ fn decompose_char(t: Norm<'_>, c: u32, compat: bool, out: &mut Vec<u32>) {
                 decompose_char(t, m, compat, out);
             }
         }
-        _ => out.push_out(c),
+        _ => out.push(c),
     }
 }
 
@@ -322,15 +325,16 @@ fn quick_yes(t: Norm<'_>, c: u32, form: Form) -> bool {
             if !nfc() {
                 return false;
             }
-            let (mut full, mut canonical) = (Vec::new(), Vec::new());
+            let (mut full, mut canonical) = (Grow::new(usize::MAX), Grow::new(usize::MAX));
             decompose_char(t, c, true, &mut full);
             decompose_char(t, c, false, &mut canonical);
-            full == canonical
+            *full == *canonical
         }
     }
 }
 
 /// Code points of UTF-16 units (lone surrogates as themselves).
+#[cfg(test)]
 fn code_points(units: &[u16]) -> Vec<u32> {
     char::decode_utf16(units.iter().copied())
         .map(|r| match r {
@@ -374,14 +378,29 @@ pub fn is_normalized_quick(t: Norm<'_>, units: &[u16], form: Form) -> bool {
     true
 }
 
-/// Normalizes `units` to `form`. `comp` is the caller's cache of primary composites.
-pub fn normalize(t: Norm<'_>, units: &[u16], form: Form, comp: &mut Compositions) -> Vec<u16> {
-    let cps = code_points(units);
+/// Normalizes `units` to `form`. `comp` is the caller's cache of primary composites. Its
+/// buffers hold at most `max` code points or units each (the heap's room, 0322: NFKD can
+/// make 18 of each unit), else the error.
+pub fn normalize(
+    t: Norm<'_>,
+    units: &[u16],
+    form: Form,
+    comp: &mut Compositions,
+    max: usize,
+) -> Result<Vec<u16>, HeapError> {
     // Decompose.
-    let mut d = crate::buf::vec_with_capacity(cps.len());
-    for &c in &cps {
+    let mut d = Grow::with_hint(max, units.len());
+    for r in char::decode_utf16(units.iter().copied()) {
+        let c = match r {
+            Ok(ch) => ch as u32,
+            Err(e) => e.unpaired_surrogate() as u32,
+        };
         decompose_char(t, c, form.compat(), &mut d);
+        if d.error().is_some() {
+            break;
+        }
     }
+    let mut d = Grow::within(d.finish()?, max);
     // Canonical ordering: a stable sort of each run of non-starters by class.
     let mut i = 0;
     while i < d.len() {
@@ -402,31 +421,32 @@ pub fn normalize(t: Norm<'_>, units: &[u16], form: Form, comp: &mut Compositions
             }
         }
     }
-    let out_cps = if form.composes() {
-        compose(t, &d, comp)
-    } else {
-        d
-    };
-    let mut out = crate::buf::vec_with_capacity(out_cps.len());
-    for c in out_cps {
+    if form.composes() {
+        d = Grow::within(compose(t, &d, comp, max).finish()?, max);
+    }
+    let mut out = Grow::with_hint(max, d.len());
+    for &c in d.iter() {
         match char::from_u32(c) {
             Some(ch) => {
                 let mut buf = [0u16; 2];
                 out.extend_from_slice(ch.encode_utf16(&mut buf));
             }
             // A lone surrogate.
-            None => out.push_out(c as u16),
+            None => out.push(c as u16),
         }
     }
-    out
+    out.finish()
 }
 
 /// The canonical composition algorithm over a canonically ordered decomposition.
-fn compose(t: Norm<'_>, d: &[u32], comp: &mut Compositions) -> Vec<u32> {
-    let mut out: Vec<u32> = crate::buf::vec_with_capacity(d.len());
+fn compose(t: Norm<'_>, d: &[u32], comp: &mut Compositions, max: usize) -> Grow<u32> {
+    let mut out: Grow<u32> = Grow::with_hint(max, d.len());
     let mut starter: Option<usize> = None;
     let mut last_ccc: i32 = -1;
     for &c in d {
+        if out.error().is_some() {
+            break;
+        }
         let k = t.ccc(c) as i32;
         if let Some(s) = starter {
             // Not blocked: nothing between the starter and c, or the last class is lower.
@@ -442,7 +462,7 @@ fn compose(t: Norm<'_>, d: &[u32], comp: &mut Compositions) -> Vec<u32> {
         } else {
             last_ccc = k;
         }
-        out.push_out(c);
+        out.push(c);
     }
     out
 }
@@ -455,8 +475,8 @@ mod tests {
 
     fn n(s: &str, f: Form) -> alloc::string::String {
         let u: Vec<u16> = s.encode_utf16().collect();
-        alloc::string::String::from_utf16(&normalize(T, &u, f, &mut Compositions::default()))
-            .unwrap()
+        let n = normalize(T, &u, f, &mut Compositions::default(), usize::MAX);
+        alloc::string::String::from_utf16(&n.unwrap()).unwrap()
     }
 
     #[test]
@@ -483,7 +503,11 @@ mod tests {
             let u = char::from_u32(c).unwrap().encode_utf16(&mut buf);
             for f in [Form::Nfc, Form::Nfd, Form::Nfkc, Form::Nfkd] {
                 if quick_yes(T, c, f) {
-                    assert_eq!(normalize(T, u, f, &mut comp), u.to_vec(), "{c:x} {f:?}");
+                    assert_eq!(
+                        normalize(T, u, f, &mut comp, usize::MAX).unwrap(),
+                        u.to_vec(),
+                        "{c:x} {f:?}"
+                    );
                 }
             }
         }
@@ -530,20 +554,36 @@ mod tests {
             let (c1, c2, c3, c4, c5) = (&c[0], &c[1], &c[2], &c[3], &c[4]);
             // NFC: c2 == toNFC(c1..c3), c4 == toNFC(c4..c5); NFD: c3 / c5; NFKC: c4; NFKD: c5.
             for (x, want) in [(c1, c2), (c2, c2), (c3, c2), (c4, c4), (c5, c4)] {
-                assert_eq!(&normalize(T, x, Form::Nfc, &mut comp), want, "NFC {line}");
+                assert_eq!(
+                    &normalize(T, x, Form::Nfc, &mut comp, usize::MAX).unwrap(),
+                    want,
+                    "NFC {line}"
+                );
                 if is_normalized_quick(T, x, Form::Nfc) {
                     assert_eq!(x, want, "NFC quick check {line}");
                 }
             }
             for (x, want) in [(c1, c3), (c2, c3), (c3, c3), (c4, c5), (c5, c5)] {
-                assert_eq!(&normalize(T, x, Form::Nfd, &mut comp), want, "NFD {line}");
+                assert_eq!(
+                    &normalize(T, x, Form::Nfd, &mut comp, usize::MAX).unwrap(),
+                    want,
+                    "NFD {line}"
+                );
                 if is_normalized_quick(T, x, Form::Nfd) {
                     assert_eq!(x, want, "NFD quick check {line}");
                 }
             }
             for x in [c1, c2, c3, c4, c5] {
-                assert_eq!(&normalize(T, x, Form::Nfkc, &mut comp), c4, "NFKC {line}");
-                assert_eq!(&normalize(T, x, Form::Nfkd, &mut comp), c5, "NFKD {line}");
+                assert_eq!(
+                    &normalize(T, x, Form::Nfkc, &mut comp, usize::MAX).unwrap(),
+                    c4,
+                    "NFKC {line}"
+                );
+                assert_eq!(
+                    &normalize(T, x, Form::Nfkd, &mut comp, usize::MAX).unwrap(),
+                    c5,
+                    "NFKD {line}"
+                );
                 if is_normalized_quick(T, x, Form::Nfkc) {
                     assert_eq!(x, c4, "NFKC quick check {line}");
                 }
@@ -569,7 +609,11 @@ mod tests {
                 .encode_utf16()
                 .collect();
             for f in [Form::Nfc, Form::Nfd, Form::Nfkc, Form::Nfkd] {
-                assert_eq!(normalize(T, &s, f, &mut comp), s, "{c:x} {f:?}");
+                assert_eq!(
+                    normalize(T, &s, f, &mut comp, usize::MAX).unwrap(),
+                    s,
+                    "{c:x} {f:?}"
+                );
             }
         }
     }

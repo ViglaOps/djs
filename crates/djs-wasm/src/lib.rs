@@ -1715,8 +1715,10 @@ pub extern "C" fn vm_snapshot(vm: u32, len: usize) -> i32 {
         });
         match r.and_then(|r| r) {
             Ok(bytes) => {
-                s.set_out(&bytes);
-                bytes.len() as i32
+                // (Moved, not copied: a snapshot can be most of the memory, 0322.)
+                let n = bytes.len() as i32;
+                s.out = bytes;
+                n
             }
             Err(e) => {
                 s.set_out(e.as_bytes());

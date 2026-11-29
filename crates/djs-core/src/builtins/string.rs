@@ -4,6 +4,7 @@ use crate::PushOut;
 
 use alloc::vec::Vec;
 
+use crate::buf::Grow;
 use crate::heap::{CellKind, Heap, StrView};
 use crate::interp::conv::Fault;
 use crate::interp::{Intrinsic, realm};
@@ -21,21 +22,19 @@ pub(crate) fn compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fault> {
 /// The code points of `s` as an array of one- or two-unit strings (lone surrogates on
 /// their own), as the String iterator yields them.
 pub(crate) fn code_points(heap: &mut Heap, s: Str) -> Result<Obj, Fault> {
-    let units: Vec<u16> = heap.str_units(s).collect();
+    let units = units(heap, s)?;
+    // (Within the heap's room: the values become elements, 0322.)
+    let room = heap.room();
     let mut values = Vec::new();
     let mut i = 0;
-    while i < units.len() {
-        let n = if (0xD800..0xDC00).contains(&units[i])
-            && units
-                .get(i + 1)
-                .is_some_and(|u| (0xDC00..0xE000).contains(u))
-        {
-            2
+    for (c, w) in code_points_of(&units, 0, false) {
+        let v = Value::string(if c < 128 {
+            heap.unit_string(c as u8)?
         } else {
-            1
-        };
-        values.push_out(Value::string(heap.alloc_utf16(&units[i..i + n])?));
-        i += n;
+            heap.alloc_utf16(&units[i..i + w])?
+        });
+        crate::buf::try_push(&mut values, v, room)?;
+        i += w;
     }
     let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
     Ok(heap.new_array_from_values(Some(proto), &values)?)
@@ -60,7 +59,8 @@ pub(crate) fn split_units(heap: &mut Heap, s: Str, count: u32) -> Result<Obj, Fa
 /// The code units of `s` (flattening a rope once). (Not charged here: the same code as
 /// `uri::units`, which the linker folds into one function.)
 fn units(heap: &mut Heap, s: Str) -> Result<Vec<u16>, Fault> {
-    Ok(heap.str_view_flat(s)?.units().collect())
+    let s = heap.contiguous(s)?;
+    Ok(heap.str_to_utf16(s)?)
 }
 
 /// `s[start .. end)` in code units (the caller clamps the indexes).
@@ -278,35 +278,45 @@ pub(crate) fn code_point_at(heap: &Heap, s: Str, i: u32) -> Option<f64> {
     Some(hi as f64)
 }
 
-/// Code points of `u` (lone surrogates as themselves), with their unit positions.
-fn code_points_of(u: &[u16]) -> Vec<(usize, u32)> {
-    let mut out = crate::buf::vec_with_capacity(u.len());
-    let mut i = 0;
-    while i < u.len() {
-        let c = u[i] as u32;
-        if (0xD800..0xDC00).contains(&c)
-            && u.get(i + 1).is_some_and(|l| (0xDC00..0xE000).contains(l))
-        {
-            out.push_out((
-                i,
-                0x10000 + ((c - 0xD800) << 10) + (u[i + 1] as u32 - 0xDC00),
-            ));
-            i += 2;
-        } else {
-            out.push_out((i, c));
-            i += 1;
-        }
-    }
-    out
+/// The code points of `u` from unit `i` on (lone surrogates as themselves), with their
+/// lengths; backwards (`back`) the ones before `i`, the last first. An iterator, not a
+/// list: a list was eight or sixteen bytes per unit outside the heap's cap (0322).
+fn code_points_of(u: &[u16], mut i: usize, back: bool) -> impl Iterator<Item = (u32, usize)> {
+    core::iter::from_fn(move || {
+        let (c, w) = code_point(u, i, back)?;
+        i = if back { i - w } else { i + w };
+        Some((c, w))
+    })
 }
 
-fn push_code_point(out: &mut Vec<u16>, c: u32) {
+/// The code point of `u` that starts at `i` (`back`: that ends there) and its length.
+#[inline(never)]
+fn code_point(u: &[u16], i: usize, back: bool) -> Option<(u32, usize)> {
+    let pair = |h: u16, l: u16| (h & 0xFC00) == 0xD800 && (l & 0xFC00) == 0xDC00;
+    let join = |h: u16, l: u16| 0x10000 + ((h as u32 - 0xD800) << 10) + (l as u32 - 0xDC00);
+    let (h, l) = if back {
+        let l = *u.get(i.checked_sub(1)?)?;
+        (i.checked_sub(2).map(|k| u[k]), l)
+    } else {
+        let h = *u.get(i)?;
+        match u.get(i + 1) {
+            Some(&l) if pair(h, l) => return Some((join(h, l), 2)),
+            _ => return Some((h as u32, 1)),
+        }
+    };
+    Some(match h {
+        Some(h) if pair(h, l) => (join(h, l), 2),
+        _ => (l as u32, 1),
+    })
+}
+
+fn push_code_point(out: &mut Grow<u16>, c: u32) {
     if c >= 0x10000 {
         let c = c - 0x10000;
-        out.push_out(0xD800 + (c >> 10) as u16);
-        out.push_out(0xDC00 + (c & 0x3FF) as u16);
+        out.push(0xD800 + (c >> 10) as u16);
+        out.push(0xDC00 + (c & 0x3FF) as u16);
     } else {
-        out.push_out(c as u16);
+        out.push(c as u16);
     }
 }
 
@@ -320,24 +330,21 @@ pub(crate) fn to_case(heap: &mut Heap, s: Str, upper: bool) -> Result<Str, Fault
     }
     let u = units(heap, s)?;
     heap.charge_units(u.len())?;
-    let cps = code_points_of(&u);
-    let mut out = crate::buf::vec_with_capacity(u.len());
-    for (k, &(_, c)) in cps.iter().enumerate() {
+    let mut out = Grow::with_hint(heap.room(), u.len());
+    let mut i = 0;
+    for (c, w) in code_points_of(&u, 0, false) {
+        i += w;
         if !upper && c == 0x03A3 {
             // Final_Sigma: preceded by a cased letter and not followed by one (case
             // ignorables skipped on both sides).
-            let before = cps[..k]
-                .iter()
-                .rev()
-                .map(|&(_, c)| c)
-                .find(|&c| !case::is_case_ignorable(c))
-                .is_some_and(case::is_cased);
-            let after = cps[k + 1..]
-                .iter()
-                .map(|&(_, c)| c)
-                .find(|&c| !case::is_case_ignorable(c))
-                .is_some_and(case::is_cased);
-            push_code_point(&mut out, if before && !after { 0x03C2 } else { 0x03C3 });
+            let cased = |back: bool, from: usize| {
+                code_points_of(&u, from, back)
+                    .map(|(c, _)| c)
+                    .find(|&c| !case::is_case_ignorable(c))
+                    .is_some_and(case::is_cased)
+            };
+            let fin = cased(true, i - w) && !cased(false, i);
+            push_code_point(&mut out, if fin { 0x03C2 } else { 0x03C3 });
             continue;
         }
         let m = if upper {
@@ -349,7 +356,7 @@ pub(crate) fn to_case(heap: &mut Heap, s: Str, upper: bool) -> Result<Str, Fault
             push_code_point(&mut out, d);
         }
     }
-    Ok(heap.alloc_utf16(&out)?)
+    Ok(heap.alloc_utf16(&out.finish()?)?)
 }
 
 fn is_trim_space(c: u16) -> bool {
@@ -402,9 +409,9 @@ pub(crate) fn trim(heap: &mut Heap, s: Str, where_: i32) -> Result<Str, Fault> {
 pub(crate) fn well_formed(heap: &mut Heap, s: Str, fix: bool) -> Result<Value, Fault> {
     let u = units(heap, s)?;
     heap.charge_units(u.len())?;
-    let mut out = Vec::new();
+    let mut out = Grow::with_hint(heap.room(), u.len());
     let mut ok = true;
-    for (_, c) in code_points_of(&u) {
+    for (c, _) in code_points_of(&u, 0, false) {
         let lone = (0xD800..0xE000).contains(&c);
         ok &= !lone;
         if fix {
@@ -414,7 +421,11 @@ pub(crate) fn well_formed(heap: &mut Heap, s: Str, fix: bool) -> Result<Value, F
     if !fix {
         return Ok(Value::bool(ok));
     }
-    Ok(Value::string(if ok { s } else { heap.alloc_utf16(&out)? }))
+    Ok(Value::string(if ok {
+        s
+    } else {
+        heap.alloc_utf16(&out.finish()?)?
+    }))
 }
 
 /// `s` padded with `fill` units of `filler` cycled, or of spaces when `filler` is `None`
@@ -619,7 +630,8 @@ pub(crate) fn normalize(heap: &mut Heap, s: Str, form: u8) -> Result<Option<Str>
         if norm::is_normalized_quick(t, &u, form) {
             return Ok(Some(s));
         }
-        let out = norm::normalize(t, &u, form, &mut heap.compositions);
+        let room = heap.room();
+        let out = norm::normalize(t, &u, form, &mut heap.compositions, room)?;
         if out == u {
             return Ok(Some(s));
         }
@@ -656,14 +668,15 @@ pub(crate) fn locale_compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fau
         match heap.norm.map(norm::Norm) {
             _ if plain(&ua) && plain(&ub) => (ua, ub),
             Some(t) => {
+                let room = heap.room();
                 let mut nfc = |u: Vec<u16>| {
                     if norm::is_normalized_quick(t, &u, Form::Nfc) {
-                        u
+                        Ok(u)
                     } else {
-                        norm::normalize(t, &u, Form::Nfc, &mut heap.compositions)
+                        norm::normalize(t, &u, Form::Nfc, &mut heap.compositions, room)
                     }
                 };
-                (nfc(ua), nfc(ub))
+                (nfc(ua)?, nfc(ub)?)
             }
             None => match heap.need_tables(crate::unicode::NORM) {
                 Some(f) => return Err(f),
@@ -671,17 +684,16 @@ pub(crate) fn locale_compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fau
             },
         }
     };
-    let (ca, cb) = (code_points_of(&ua), code_points_of(&ub));
-    for (x, y) in ca.iter().zip(&cb) {
-        if x.1 != y.1 {
-            return Ok(x.1 as f64 - y.1 as f64);
-        }
+    let (mut a, mut b) = (code_points_of(&ua, 0, false), code_points_of(&ub, 0, false));
+    loop {
+        return Ok(match (a.next(), b.next()) {
+            (Some(x), Some(y)) if x.0 == y.0 => continue,
+            (Some(x), Some(y)) => x.0 as f64 - y.0 as f64,
+            (None, None) => 0.0,
+            (None, _) => -1.0,
+            (_, None) => 1.0,
+        });
     }
-    Ok(match ca.len().cmp(&cb.len()) {
-        core::cmp::Ordering::Less => -1.0,
-        core::cmp::Ordering::Equal => 0.0,
-        core::cmp::Ordering::Greater => 1.0,
-    })
 }
 
 #[cfg(test)]

@@ -48,3 +48,31 @@ test("a run whose memory passes 2 GiB snapshots and loads", { skip: !huge && "se
   assert.equal(loaded.value, 7e8 + 1);
   again.dispose();
 });
+
+// Outputs past wasm32's address space without a cap (0322): each must end in out of memory
+// (the script's error or the host's), never a trap. Each takes seconds and GiBs.
+const hugeOutputs: [string, string][] = [
+  ["encodeURIComponent", `encodeURIComponent("\\xe9".repeat(4e8))`],
+  ["toUpperCase", `"\\xdf".repeat(5e8).toUpperCase()`],
+  ["normalize", `"\\ufdfa".repeat(2e8).normalize("NFKD")`],
+  ["JSON.stringify", `JSON.stringify("\\u0001".repeat(5e8))`],
+  ["join", `new Array(1e3).fill(1).join("x".repeat(1e7))`],
+  ["eval", `eval("[" + "1,".repeat(1e8) + "]")`],
+  ["spread", `[..."\\u20ac".repeat(2e8)]`],
+];
+for (const [name, expr] of hugeOutputs) {
+  test(`a huge ${name} is out of memory, not a trap`, { skip: !huge && "set DJS_TEST_HUGE=1" }, async () => {
+    await loadModule();
+    const sb = new Sandbox({});
+    try {
+      sb.run(`const s = (${expr}); s.length`);
+      assert.fail("made");
+    } catch (e) {
+      const err = e as { kind?: string; message?: string };
+      assert.match(String(err.message), /out of (host )?memory|invalid string length/, `${name}: ${err.kind} ${err.message}`);
+      assert.notEqual(err.kind, "trap");
+    } finally {
+      sb.dispose();
+    }
+  });
+}

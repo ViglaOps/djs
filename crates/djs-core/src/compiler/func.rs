@@ -406,14 +406,15 @@ impl VarIndex {
 pub(super) const BODY_SCOPE: ScopeId = 0;
 
 impl FuncState {
-    pub fn new(id: FuncId, kind: FuncKind, parent: Option<(FuncId, ScopeId)>) -> Self {
+    /// `room`: the heap's room, which bounds the function's code (`CodeBuf::phase1`).
+    pub fn new(id: FuncId, kind: FuncKind, parent: Option<(FuncId, ScopeId)>, room: usize) -> Self {
         FuncState {
             id,
             kind,
             parent,
             children: Vec::new(),
             name: Atom::NULL,
-            code: CodeBuf::phase1(),
+            code: CodeBuf::phase1(room),
             scopes: alloc::vec![Scope {
                 parent: None,
                 kind: ScopeKind::Body,

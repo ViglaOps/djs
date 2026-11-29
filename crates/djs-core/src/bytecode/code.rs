@@ -58,6 +58,9 @@ pub enum CodeError {
     UnknownLabel(Label),
     /// The code does not fit `i32` offsets.
     TooLarge,
+    /// The phase-1 instructions outgrew their room (`phase1`) or found no memory: the
+    /// compile is out of memory (0322).
+    Heap(crate::heap::HeapError),
 }
 
 /// Finished final code.
@@ -161,6 +164,9 @@ pub struct CodeBuf<M: LabelMode = Final> {
     /// Start of the last instruction, if nothing (a label) came after it.
     last: Option<u32>,
     error: Option<CodeError>,
+    /// Phase 1: the most bytes `insns` may take (the heap's room when the compile
+    /// started: the code becomes a template in the heap).
+    room: usize,
     _mode: PhantomData<M>,
 }
 
@@ -185,8 +191,9 @@ impl CodeBuf<Final> {
 
 impl CodeBuf<Phase1> {
     /// An empty buffer for phase-1 code.
-    pub fn phase1() -> Self {
+    pub fn phase1(room: usize) -> Self {
         let mut b = Self::make(0);
+        b.room = room;
         // Most functions are small: start where doubling from 4 would take three steps.
         b.insns.reserve(32);
         b
@@ -203,6 +210,7 @@ impl<M: LabelMode> CodeBuf<M> {
             fixups: Vec::new(),
             last: None,
             error: None,
+            room: usize::MAX,
             _mode: PhantomData,
         }
     }
@@ -319,6 +327,9 @@ impl<M: LabelMode> CodeBuf<M> {
                 self.fail(CodeError::UnknownLabel(l));
             }
             self.last = Some(insn.pc);
+            if self.insns.len() == self.insns.capacity() && !self.grow_insns() {
+                return;
+            }
             self.insns.push(P1 {
                 a: insn.imm(0),
                 b: insn.imm(1),
@@ -363,6 +374,21 @@ impl<M: LabelMode> CodeBuf<M> {
 
     fn fail(&mut self, e: CodeError) {
         self.error.get_or_insert(e);
+    }
+
+    /// Room for more phase-1 instructions, within `room` and fallibly; false (and the
+    /// buffer failed) when there is none.
+    #[cold]
+    #[inline(never)]
+    fn grow_insns(&mut self) -> bool {
+        let n = crate::buf::grow_by(self.insns.len(), size_of::<P1>(), self.room);
+        let e = match n.map(|n| self.insns.try_reserve_exact(n)) {
+            Ok(Ok(())) => return true,
+            Ok(Err(_)) => crate::heap::HeapError::HostOutOfMemory,
+            Err(e) => e,
+        };
+        self.fail(CodeError::Heap(e));
+        false
     }
 }
 

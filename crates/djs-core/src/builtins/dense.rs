@@ -13,10 +13,11 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::buf::Grow;
 use crate::builtins::string;
 use crate::heap::atom::MAX_INT_ATOM;
 use crate::heap::work::{ELEMENT, per};
-use crate::heap::{Heap, HeapError, ObjectClass, StrView};
+use crate::heap::{Heap, HeapError, ObjectClass};
 use crate::interp::conv::{self, Fault};
 use crate::value::{Obj, Str, Value};
 
@@ -35,7 +36,11 @@ pub(crate) fn dense_range(
         return Ok(None);
     }
     let n = to.saturating_sub(from) as usize;
-    let mut out = crate::buf::vec_with_capacity(n);
+    // (Fallibly: past the host's memory the general loop does it in the heap, 0322.)
+    let mut out = Vec::new();
+    if out.try_reserve_exact(n).is_err() {
+        return Ok(None);
+    }
     for i in from..to {
         heap.charge_ahead((i - from) as usize, n, ELEMENT)?;
         let Some(v) = heap.get_element_fast(o, i) else {
@@ -202,21 +207,24 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
         .iter()
         .all(|v| v.as_string().is_some() || v.is_nullish())
     {
-        let sep_len = heap.str_len(sep);
         heap.charge_steps(values.len(), per::JOIN_PIECE)?;
-        let mut pieces: Vec<(Str, u32, u32)> = crate::buf::vec_with_capacity(2 * values.len());
+        // (Each non-empty piece adds a unit to the result: no more than the room.)
+        let (sep_len, room) = (heap.str_len(sep), heap.room());
+        let mut pieces = Vec::new();
         for (i, v) in values.iter().enumerate() {
             if i > 0 && sep_len > 0 {
-                pieces.push((sep, 0, sep_len));
+                crate::buf::try_push(&mut pieces, (sep, 0, sep_len), room)?;
             }
-            if let Some(s) = v.as_string() {
-                pieces.push((s, 0, heap.str_len(s)));
+            if let Some(s) = v.as_string()
+                && heap.str_len(s) > 0
+            {
+                crate::buf::try_push(&mut pieces, (s, 0, heap.str_len(s)), room)?;
             }
         }
         return Ok(Some(string::join(heap, &mut pieces)?));
     }
     let sep = units_of(heap, sep)?;
-    let mut out: Vec<u16> = Vec::new();
+    let mut out = Grow::new(heap.room());
     let mut buf = String::new();
     for (i, v) in values.into_iter().enumerate() {
         // (Paid as it goes, 0319.)
@@ -228,20 +236,26 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
                 per::JOIN_PIECE
             },
         )?;
+        if out.error().is_some() {
+            break;
+        }
         if i > 0 {
             out.extend_from_slice(&sep);
         }
         if let Some(s) = v.as_string() {
-            out.extend(units_of(heap, s)?);
+            out.extend_from_slice(&units_of(heap, s)?);
         } else if let Some(n) = v.as_int() {
             buf.clear();
             crate::text::cat_to!(&mut buf, n);
-            out.extend(buf.bytes().map(u16::from));
+            for b in buf.bytes() {
+                out.push(u16::from(b));
+            }
         } else if !v.is_nullish() {
             let s = conv::to_string(heap, v)?;
-            out.extend(units_of(heap, s)?);
+            out.extend_from_slice(&units_of(heap, s)?);
         }
     }
+    let out = out.finish()?;
     let s = if out.iter().all(|&u| u < 256) {
         let bytes: Vec<u8> = out.iter().map(|&u| u as u8).collect();
         heap.alloc_latin1(&bytes)?
@@ -253,8 +267,6 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
 
 /// The code units of `s`.
 fn units_of(heap: &mut Heap, s: Str) -> Result<Vec<u16>, Fault> {
-    Ok(match heap.str_view_flat(s)? {
-        StrView::Latin1(b) => b.iter().map(|&c| u16::from(c)).collect(),
-        view @ StrView::Utf16(_) => view.units().collect(),
-    })
+    let s = heap.contiguous(s)?;
+    Ok(heap.str_to_utf16(s)?)
 }

@@ -148,17 +148,16 @@ pub fn stringify_fast_at(
 /// allocator's segments.
 pub(super) const SPILL_AT: usize = 4096;
 
-/// QuoteJSONString ( value ), 25.5.2.3, of a string, without a serializer's setup
+/// QuoteJSONString ( value ), 25.5.2.3, of a string
 /// (the full algorithm quotes every key and string through this).
 pub fn quote(heap: &mut Heap, s: Str) -> Result<Str, HeapError> {
-    let flat = heap.contiguous(s)?;
-    let view = heap.str_view(flat).expect("flat");
-    let mut out = Out {
-        buf: Buf::Narrow(crate::buf::vec_with_capacity(view.len() + 2)),
-        pieces: Vec::new(),
-    };
-    out.quote(view);
-    out.buf.alloc(heap)
+    // A string's serialization (a long one in pieces, 0322).
+    match stringify_fast_at(heap, Value::string(s), &[], &[], false, None) {
+        Ok(Some(q)) => Ok(q),
+        Err(StringifyError::Heap(e)) => Err(e),
+        // (A string always serializes.)
+        _ => Err(HeapError::OutOfMemory),
+    }
 }
 
 enum Buf {
@@ -269,12 +268,18 @@ impl Out {
 
     /// QuoteJSONString.
     fn quote(&mut self, v: StrView<'_>) {
+        self.byte(b'"');
+        self.quote_run(v);
+        self.byte(b'"');
+    }
+
+    /// The units of `v`, escaped as QuoteJSONString does.
+    fn quote_run(&mut self, v: StrView<'_>) {
         // Room for the quotes and a few escapes at once (0116): the runs and escapes
         // below then append without growing.
         if let Buf::Narrow(o) = &mut self.buf {
             o.reserve(v.len() + v.len() / 16 + 2);
         }
-        self.byte(b'"');
         match v {
             StrView::Latin1(b) => {
                 let mut run = 0;
@@ -334,7 +339,6 @@ impl Out {
                 self.wide_run(&units[run..]);
             }
         }
-        self.byte(b'"');
     }
 }
 
@@ -624,8 +628,29 @@ impl Ser<'_, '_> {
             self.out.latin1(b"null");
         } else if let Some(s) = v.as_string() {
             let flat = self.heap.contiguous(s)?;
-            let view = self.heap.str_view(flat).expect("flat");
-            self.out.quote(view);
+            let n = self.heap.str_len(flat) as usize;
+            // In pieces, the buffer spilled after each: escapes can make six units of
+            // one, and the buffer stays small (0322).
+            self.out.byte(b'"');
+            let mut at = 0;
+            while at < n {
+                let view = self.heap.str_view(flat).expect("flat");
+                let mut end = (at + SPILL_AT).min(n);
+                // (Not between the halves of a surrogate pair.)
+                if end < n && (0xD800..0xDC00).contains(&view.get(end - 1)) {
+                    end += 1;
+                }
+                let w = 1 + view.is_two_byte() as usize;
+                let part = &view.bytes()[w * at..w * end];
+                self.out.quote_run(if w == 2 {
+                    StrView::Utf16(part)
+                } else {
+                    StrView::Latin1(part)
+                });
+                at = end;
+                self.check()?;
+            }
+            self.out.byte(b'"');
         }
         self.check()
     }

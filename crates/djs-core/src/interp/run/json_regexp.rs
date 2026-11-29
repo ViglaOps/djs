@@ -687,7 +687,7 @@ impl Exec<'_> {
         };
         let flat = self.heap.contiguous(s)?;
         let size = self.heap.str_len(flat) as usize;
-        let template = self.heap.str_to_utf16(t);
+        let template = self.heap.str_to_utf16(t)?;
         // One byte per unit when the string and the template are: no widening and no
         // narrowing pass at the end.
         let narrow = !self.heap.str_view(flat).expect("flat string").is_two_byte()
@@ -699,6 +699,7 @@ impl Exec<'_> {
                 self.progress(state, 0)
                     .as_string()
                     .map(|a| self.heap.str_to_utf16(a))
+                    .transpose()?
                     .unwrap_or_default(),
                 self.progress(state, 1).as_int().unwrap_or(0) as usize,
                 self.progress(state, 2).as_int().unwrap_or(0) as usize,
@@ -723,6 +724,8 @@ impl Exec<'_> {
         self.fuel -= self.heap.take_work();
         let budget = (self.fuel - self.hot_bias).max(1);
         let mut fuel = budget;
+        // The result is made in the heap: past its room, out of memory (0322).
+        let room = self.heap.room();
         let outcome = {
             let prog = re::program(self.heap, r);
             let view = self.heap.str_view(flat).expect("flat string");
@@ -746,6 +749,9 @@ impl Exec<'_> {
                 let (m0, m1) = caps.get(0).expect("group 0 matched");
                 out.range(view, next_pos, m0);
                 re::substitute(&mut out, &template, view, caps, prog);
+                if out.len() > room {
+                    return Err(crate::heap::HeapError::OutOfMemory.into());
+                }
                 next_pos = m1;
                 last = if m1 == m0 {
                     re::advance(view, m1, unicode)

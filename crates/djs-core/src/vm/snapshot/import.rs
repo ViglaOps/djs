@@ -1389,7 +1389,7 @@ impl Loader<'_> {
                     .object_slot(o, 1)
                     .as_string()
                     .ok_or_else(|| short(Short))?;
-                let units = h.str_to_utf16(src);
+                let units = h.str_to_utf16(src).map_err(oom)?;
                 let flags = crate::regexp::Flags::from_bits(
                     h.object_slot(o, 2).as_int().unwrap_or(0) as u16,
                 );

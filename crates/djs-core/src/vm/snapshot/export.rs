@@ -365,8 +365,14 @@ impl<'a> Exporter<'a> {
     fn push_string(&mut self, s: Str) -> u32 {
         let h = self.h;
         let two = h.str_is_two_byte(s);
-        let mut data = Vec::with_capacity(h.str_len(s) as usize * if two { 2 } else { 1 });
-        for c in h.str_chunks(s) {
+        let mut data = Vec::new();
+        let len = h.str_len(s) as usize * if two { 2 } else { 1 };
+        let room = data.try_reserve_exact(len).is_ok();
+        if !room {
+            // (A heap as large as memory: refused, not a trap, 0322.)
+            self.refusals.push(String::from("out of host memory"));
+        }
+        for c in h.str_chunks(s).take_while(|_| room) {
             if two {
                 for i in 0..c.len() {
                     data.extend_from_slice(&c.get(i).to_le_bytes());
