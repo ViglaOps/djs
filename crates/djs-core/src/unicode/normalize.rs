@@ -150,8 +150,15 @@ fn unzigzag(base: u32, z: u32) -> u32 {
 /// Decodes the entries of index block `block` (the stream format is described in
 /// `scripts/gen-unicode.py`, D2337) and calls `f(first, last, compat, mapping)` for each:
 /// a run maps `first..=last` one-to-one onto consecutive code points from `mapping[0]`,
-/// any other entry has `first == last`. `f` returns true to stop.
-fn decode_block(t: Norm<'_>, block: usize, mut f: impl FnMut(u32, u32, bool, &[u32]) -> bool) {
+/// any other entry has `first == last`. `f` returns true to stop. Only entries that end
+/// at `from` or later are given to `f` (so a lookup makes one call: `dyn`, one copy of
+/// the decoder for its two callers, 0325).
+fn decode_block(
+    t: Norm<'_>,
+    block: usize,
+    from: u32,
+    f: &mut dyn FnMut(u32, u32, bool, &[u32]) -> bool,
+) {
     let (entries, targets) = (t.bytes(DECOMP_ENTRIES), t.bytes(DECOMP_TARGETS));
     let (mut cp, mut pe, mut pt) = t.index(block);
     // The previous entry's mapping, overwritten in place by each entry's: position i is
@@ -181,7 +188,7 @@ fn decode_block(t: Norm<'_>, block: usize, mut f: impl FnMut(u32, u32, bool, &[u
             last = unzigzag(pred, varint(targets, &mut pt));
             *m = last;
         }
-        if f(cp, cp + run, compat, &map[..n]) {
+        if cp + run >= from && f(cp, cp + run, compat, &map[..n]) {
             return;
         }
         prev_len = n;
@@ -229,7 +236,7 @@ fn table_decomposition(t: Norm<'_>, c: u32, out: &mut Cps) -> Option<bool> {
         return None;
     }
     let mut found = None;
-    decode_block(t, i - 1, |first, last, compat, map| {
+    decode_block(t, i - 1, c, &mut |first, last, compat, map| {
         if c < first {
             return true;
         }
@@ -289,7 +296,7 @@ impl Compositions {
         }
         let mut pairs = Vec::new();
         for block in 0..DECOMP_INDEX.1 {
-            decode_block(t, block, |cp, _, compat, map| {
+            decode_block(t, block, 0, &mut |cp, _, compat, map| {
                 if !compat
                     && map.len() == 2
                     && t.ccc(cp) == 0
