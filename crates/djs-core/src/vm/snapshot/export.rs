@@ -43,6 +43,14 @@ enum HostSpot {
     Member(u32, Atom),
 }
 
+/// A string of the snapshot's table: a heap string, written straight from the heap, or
+/// a name (two-byte: its UTF-16LE bytes).
+#[derive(PartialEq)]
+pub(super) enum StrEntry {
+    Heap(Str),
+    Lit(bool, Vec<u8>),
+}
+
 pub(super) struct Exporter<'a> {
     h: &'a Heap,
     /// A host's run (D3720): what it names.
@@ -56,7 +64,7 @@ pub(super) struct Exporter<'a> {
     pub types: Vec<TypeDef>,
     type_ids: BTreeMap<String, u32>,
     /// Per cell kind or object class: its type id (`u32::MAX`: not made yet).
-    pub strings: Vec<(bool, Vec<u8>)>,
+    pub strings: Vec<StrEntry>,
     string_ids: BTreeMap<u32, u32>,
     atom_strings: BTreeMap<u32, u32>,
     pub bases: Vec<u32>,
@@ -363,47 +371,36 @@ impl<'a> Exporter<'a> {
     }
 
     fn push_string(&mut self, s: Str) -> u32 {
-        let h = self.h;
-        let two = h.str_is_two_byte(s);
-        let mut data = Vec::new();
-        let len = h.str_len(s) as usize * if two { 2 } else { 1 };
-        let room = data.try_reserve_exact(len).is_ok();
-        if !room {
-            // (A heap as large as memory: refused, not a trap, 0322.)
-            self.refusals.push(String::from("out of host memory"));
-        }
-        for c in h.str_chunks(s).take_while(|_| room) {
-            if two {
-                for i in 0..c.len() {
-                    data.extend_from_slice(&c.get(i).to_le_bytes());
-                }
-            } else if c.is_two_byte() {
-                for i in 0..c.len() {
-                    data.push(c.get(i) as u8);
-                }
-            } else {
-                data.extend_from_slice(c.bytes());
-            }
-        }
+        // (Written from the heap with the container: no copy of it meanwhile, 0325.)
         let id = self.strings.len() as u32;
-        self.strings.push((two, data));
+        self.strings.push(StrEntry::Heap(s));
         id
     }
 
     pub fn str_lit(&mut self, s: &str) -> u32 {
         // Literal strings (names): latin1 when they fit, else UTF-16.
         let entry = if s.chars().all(|c| (c as u32) < 256) {
-            (false, s.chars().map(|c| c as u8).collect())
+            StrEntry::Lit(false, s.chars().map(|c| c as u8).collect())
         } else {
             let mut d = Vec::new();
             for u in s.encode_utf16() {
                 d.extend_from_slice(&u.to_le_bytes());
             }
-            (true, d)
+            StrEntry::Lit(true, d)
         };
         // Once: a host value's name is often also the global's key (`console`). The
         // names are few, so a scan does.
-        if let Some(i) = self.strings.iter().position(|e| *e == entry) {
+        let h = self.h;
+        let same = |e: &StrEntry| {
+            match e {
+            // (A flat one: the names are atoms.)
+            StrEntry::Heap(x) => h.str_view(*x).is_some_and(|v| {
+                matches!(&entry, StrEntry::Lit(t, d) if *t == v.is_two_byte() && d[..] == *v.bytes())
+            }),
+            lit => *lit == entry,
+        }
+        };
+        if let Some(i) = self.strings.iter().position(same) {
             return i as u32;
         }
         let id = self.strings.len() as u32;

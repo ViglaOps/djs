@@ -244,18 +244,7 @@ impl Vm {
             ex.refusals.truncate(20);
             return Err(Refusal(ex.refusals));
         }
-        // The strings, sources and records are copied in, the buffer reserved for all of
-        // them at once: refused when the host has no memory for them (0322).
-        let text: usize = ex.strings.iter().map(|e| e.1.len() + 10).sum();
-        let sources: usize = (ex.scripts.iter())
-            .map(|&s| crate::bytecode::template::script_source(h, s).map_or(0, <[u8]>::len))
-            .sum();
-        let all = text + sources + fns.buf.len() + root.buf.len() + ex.records.buf.len();
-        let mut buf = Vec::new();
-        if buf.try_reserve(all + (64 << 10)).is_err() {
-            return Err(Refusal(alloc::vec![String::from("out of host memory")]));
-        }
-        Ok(container(&mut ex, &fns, &root, opts, buf))
+        container(&mut ex, &fns, &root, opts)
     }
 
     /// Loads a snapshot into a fresh VM made from `base`.
@@ -302,11 +291,10 @@ fn container(
     fns: &Writer,
     root: &Writer,
     opts: &SnapshotOptions,
-    buf: Vec<u8>,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, Refusal> {
     let h = ex.h();
     // Names first: they add strings.
-    let scripts: Vec<(u32, u32, u32, Vec<u8>)> = ex
+    let scripts: Vec<(u32, u32, u32, &[u8])> = ex
         .scripts
         .clone()
         .iter()
@@ -321,9 +309,7 @@ fn container(
                     .unwrap_or_default()
             };
             let (n, p) = (text(name), text(params));
-            let src = crate::bytecode::template::script_source(h, s)
-                .unwrap_or_default()
-                .to_vec();
+            let src = crate::bytecode::template::script_source(h, s).unwrap_or_default();
             let bits = a.get::<u32>(s, Script::OPTIONS);
             (ex.str_lit(&n), ex.str_lit(&p), bits, src)
         })
@@ -345,8 +331,23 @@ fn container(
         .iter()
         .map(|&i| ex.str_lit(crate::bytecode::intrinsics::intrinsic_name(i)))
         .collect();
+    // The strings, sources and records are copied in, the buffer reserved for all of
+    // them at once: refused when the host has no memory for them (0322).
+    let text: usize = (ex.strings.iter())
+        .map(|e| match e {
+            export::StrEntry::Heap(s) => (h.str_len(*s) as usize) << h.str_is_two_byte(*s) as u8,
+            export::StrEntry::Lit(_, d) => d.len(),
+        })
+        .sum();
+    let sources: usize = scripts.iter().map(|s| s.3.len()).sum();
+    let all = text + 10 * ex.strings.len() + sources + fns.buf.len() + root.buf.len();
     let mut w = Writer::default();
-    w.buf = buf;
+    if (w.buf)
+        .try_reserve(all + ex.records.buf.len() + (64 << 10))
+        .is_err()
+    {
+        return Err(Refusal(alloc::vec![String::from("out of host memory")]));
+    }
     w.buf.extend_from_slice(MAGIC);
     w.byte(FORMAT);
     let sets = export::flagsets(&ex.const_sets);
@@ -373,9 +374,28 @@ fn container(
         w.u64_raw(d.0);
     }
     w.u(ex.strings.len() as u64);
-    for (two, data) in &ex.strings {
-        w.u((data.len() as u64) << 1 | u64::from(*two));
-        w.buf.extend_from_slice(data);
+    for e in &ex.strings {
+        match e {
+            export::StrEntry::Heap(s) => {
+                let two = h.str_is_two_byte(*s);
+                let n = u64::from(h.str_len(*s)) << two as u8;
+                w.u(n << 1 | u64::from(two));
+                for c in h.str_chunks(*s) {
+                    if two && !c.is_two_byte() {
+                        // (A one-byte leaf of a two-byte rope.)
+                        for &b in c.bytes() {
+                            w.buf.extend_from_slice(&[b, 0]);
+                        }
+                    } else {
+                        w.buf.extend_from_slice(c.bytes());
+                    }
+                }
+            }
+            export::StrEntry::Lit(two, data) => {
+                w.u((data.len() as u64) << 1 | u64::from(*two));
+                w.buf.extend_from_slice(data);
+            }
+        }
     }
     w.u(bases.len() as u64);
     for b in bases {
@@ -421,5 +441,5 @@ fn container(
     w.u(u64::from(ex.record_count));
     w.buf.extend_from_slice(&ex.records.buf);
     w.buf.extend_from_slice(&root.buf);
-    w.buf
+    Ok(w.buf)
 }

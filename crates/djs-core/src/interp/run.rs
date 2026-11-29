@@ -4365,18 +4365,7 @@ impl<'h> Exec<'h> {
             return Ok(false);
         }
         if let Some(s) = src.as_string() {
-            let units = self.heap.str_to_utf16(s)?;
-            let mut i = 0;
-            while i < units.len() {
-                let pair = (0xD800..0xDC00).contains(&units[i])
-                    && units
-                        .get(i + 1)
-                        .is_some_and(|u| (0xDC00..0xE000).contains(u));
-                let n = if pair { 2 } else { 1 };
-                let v = Value::string(self.heap.alloc_utf16(&units[i..i + n])?);
-                crate::buf::try_push(&mut vals, v, room)?;
-                i += n;
-            }
+            crate::builtins::string::code_point_strings(self.heap, s, &mut vals)?;
         } else if let Some(a) = src
             .as_object()
             .filter(|&a| self.heap.object_class(a) == ObjectClass::Array)

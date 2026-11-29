@@ -22,10 +22,22 @@ pub(crate) fn compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fault> {
 /// The code points of `s` as an array of one- or two-unit strings (lone surrogates on
 /// their own), as the String iterator yields them.
 pub(crate) fn code_points(heap: &mut Heap, s: Str) -> Result<Obj, Fault> {
+    let mut values = Vec::new();
+    code_point_strings(heap, s, &mut values)?;
+    let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
+    Ok(heap.new_array_from_values(Some(proto), &values)?)
+}
+
+/// The code points of `s` as one- or two-unit strings, appended to `values` (`[...s]`
+/// too).
+pub(crate) fn code_point_strings(
+    heap: &mut Heap,
+    s: Str,
+    values: &mut Vec<Value>,
+) -> Result<(), Fault> {
     let units = units(heap, s)?;
     // (Within the heap's room: the values become elements, 0322.)
     let room = heap.room();
-    let mut values = Vec::new();
     let mut i = 0;
     for (c, w) in code_points_of(&units, 0, false) {
         let v = Value::string(if c < 128 {
@@ -33,11 +45,10 @@ pub(crate) fn code_points(heap: &mut Heap, s: Str) -> Result<Obj, Fault> {
         } else {
             heap.alloc_utf16(&units[i..i + w])?
         });
-        crate::buf::try_push(&mut values, v, room)?;
+        crate::buf::try_push(values, v, room)?;
         i += w;
     }
-    let proto = realm::intrinsic_obj(heap, Intrinsic::ArrayProto);
-    Ok(heap.new_array_from_values(Some(proto), &values)?)
+    Ok(())
 }
 
 /// split("")'s array: the first `count` code units of `s` (at most all), each as a string. Made straight
