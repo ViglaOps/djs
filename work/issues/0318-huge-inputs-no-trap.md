@@ -58,15 +58,15 @@ the debug wasm module, which keeps panic messages):
   and the builtin's own loop (CreateDataPropertyOrThrow per unit) ran to the cap again.
 - Fix: `Heap::new_array_with` (array allocated at its final size first, filled in place),
   `string::split_units` (flattens once, after the array is made) used by the fast entry and a
-  new leaf intrinsic `StrSplitUnits` the builtin calls; `code_points` (string iterator) the
-  same way; split's cuts/parts and replace's pieces grow through `buf::try_push`, fallible
+  new leaf intrinsic `StrSplitUnits` the builtin calls; split's cuts/parts and replace's pieces grow through `buf::try_push`, fallible
   and bounded by `Heap::room()` (empty replace pieces skipped). Host: `djsExports` reads every
   result unsigned except the i32 operations (`SIGNED_OPS`, checked against lib.rs by a
   djs-wasm test); reader.ts index shifts `>>>`.
-- Measured (wasm, node): split1e8 @256 MiB: 11 627 ms -> 12 ms (out of memory). split1e8 no
+- Measured (wasm, node): split1e8 @256 MiB: 11 627 ms -> 12 ms (out of memory; 94 ms in the final, smaller
+  version, which flattens the rope before making the array). split1e8 no
   cap: Start-offset error after 5.5 s -> done in 918 ms. panic1e9 no cap: trap -> out of
   memory in 1.4 s (the flatten of 1e9 units by indexOf dominates). split('') of 1e7: 619 ->
-  170 ms; 20x split('') of 1e6: 423 -> 130 ms; split(',') / replaceAll / [...s] unchanged.
+  170 ms (final: 263 ms); 20x split('') of 1e6: 423 -> 130 ms (final: 256 ms); split(',') / replaceAll / [...s] unchanged.
 - Audit by probe (wasm, no cap, scratch audit.mjs; run case by case, the all-in-one run took
   >25 min): still TRAP (capacity overflow / alloc failure): encodeURIComponent and escape of
   4e8 two-byte-ish units (units Vec + `with_capacity(3n)` output), toUpperCase of 5e8 'ß',
@@ -114,17 +114,23 @@ the debug wasm module, which keeps panic messages):
 - Under a cap, split/replace with a separator past the room decline, and the builtin's
   bytecode loop runs up to the cap (~140 ms at 16 MiB natively, proportional to the cap):
   an intrinsic for the separator loop would make that fail at once too.
+- The size budget: the first gate failed at 499,659 > 499,132 (main 498,749). Shrunk to
+  499,100 by dropping the `code_points` rewrite (the string iterator's units and pieces
+  Vecs, ten bytes per unit outside the cap, stay: 0322), one push site per loop in split
+  and replace, split("") through `substring` (flat string: 1e7 units 263 ms, was 624 ms on
+  main and 170 ms with direct reads) and StrSplitUnits beside the other Str leaves.
+  Measured with scripts/build-wasm.sh (16 s incremental) and --keep-names per function.
 - `split` was restructured (0319 may charge inside it): the pieces go straight into the
   array through `Heap::new_array_with`; `m == 0` is `string::split_units`.
 
 ## Result
 - split("") (fast entry and builtin, through the new leaf intrinsic `StrSplitUnits`) and the
-  string iterator (`StringCodePoints`) make their array at its final size first
-  (`Heap::new_array_with`) and fill it in place; a rope is flattened once. split with a
+  make the array at its final size first (`Heap::new_array_with`) and fill it in place;
+  a rope is flattened once. split with a
   separator and replace/replaceAll keep their Rust buffers fallible and within
   `Heap::room()` (`buf::try_push`), and replace skips empty pieces.
-- split1e8 under 256 MiB: 11.6 s -> 12 ms (out of memory); no cap: done in 0.9 s (was an
-  offset error); the 1e9 case: out of memory instead of a trap. split("") 3.6x faster.
+- split1e8 under 256 MiB: 11.6 s -> 94 ms (out of memory; the flatten of the rope first); no cap: done in 0.9 s (was an
+  offset error); the 1e9 case: out of memory instead of a trap. split("") 2.4x faster.
 - The JS host reads every operation's result unsigned except the i32 ones
   (`SIGNED_OPS` in js/src/abi.ts, compared against lib.rs by a djs-wasm test).
 - Tests: vm::tests::huge_string_results_are_out_of_memory (16 MiB cap, every split /

@@ -818,9 +818,8 @@ impl Heap {
         n: u32,
         mut f: impl FnMut(&mut Heap, u32) -> Result<Value, E>,
     ) -> Result<Obj, E> {
-        if n > atom_int_max() {
-            return Err(HeapError::OutOfMemory.into());
-        }
+        // (Callers make at most a string's length or the heap's room of elements.)
+        debug_assert!(n <= atom_int_max());
         // (As `new_array_from_values` charges for values made one by one.)
         self.charge_elements(2 * n as usize);
         let o = self.new_array(proto, n)?;

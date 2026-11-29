@@ -1017,12 +1017,6 @@ impl Exec<'_> {
                     Some(s) => Value::object(string::code_points(self.heap, s)?),
                     None => break 'bad,
                 },
-                STR_SPLIT_UNITS => match (a0.as_string(), a1.as_number()) {
-                    (Some(s), Some(n)) if n >= 0.0 && n <= f64::from(self.heap.str_len(s)) => {
-                        Value::object(string::split_units(self.heap, s, n as u32)?)
-                    }
-                    _ => break 'bad,
-                },
                 ARRAY_CAN_POP_DENSE => Value::bool(
                     a0.as_object()
                         .is_some_and(|o| self.heap.array_can_pop_dense(o)),
@@ -2149,7 +2143,7 @@ impl Exec<'_> {
             }
             STR_CHAR_CODE_AT | STR_CODE_POINT_AT | STR_SUBSTRING | STR_INDEX_OF
             | STR_LAST_INDEX_OF | STR_TO_CASE | STR_TRIM | STR_IS_WELL_FORMED
-            | STR_TO_WELL_FORMED | STR_REPEAT | STR_NORMALIZE => {
+            | STR_TO_WELL_FORMED | STR_REPEAT | STR_NORMALIZE | STR_SPLIT_UNITS => {
                 let Some(s) = a0.as_string() else {
                     return bad_argument(id);
                 };
@@ -2202,6 +2196,7 @@ impl Exec<'_> {
                     STR_IS_WELL_FORMED => string::well_formed(self.heap, s, false)?,
                     STR_TO_WELL_FORMED => string::well_formed(self.heap, s, true)?,
                     STR_REPEAT => Value::string(string::repeat(self.heap, s, idx(a1))?),
+                    STR_SPLIT_UNITS => Value::object(string::split_units(self.heap, s, idx(a1))?),
                     _ => match string::normalize(self.heap, s, a1.as_int().unwrap_or(0) as u8)? {
                         Some(r) => Value::string(r),
                         None => Value::UNDEFINED,

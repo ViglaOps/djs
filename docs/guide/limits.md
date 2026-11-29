@@ -102,8 +102,7 @@ uncaught out-of-memory error ends the run as an ordinary exception (kind `threw`
 
 A builtin whose result grows with its input, such as `split`, `replace`, `replaceAll`
 or spreading a string into an array, makes that result in the heap, so the cap bounds it.
-`split("")` and the string iterator allocate the array at its final size before they make
-any piece, so `"x".repeat(1e8).split("")` under a 256 MiB cap throws out of memory
+`split("")` allocates the array at its final size before it makes any piece, so `"x".repeat(1e8).split("")` under a 256 MiB cap throws out of memory
 within milliseconds instead of cutting a hundred million pieces first. Where such a
 builtin collects intermediate results outside the heap (the positions of the matches, the
 pieces still to be joined), that buffer stops growing at the point where its contents would not

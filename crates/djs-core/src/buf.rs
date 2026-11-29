@@ -24,20 +24,29 @@ pub(crate) fn vec_with_capacity<T>(n: usize) -> Vec<T> {
 /// `room()`: what the buffer holds ends up in the arena, so it could not be made
 /// anyway), `HostOutOfMemory` when the host refuses the memory or the size passes
 /// `isize::MAX` (on wasm32 at 2 GiB, where `push` panicked with a capacity overflow, 0318).
-#[inline(never)]
-pub(crate) fn try_push<T>(v: &mut Vec<T>, x: T, room: usize) -> Result<(), HeapError> {
+#[inline(always)]
+pub(crate) fn try_push<T>(v: &mut Vec<T>, x: T, room: usize) -> Result<(), HeapError>
+where
+    Vec<T>: PushOut<T>,
+{
     if v.len() == v.capacity() {
-        // Doubling, but never reserving past `room`.
-        let most = room / size_of::<T>().max(1);
-        if v.len() >= most {
-            return Err(HeapError::OutOfMemory);
-        }
-        let want = v.len().saturating_mul(2).max(8).min(most);
-        v.try_reserve_exact(want - v.len())
+        let n = grow_by(v.len(), size_of::<T>(), room)?;
+        v.try_reserve_exact(n)
             .map_err(|_| HeapError::HostOutOfMemory)?;
     }
-    v.push(x);
+    v.push_out(x);
     Ok(())
+}
+
+/// How many elements of `size` bytes a full buffer of `len` grows by: doubling, but never
+/// past `room` bytes. (Apart: one copy for every element type.)
+#[inline(never)]
+fn grow_by(len: usize, size: usize, room: usize) -> Result<usize, HeapError> {
+    let most = room / size.max(1);
+    if len >= most {
+        return Err(HeapError::OutOfMemory);
+    }
+    Ok(len.saturating_mul(2).max(8).min(most) - len)
 }
 
 pub(crate) trait PushOut<T> {

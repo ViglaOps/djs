@@ -123,6 +123,7 @@ pub(super) const PURE_LEAVES: &[&str] = &[
     "StrIsWellFormed",
     "StrToWellFormed",
     "StrRepeat",
+    "StrSplitUnits",
     "StrNormalize",
     "F64Abs",
     "F64Acos",

@@ -565,7 +565,7 @@ impl Heap {
     /// the buffer does not escape the cap (0318).
     #[inline]
     pub(crate) fn room(&self) -> usize {
-        (self.arena.limit() - self.arena.len().min(self.arena.limit())) as usize
+        self.arena.limit().saturating_sub(self.arena.len()) as usize
     }
 
     /// Allocates a zeroed cell of at least `size` bytes and writes its header.
