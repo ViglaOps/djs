@@ -8,7 +8,6 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | --- | --- | --- | --- |
 | 0271 | A smaller base image: idle at QuickJS parity (waiting on the owner: families) | pstart | parked |
 | 0322 | No builtin traps on a huge output: one bounded, fallible output buffer (0318 follow-ups) | ptrap | .worktrees/ppsycho |
-| 0320 | Host interrupt callback (module's first import) stops a run inside builtins too (pi) | pstop | .worktrees/pidle |
 | 0293 | Outlines: a file's declarations without its code (prototype on the branch; parked by the owner: MCP .d.ts comes from schemas in pi) | coordinator | parked, branch issue/0293-declarations |
 
 ## Open (ready)
@@ -57,6 +56,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0320 | Host interrupt: `env.djs_interrupt` import (ABI 18), Sandbox `interrupt` option, djs-embed `Limits::interrupt`; stops in 0.07-0.27 ms (D3880, owner D3881 +407 B) | 81e61804 (pstop) |
 | 0319 | Long builtins stop at the run's fuel budget (`vm_run(vm, fuel, left)`, ABI 17; calibrated per-step charges; D3860, owner D3861 +920 B) | 13de7752 (pstop) |
 | 0324 | `performance.now()` / `timeOrigin` (pi compatibility; D3840) | a7381106 (pperf) |
 | 0318 | Huge strings: split/replace never trap (room-bounded buffers), host reads pointers unsigned, split('') fails fast (11.6 s -> 94 ms) | c3df7e93 (ptrap) |
