@@ -1,6 +1,6 @@
 # 0319: Long builtins stop where the fuel budget ends
 
-status: in-progress
+status: done
 agent: pstop
 branch: issue/0319-builtins-stop
 depends-on: -
@@ -86,7 +86,7 @@ numbers 1.2 s; split of a 60 MB string 0.5 s; JSON.parse of 46 MB 0.33 s. With `
   unchanged (its growth check still holds).
 - Guide: limits.md (fuel table, the budget's end), host.md (vm_run's `left`, status 8),
   js-api.md (maxFuel); ARCH.md's ABI line.
-- Size (owner decision pending): main 499,509 → 500,429 B gz (+920), 881 over the
+- Size (owner approved as D3861): main 499,509 → 500,429 B gz (+920), 881 over the
   ceiling 499,548. Slimming done (-~1 KB): one non-generic sort of indexes (`dyn`) for
   the three leaf sorts instead of a generic merge per element type (-750), charges out of
   line (-195), arm/disarm out of line. What the +920 is, roughly (raw, names build): the
@@ -110,3 +110,10 @@ numbers 1.2 s; split of a 60 MB string 0.5 s; JSON.parse of 46 MB 0.33 s. With `
   be re-measured when a builtin's implementation changes (no automatic check).
 
 ## Result
+Landed: `vm_run(vm, fuel, left)` (ABI 17) / `Vm::run_metered(fuel, left)`: a leaf call
+stops where its work would pass the budget's end, in any slice; the run uses exactly the
+budget and the call is abandoned (wasm status OUT_OF_BUDGET 8; the Sandbox and djs-embed
+fail out of fuel). Long builtins charge per step, calibrated in wasm (`heap/work.rs`
+`per`). Stops within 0.2-8 ms in wasm for every audited builtin (D3860 has the table);
+deterministic for any slicing of one budget. Size +920 B gz (D3861). Known gaps: the
+follow-ups below.

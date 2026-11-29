@@ -15098,5 +15098,11 @@ replaceAll 167 → 1.0, typed sort 5.8 → 2.3, fill 37 → 2.5. Speed (slope.py
 one run, instructions per iteration main → branch): empty -1.0%, tight +2.1%, call
 +1.0%, method +1.3%, prop -0.5%, push +2.9%, strm +0.8%; indexOf +5.0%, split +5.0%, join
 +2.1%, Set.add +2.9%, JSON.parse +3.9%, Object.keys +1.7%, toLowerCase +2.2%. Size:
-shipped module 499,509 → 500,429 B gz (+920), past the ceiling (499,548): pending the
-owner (the issue log).
+shipped module 499,509 → 500,429 B gz (+920): D3861.
+
+## D3861: The size budget gets 1 KB more for the budget stop (owner)
+date: 2026-11-29 · by: owner (recorded by pstop) · issue: 0319
+owner: allowance raised for the budget stop. D3860 makes the shipped module 920 B gz
+bigger (499,509 → 500,429) after slimming (one non-generic sort of indexes for the leaf
+sorts, charges and arm/disarm out of line); `budget_allowance_gzip` goes from 3,072 to
+4,096, the ceiling to 500,429.
