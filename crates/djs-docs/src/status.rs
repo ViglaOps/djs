@@ -560,6 +560,18 @@ const ENGINES: [(&str, &str); 8] = [
     ("psychoscript", "Psychoscript"),
 ];
 
+/// An engine's name as a column header: the emscripten builds shortened (the page's engine
+/// table says so) and Psychoscript free to hyphenate, so that the tables with an engine per
+/// column fit the text column. Rows, charts and footnotes keep the full names.
+fn column_label(label: &str) -> &str {
+    match label {
+        "quickjs-emscripten" => "emscr.",
+        "quickjs-emscripten (NG)" => "emscr. NG",
+        "Psychoscript" => "Psycho&shy;script",
+        l => l,
+    }
+}
+
 /// Whether an engine is a wasm module. Psychoscript is JavaScript run by the host's own
 /// engine: no wasm module to ship (its code is all "glue"), no linear memory (its memory
 /// numbers are V8 heap deltas, labelled as such).
@@ -666,6 +678,7 @@ fn engines(st: &Status, what: &str) -> Result<String, String> {
     let header = |first: &str, memory: bool| {
         let mut s = format!("| {first} |");
         for (e, label) in ENGINES {
+            let label = column_label(label);
             if memory && !is_wasm(e) {
                 let _ = write!(s, " {label}, V8 heap |");
             } else {
@@ -864,6 +877,7 @@ fn bridge(st: &Status, what: &str) -> Result<String, String> {
     let header = |first: &str, extra: &str| {
         let mut s = format!("| {first} |{extra}");
         for (_, label) in ENGINES {
+            let label = column_label(label);
             let _ = write!(s, " {label} |");
         }
         s.push_str("\n| --- |");
@@ -1075,6 +1089,7 @@ fn traps(st: &Status) -> Result<String, String> {
     };
     let mut s = String::from("| case | time |");
     for (_, label) in ENGINES {
+        let label = column_label(label);
         let _ = write!(s, " {label} |");
     }
     s.push_str("\n| --- | ---: |");
@@ -1620,7 +1635,7 @@ mod tests {
         assert!(
             generate(&st, "engines-memory", false)
                 .unwrap()
-                .contains(" Psychoscript, V8 heap |")
+                .contains(" Psycho&shy;script, V8 heap |")
         );
         let t = generate(&st, "engines-size", false).unwrap();
         assert!(t.contains("| djs | 1 KB |"), "{t}");

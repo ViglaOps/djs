@@ -51,7 +51,8 @@ translated to Python by hand. Psychoscript runs the bodies as given, with a fres
 `Runtime` per run. Its isolation is of another kind: a program reaches only the host
 functions it is given, but it runs on the host's thread and in the host's heap, where the
 wasm engines keep everything inside their instance's memory. Engines other than djs get
-the TypeScript workload with its types stripped by the host.
+the TypeScript workload with its types stripped by the host. Tables with a column per
+engine call the two quickjs-emscripten variants *emscr.* and *emscr. NG*.
 
 ## The workloads
 
@@ -152,7 +153,7 @@ compiling the body, the tool calls through the bridge, and the script's work.
 <!-- gen:status engines-run -->
 ![Run time per workload and engine, in ms on a logarithmic scale](gen/chart-engines-run.svg)
 
-| workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | emscr. | emscr. NG | monty | Psycho&shy;script |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | sequential | 0.34 | 0.37 | 0.37 | 0.38 | 0.41 | 0.37 | 0.61 | 0.57 |
 | fanout | 0.86 | 1.57 | 1.22 | 1.13 | 1.78 | 1.65 | 1.43 | 1.03 |
@@ -189,7 +190,7 @@ most work in the interpreter, `json`, `ts` and `heavy`.
 <!-- gen:status engines-memory -->
 ![Linear memory after the run per workload and engine (Psychoscript: V8 heap peak), in MiB on a logarithmic scale](gen/chart-engines-memory.svg)
 
-| workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript, V8 heap |
+| workload | djs | quickjs-wasi | QuickJS | QuickJS-NG | emscr. | emscr. NG | monty | Psycho&shy;script, V8 heap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | sequential | 0.6 | 1.4 | 0.4 | 0.4 | 16.0 | 16.0 | 5.1 | 1.1 |
 | fanout | 1.6 | 2.5 | 1.6 | 1.6 | 16.0 | 16.0 | 5.6 | 2.0 |
@@ -302,7 +303,7 @@ out; its strings show as *no copy*.
 <!-- gen:status bridge-in -->
 ![Putting a value into the VM, per payload and engine, in ms on a logarithmic scale](gen/chart-bridge-in.svg)
 
-| payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | emscr. | emscr. NG | monty | Psycho&shy;script |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | call arguments | 102 B | 0.002 | 0.002 | 0.001 | 0.001 | 0.003 | 0.003 | 0.025 | 0.001 |
 | JSON, 1 KB | 1 KB | 0.005 | 0.009 | 0.008 | 0.008 | 0.015 | 0.022 | 0.053 | 0.006 |
@@ -350,7 +351,7 @@ nothing here, since its strings are the host's own.
 <!-- gen:status bridge-out -->
 ![Reading a value out of the VM, per payload and engine, in ms on a logarithmic scale](gen/chart-bridge-out.svg)
 
-| payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| payload | size | djs | quickjs-wasi | QuickJS | QuickJS-NG | emscr. | emscr. NG | monty | Psycho&shy;script |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | call arguments | 102 B | 0.001 | 0.004 | 0.002 | 0.002 | 0.004 | 0.005 | 0.022 | 0.002 |
 | JSON, 1 KB | 1 KB | 0.002 | 0.017 | 0.011 | 0.015 | 0.036 | 0.044 | 0.027 | 0.004 |
@@ -432,7 +433,7 @@ with small arguments and results.
 <!-- gen:status bridge-e2e -->
 ![Whole runs that pass data through a tool, per engine, in ms on logarithmic scales](gen/chart-bridge-e2e.svg)
 
-| case | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| case | djs | quickjs-wasi | QuickJS | QuickJS-NG | emscr. | emscr. NG | monty | Psycho&shy;script |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | one field of 1 MB | 3.25 | 7.36 | 6.69 | 7.45 | 11.8 | 12.8 | 29.8 | 5.75 |
 | edit a 1 MB file | 0.237 | 1.7 | 4.04 | 5.56 | 11.8 | 11.8 | 2.89 | 0.175 |
@@ -500,7 +501,7 @@ the run ends in a wasm trap instead of an error inside the script.
 monty runs the same scripts in Python.
 
 <!-- gen:status traps -->
-| case | time | djs | quickjs-wasi | QuickJS | QuickJS-NG | quickjs-emscripten | quickjs-emscripten (NG) | monty | Psychoscript |
+| case | time | djs | quickjs-wasi | QuickJS | QuickJS-NG | emscr. | emscr. NG | monty | Psycho&shy;script |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | endless loop | 1.0 s | ✓ 0.5 | ✓ 1.3 | ✓ 0.3 | ✓ 0.4 | ✓ 16 | ✓ 16 | ✓ 5.0 | ✓ 6.2 |
 | endless promise jobs | 1.0 s | ✓ 0.8 | ✓ 1.3 | ✗¹ 0.3 | ✓ 0.4 | ✗¹ 16 | ✓ 16 | ✓ 5.0 | ✓ 37 |

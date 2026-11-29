@@ -257,6 +257,11 @@ th, td {
 }
 tr > :first-child { padding-inline-start: 0; }
 tr > :last-child { padding-inline-end: 0; }
+/* A table of seven or more columns (the benchmarks' engine per column): half the side
+   padding, and data cells on one line, so that it fits the column instead of scrolling. */
+article table:has(th:nth-child(7)) :is(th, td):not(:first-child) { padding-inline-start: var(--semantic-dimension-space-padding-small); }
+article table:has(th:nth-child(7)) :is(th, td):not(:last-child) { padding-inline-end: var(--semantic-dimension-space-padding-small); }
+article table:has(th:nth-child(7)) td:not(:first-child) { white-space: nowrap; }
 thead tr, tr:not(:last-child) { border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary); }
 th { font-weight: var(--semantic-font-weight-ui-emphasis); }
 
