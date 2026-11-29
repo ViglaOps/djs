@@ -15048,3 +15048,55 @@ Date()`'s fast path truncate it, as time values are integral.
   `performance.timeOrigin + performance.now()`: the monotonic clock drifts from wall time
   (it stops while a Mac sleeps), and `Date` in the VM reads the same clock.
 Size: +416 B gzip (498,749 -> 499,165), the ceiling raised by that (499,132 -> 499,548).
+## D3860: A leaf call stops at the end of the run's fuel budget; long leaves pay as they go
+date: 2026-11-29 · by: pstop · issue: 0319
+Amends D3590 (builtins charge as debt after the fact), D1740 (overshoot as debt) and the
+issue's "final slice" design. pi's review: one long builtin overshot the whole budget
+(`a.sort()` of 3e6 numbers 1.2 s, split of 60 MB 0.5 s, JSON.parse of 46 MB 0.33 s).
+- **The budget's end, in every slice.** `vm_run(vm, fuel, left)` (ABI 17, f64 `left`,
+  `Infinity` none; `Vm::run_metered(fuel, left)`, `Exec::run(fuel, left)`): `left` is the
+  fuel the run has in all, this slice included, which the Sandbox's `drive` already
+  computes (`maxFuel`, a step's `fuel`). A flag for the final slice only stopped builtins
+  that started in it; with 1M-fuel slices a long builtin nearly always starts earlier.
+  Slices still overshoot as debt within the budget (D1740 unchanged).
+- **Where it is checked.** The leaf-call funnels arm the heap's limit with the exact
+  fuel left (`Exec::arm_budget`: `call_intrinsic`, `fast_builtin_call`/`loop_leaf_call`
+  with the tier-0 loop's fuel, `try_fast_call`, `try_fast_new`, `own_call`,
+  `pure_leaf_hit`); the outermost arm wins, the disarm after the call fails it when the
+  work passed the limit whatever the leaf returned. The one check is `Heap::charge16`
+  (out of line: `work > limit` → `HeapError::OutOfFuel`); a host interrupt poll goes
+  there. Inline primitives of the tier-0 loop are not armed: one bounded op each, they
+  keep overshoot-as-debt, and nothing has to persist across runs or images. The work
+  counter is u64 (it saturated at 2^28 units).
+- **The stop.** `HeapError::OutOfFuel` halts like a host refusal (D1690, `Exec::halt`):
+  no handler runs (and no collection before one), the run's fuel used is `left`, the VM
+  abandons the call (`Vm::ended_at_budget`); wasm returns OUT_OF_BUDGET (8), since
+  `vm_fuel_used` (u32) cannot hold `left` (3e10 for pi). The Sandbox treats it as out of
+  fuel. Builtins that mutate as they go (fill, splice) leave a partly done result; the
+  leaf sorts sort a copy and leave the array as it was.
+- **As they go.** Long leaves charge per step inside their loops (`work::per`, the
+  first 16 steps free; `Heap::charge_step`, `charge_ahead` per 4096 cheap steps), before
+  allocations (refunded on failure), and string search in 64K windows. Calibrated in
+  wasm against the tight loop (1.1-1.8 ns per unit): sort step 12, typed sort step 3,
+  number to string 16, split piece 16 (one-unit 4), join piece 6, JSON value 12 / key 24 /
+  container 48, stringify value 12, collection add 64, key 24, replace match 48, array
+  store 12, fill 4; `ELEMENTS` 4 → 1 per unit. `repeat` doubles from a flat 4 KiB block
+  (a one-unit rope of 1e8 leaves took 150 ms to flatten).
+- **Deterministic.** The stop depends only on fuel: same stop point, state and fuel for
+  every slicing of one budget, with and without the tier-0 loop and under GC stress
+  (`djs-prelude/tests/budget_stop.rs`, js `sandbox.test.ts`).
+Measured (wasm, node, a step with 1,000 / 1,000,000 fuel left when the op starts; before,
+the op ran to its end): sort 3e6 0.9 / 3.4 ms (was 1.4 s), split('') 60 MB 0.3 / 0.1 ms
+(3.4 s), split(',') 100 MB 0.3 / 1.7 ms (0.5 s), JSON.parse 50 MB 1.4 / 1.5 ms (0.2 s),
+objects 1.5 / 1.8 ms (0.6 s), repeat 2e8 0.4 / 0.3 ms, join 3e6 0.4 / 4.8 ms,
+indexOf 2e8 0.2 / 1.1 ms, replaceAll 30 MB 0.3 / 1.5 ms, Object.entries 1e6 0.8 / 5.4 ms,
+new Set 3e6 0.5 / 1.5 ms, typed sort 3e7 0.4 / 7.6 ms. Time per unit of fuel (n = 1e6,
+before → after; tight loop 1.1-1.9): split('') 84 → 1.7 ns, split(',') 87 → 2.4, sort
+133 → 1.5, join 95 → 2.0, JSON.parse objects 143 → 1.6, numbers 29 → 1.0, stringify 78 →
+0.7, new Set 94 → 1.3, Object.keys 93 → 1.0, repeat 45 → 2.8, indexOf 20 → 1.6,
+replaceAll 167 → 1.0, typed sort 5.8 → 2.3, fill 37 → 2.5. Speed (slope.py, n = 2M/1M,
+one run, instructions per iteration main → branch): empty -1.0%, tight +2.1%, call
++1.0%, method +1.3%, prop -0.5%, push +2.9%, strm +0.8%; indexOf +5.0%, split +5.0%, join
++2.1%, Set.add +2.9%, JSON.parse +3.9%, Object.keys +1.7%, toLowerCase +2.2%. Size:
+shipped module 499,100 → 499,985 B gz (+885), past the ceiling (499,132): pending the
+owner (the issue log).

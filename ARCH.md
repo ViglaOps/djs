@@ -585,8 +585,9 @@ vm_arena_ptr / vm_arena_len                      // the image: the arena bytes
 vm_snapshot / vm_load_snapshot                   // snapshots (D3700, D3720)
 vm_compile_file(vm, goal, name, params, src) -> h // goal: Script or async body, TS, debugger
 vm_call(vm, f, this, argc)                       // pushes a frame, does not run it
-vm_run(vm, fuel) -> status                       // Done | Threw | OutOfFuel | HostCall |
-                                                 // Idle | HostOutOfMemory
+vm_run(vm, fuel, left) -> status                 // Done | Threw | OutOfFuel | HostCall |
+                                                 // Idle | HostOutOfMemory | OutOfBudget
+                                                 // (left: the budget's fuel in all, D3860)
 vm_host_call_info / vm_resolve_host_call(_at)    // sync and async host calls
 vm_decode_wire                                   // data in (out: the reader)
 vm_set_now, vm_set_time_zone_offset, vm_set_random_seed, vm_set_weak_refs

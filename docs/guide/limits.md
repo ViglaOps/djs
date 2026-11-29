@@ -32,16 +32,21 @@ heap operations it is built on:
 | allocating a cell, past its first 64 bytes | 1 per 32 bytes |
 | scanning, comparing or hashing a string, scanning for case or normalization | 1 per 16 code units |
 | parsing a number from a string | 1 per 4 digits |
-| visiting, moving or clearing array elements, enumerating keys | 1 per 4 |
-| a value made into an array (a piece of a split, a key of `Object.keys`), an element added by `new Set(array)` | 1 per 2 |
+| visiting, moving or clearing array elements, enumerating keys | 1 each |
+
+The long loops of builtins pay per step on top, at what the step takes in wasm against
+a tight loop: a comparison of the default sort 12, of a typed array's sort 3, a piece
+of a split 16 (a one-character piece 4), a value of `JSON.parse` 12 and a key 24, a
+value `JSON.stringify` writes 12, a key of `Object.keys` 24, an element added by
+`new Set(array)` 64, a match `replaceAll` replaces 48, a number a join or sort turns
+into a string 16.
 
 Small work is free, as a small allocation is: a scan of up to 64 code units, a loop over
-up to 16 elements, a comparison or hash of up to 256 units. So `s.indexOf(c)` over a
-million characters, `a.join()` of 30,000 elements and `new Set(a)` cost what they do,
-and one instruction that parses a large tool result costs as much as the parsing. As a
-rough scale, a tight loop in wasm runs about a million units per millisecond
-([time](#time)), and the most expensive builtin work takes up to about twenty times as
-long per unit.
+up to 16 elements or steps, a comparison or hash of up to 256 units. So `s.indexOf(c)`
+over a million characters, `a.join()` of 30,000 elements and `new Set(a)` cost what
+they do, and one instruction that parses a large tool result costs as much as the
+parsing. As a rough scale, a tight loop in wasm runs about a million units per
+millisecond ([time](#time)), and builtin work runs within a few times of that per unit.
 
 The heap operations add their charge to a counter in sixteenths of a unit, which the
 interpreter takes into the run's fuel before its next fuel check. A run that is out of
@@ -52,6 +57,18 @@ collections charge nothing either.
 An expensive instruction can take a slice below zero. The overshoot, and the fraction of
 a unit the counter still holds, are a debt the next slice pays first, so a budget stops
 at the same instruction however it is sliced ([suspension](suspension.md)).
+
+A builtin never passes the end of the budget, though. The host gives every slice the
+fuel the budget has left in all, and a builtin whose work would pass it stops inside,
+wherever its slice began: `a.sort()` of millions of numbers, a split of a 100 MB string
+or `JSON.parse` of 50 MB end within a few milliseconds of the budget's end. The run is
+then out of fuel with exactly its budget used, and the call is abandoned, since a
+builtin cannot resume halfway. What it did so far stays: `fill` or `splice` may leave
+the array partly done (a sort works on a copy and leaves it as it was). Where it stops
+depends only on the fuel, so every slicing of the same budget stops at the same point.
+Instructions of the interpreter's fastest path that do one bounded piece of work, such
+as a string comparison, still overshoot into the debt. A garbage collection is not
+interrupted either: on a large heap one can take tens of milliseconds.
 
 > **Trade-off.** Fuel over wall-clock time. A time limit makes the stopping point depend
 > on the machine and its load; fuel makes it a function of the program, which

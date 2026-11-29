@@ -366,7 +366,9 @@ drops it.
 
 `maxFuel` bounds a run's work, `memoryLimit` its heap, and the VM bounds its own stack;
 [limits](limits.md) explains each. `fuelSlice` sets how often the host gets control back.
-`maxFuel` is exact: the last slice is cut to what is left of it.
+`maxFuel` is exact: the last slice is cut to what is left of it, and a builtin whose
+work would pass it (a sort, a split, `JSON.parse`) stops inside, with the budget used
+exactly.
 
 ```ts
 const sandbox = await Sandbox.create({ maxFuel: 10_000_000, fuelSlice: 100_000, memoryLimit: 64 << 20 });

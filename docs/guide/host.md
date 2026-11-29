@@ -156,8 +156,9 @@ whichever sandbox loads the snapshot.
 A run is a loop on the host side. The host compiles the script as a codemode function
 body (`vm_compile_file`; leading import declarations compile to nothing, and the host
 passes the imported values as parameters of those names), starts the call (`vm_call`,
-the argument handles in staging) and calls `vm_run` with a fuel slice. `vm_run` returns
-a status; the host acts on it and runs again:
+the argument handles in staging) and calls `vm_run` with a fuel slice and the fuel its
+budget has left in all, the slice included (`Infinity` for none). `vm_run` returns a
+status; the host acts on it and runs again:
 
 ![How a host drives a run](img/run-loop.svg)
 
@@ -170,9 +171,12 @@ a status; the host acts on it and runs again:
 | 5 HOST_OUT_OF_MEMORY | the host could not back the heap below its cap: the call is abandoned, the VM stays usable |
 | 6 NEED_STACK | elastic stack only: moves the stack to a larger block and runs again with fuel 0 ([above](#the-stack)) |
 | 7 NEED_TABLES | elastic stack only: hands over the tables `vm_tables_need` names and runs again with fuel 0 ([above](#the-unicode-tables)) |
+| 8 OUT_OF_BUDGET | a builtin's work would have passed the budget: it stopped inside, all of the budget is used, and the call is abandoned (the VM is idle and usable) |
 
-The fuel slice is how the host keeps control ([fuel](limits.md#fuel)). A long leaf
-operation can overshoot its slice, and the overshoot is charged to the next one. Between slices the host can check a
+The fuel slice is how the host keeps control ([fuel](limits.md#fuel)). A long builtin
+(a sort, a split, `JSON.parse`) can overshoot its slice, and the overshoot is charged to
+the next one; it never passes the budget, though: where its work would, it stops
+(OUT_OF_BUDGET). Between slices the host can check a
 deadline, cancel the run with `vm_abort`, or leave it where it stopped ([suspend
 anywhere](goals.md#suspend-anywhere)). `vm_fuel_used` tells how much the last `vm_run`
 used. `vm_run` also runs the promise job queue to empty, so DONE means the script and
