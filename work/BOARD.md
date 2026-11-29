@@ -7,7 +7,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 | issue | title | agent | worktree |
 | --- | --- | --- | --- |
 | 0271 | A smaller base image: idle at QuickJS parity (waiting on the owner: families) | pstart | parked |
-| 0325 | Win back 0322's +1.3 KB: output built in the arena, strings read in place, one builder | pbuild | .worktrees/ppsycho |
+| 0326 | Global regexp ops at speed: replace linear under slicing, match/replace(fn) fast paths (owner) | pbuild | .worktrees/ppsycho |
 | 0293 | Outlines: a file's declarations without its code (prototype on the branch; parked by the owner: MCP .d.ts comes from schemas in pi) | coordinator | parked, branch issue/0293-declarations |
 
 ## Open (ready)
@@ -20,7 +20,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | depends-on |
 | --- | --- | --- |
-| 0326 | Global regexp ops at speed: replace linear under slicing, match/replace(fn) fast paths (owner) | 0325 |
+| - | 0325 follow-ups: eight other `sort::sort_by` instantiations via `try_sort_indexes` (~230 B gz each?); `CodeBuf::grow_insns` (~190 B raw); huge join to OOM 5 s (bulk append +81 B); budget_allowance_gzip still 5,954 (owner: lower?) | ready |
 | - | pi review follow-ups (0319/0320/0322): GC not interruptible mid-mark (50-170 ms on 3e7 elements); tier-0 inline string ops overshoot; UTF-16 search not windowed; vm_fuel_used u32; per-step rates unchecked; replace(/re/g) quadratic under slicing; match(/g) 200 ns/match; normalize 1 us/char; join of numbers +16% | ready |
 | - | 0297 follow-ups: docs/host.md's measured tables use removed exports (re-measure); docs/decisions-index.md lacks D3640-D3645 (and later); test262 no-unicode/no-modules groups gone with test262-slim.toml (no leg builds the runner without those features) | ready |
 | - | 0270 sweep routes (wasm instr/op vs QuickJS 2026, main ~9ab27ba5): strings: replace("TODO","DONE") 4.2x (recheck after 0269), localeCompare 2.8x (sort with it 2.7x), startsWith+endsWith 2.1x, template 1.6x, string </===  1.4-1.5x; regexp/JSON: match(/^([^:]+):(\d+):/) 3.3x, replace(/\s+/g) 2.5x, JSON.parse 5-key object 1.36x; call/IC items sent to pcall (0268) | ready (pgc after 0273, pscan after 0272) |
@@ -58,6 +58,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0325 | 0322's size won back: 502,170 -> 501,066 B gz (-1,104; arena builder `heap::build`, normalize streaming, snapshot strings from the heap; join 15-58% faster) (D3900) | 188db41a (pbuild) |
 | 0322 | No builtin traps on a huge output (`buf::Grow` bounded by the heap's room; probe test; snapshot refuses cleanly) (D3890, owner D3891 +1,346 B) | 81901388 (ptrap) |
 | 0320 | Host interrupt: `env.djs_interrupt` import (ABI 18), Sandbox `interrupt` option, djs-embed `Limits::interrupt`; stops in 0.07-0.27 ms (D3880, owner D3881 +407 B) | 81e61804 (pstop) |
 | 0319 | Long builtins stop at the run's fuel budget (`vm_run(vm, fuel, left)`, ABI 17; calibrated per-step charges; D3860, owner D3861 +920 B) | 13de7752 (pstop) |

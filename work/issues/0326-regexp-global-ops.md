@@ -1,7 +1,7 @@
 # 0326: Global regexp operations at speed: replace linear under slicing, match/replace(fn) fast paths
 
 status: open
-agent: -
+agent: pbuild
 branch: issue/0326-regexp-global
 depends-on: 0325
 touches: crates/djs-core/src/regexp (exec, replace/split/match progress records), builtins/string-regexp.ts, builtins/regexp.ts, crates/djs-core/src/builtins (fast paths), tests
