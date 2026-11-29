@@ -11,7 +11,17 @@
  * stops the run (status INTERRUPTED); it should stay so until `vm_run` returned.
  */
 export function djsImports(interrupt?: () => boolean): WebAssembly.Imports {
-  return { env: { djs_interrupt: interrupt ? () => (interrupt() ? 1 : 0) : () => 0 } };
+  // (A poll that throws says stop: an exception must not cross the module's frames.)
+  const poll = interrupt
+    ? () => {
+        try {
+          return interrupt() ? 1 : 0;
+        } catch {
+          return 1;
+        }
+      }
+    : () => 0;
+  return { env: { djs_interrupt: poll } };
 }
 
 /** The operations of `djs`, by number. */

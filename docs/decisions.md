@@ -15124,8 +15124,10 @@ have no terminate).
   stored hook in the heap, the 285 B. Why sound: the import takes no arguments and
   returns an `i32`, so no pointer, memory or Rust value crosses; whatever the host does
   inside it, it cannot touch the module's memory except through exports, and the poll
-  runs where djs-core holds no borrow the host could see (a JS trap or exception in it
-  ends the instance, as any trap does, D3090). It exists only in wasm32 builds with the
+  runs where djs-core holds no borrow the host could see. An exception thrown through
+  the module's frames would leave the instance halfway through Rust code, so the JS
+  hosts' import never throws (`djsImports`: a poll that throws answers stop), and a trap
+  in it ends the instance as any trap does (D3090). It exists only in wasm32 builds with the
   feature (`cfg(import_interrupt)`, set by build.rs); native builds keep `forbid` unless
   `unsafe-heap`. Elsewhere (native, djs-embed) `Vm::set_interrupt(Option<fn() -> bool>)`:
   a plain function that reads the host's own flag (a static `AtomicBool`), not a boxed
