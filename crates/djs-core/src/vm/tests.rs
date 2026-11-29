@@ -1615,6 +1615,31 @@ fn date_uses_the_host_clock_and_offset() {
     );
 }
 
+#[test]
+fn performance_reads_the_clock_from_the_time_origin() {
+    let base = base_image();
+    let mut vm = Vm::from_base(&base, VmOptions::default()).unwrap();
+    let shape = "return [typeof performance.now, performance.now.length, performance.now.name,
+        Object.isFrozen(performance), Object.prototype.toString.call(performance),
+        typeof Object.getOwnPropertyDescriptor(performance, 'timeOrigin').get,
+        performance.now(), performance.timeOrigin].join()";
+    assert_eq!(
+        eval(&mut vm, shape),
+        "function,0,now,true,[object Performance],function,0,0"
+    );
+    // A clock with a fraction of a ms: performance keeps it, Date truncates it.
+    vm.set_now(1_646_177_400_000.75);
+    vm.set_time_origin(1_646_177_399_000.5);
+    let src = "return [performance.now(), performance.timeOrigin, Date.now(), new Date().getTime(),
+        new Date(undefined).getTime(), Reflect.construct(Date, []).getTime(), Date().slice(16, 24),
+        new Date().getMilliseconds()].join()";
+    let want = "1000.25,1646177399000.5,1646177400000,1646177400000,NaN,1646177400000,23:30:00,0";
+    assert_eq!(eval(&mut vm, src), want);
+    // Heap state: a restored image keeps the clock and the origin.
+    let mut back = Vm::from_bytes(vm.bytes().to_vec(), VmOptions::default()).unwrap();
+    assert_eq!(eval(&mut back, src), want);
+}
+
 const TOOL: u32 = 20;
 
 /// Runs a Script with `console.log` and an async host function `tool(x)`, which the

@@ -110,6 +110,21 @@ fn the_clock_is_the_hosts() {
 }
 
 #[test]
+fn performance_times_the_call_from_its_start() {
+    let mut i = instance(
+        "function t() { return [performance.timeOrigin, performance.now(), Date.now()].join(); }\n\
+         function later() { return performance.now(); }",
+    );
+    i.set_now(1.5e12 + 0.25).unwrap();
+    assert_eq!(call(&mut i, "t").unwrap(), "1500000000000.25,0,1500000000000".into());
+    // The clock the host sets between steps moves it; the origin stays the call's start.
+    i.start("later", &[]).unwrap();
+    i.set_now(1.5e12 + 1000.75).unwrap();
+    assert_eq!(i.step().unwrap(), djs_embed::Step::Done);
+    assert_eq!(i.result().unwrap().to_data().unwrap(), 1000.5.into());
+}
+
+#[test]
 fn reset_keeps_the_grown_heap_until_shrunk() {
     let img = image(
         "function big(n) { return 'x'.repeat(n).split('').length; }\n\

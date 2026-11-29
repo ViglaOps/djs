@@ -200,8 +200,11 @@ impl Instance {
         self.guard(|vm| vm.heap_mut().arena_mut().shrink_capacity(keep))
     }
 
-    /// Sets the clock `Date.now()` and `new Date()` read, in ms since the epoch. The VM
-    /// never reads a system clock; an image's clock is what setup left (0 unless set).
+    /// Sets the clock `Date.now()`, `new Date()` and `performance.now()` read, in ms since
+    /// the epoch (`Date` truncates a fraction of a ms). The VM never reads a system clock;
+    /// an image's clock is what setup left (0 unless set). A call's start is the origin of
+    /// `performance` (`performance.timeOrigin`, where `performance.now()` is 0): set the
+    /// clock before [`Instance::start`], and again between steps for time to pass.
     pub fn set_now(&mut self, ms: f64) -> Result<(), Error> {
         self.guard(|vm| vm.set_now(ms))
     }
@@ -295,6 +298,9 @@ impl Instance {
                 Some(o) if vm.heap().is_callable(o) => f,
                 _ => return Err(Error::Usage(format!("{path} is not a function"))),
             };
+            // The call is the run `performance` times (performance.now() is 0 here).
+            let now = intrinsic(vm.heap(), Intrinsic::Clock).as_number().unwrap_or(0.0);
+            vm.set_time_origin(now);
             let mut raw = Vec::with_capacity(args.len());
             for a in args {
                 raw.push(to_raw(vm, a)?);
