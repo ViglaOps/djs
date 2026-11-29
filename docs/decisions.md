@@ -15194,3 +15194,45 @@ code-point walks (~750), the string copy (~370), join (~340), `[...s]` (~270), t
 compiler's phase-1 code (~190) and JSON (~170 net), and a snapshot writer that refuses
 instead of aborting (~830); ~2,900 B of the code it replaces go. `budget_allowance_gzip`
 goes from 4,608 to 5,954, the ceiling to 502,170.
+
+## D3900: Builtins that do not pause build their strings at the arena's top; normalize streams
+date: 2026-11-29 · by: pbuild · issue: 0325 (replaces D3890's `buf::Grow`; wins back most of D3891)
+- **`heap::build::Build`** (heap/build.rs): a flat string cell at the arena's top that grows
+  as units are pushed, one byte per unit until one above 0xFF comes, then two (widened in
+  place). In place while it is the arena's last cell, moved to the top (as a `Vec`
+  reallocates) when something was allocated after it; the cell is valid all along, so an
+  abandoned builder is garbage, not a hole. Its errors are the arena's (out of memory at
+  the cap, out of host memory, the string length limit); one that cannot grow gives its
+  cell back. `finish` gives the unused room back without moving the zeroed frontier
+  (`Arena::give_back`), charges the result as an allocation and sets `gc_pending`. Used by
+  the URI functions, toUpperCase/toLowerCase, toWellFormed, normalize and a join of
+  integers. Leaves that pause keep their output outside the heap between slices (D3890).
+- **One unit per push**, out of line. Bulk appends (one-byte runs, a range of a heap
+  string, copied within the arena) were ~230 B gz with no user here that needs them; 0326
+  adds one for replace's ranges if it needs it (commit b365e421 had `push_flat`).
+- **Inputs stay Rust copies** (`str_to_utf16`, fallible, one function for all). Reading
+  them in place by index through the heap was tried: a width branch at every read made the
+  URI functions alone ~590 B raw bigger than the copy.
+- **normalize streams by segment** (a starter and the non-starters after it): each
+  character decomposed into a fixed array (a full decomposition is at most 18 code points),
+  the segment put in canonical order and composed when the next starter comes, then
+  written to the builder; a fully composed starter waits for the next one. No buffer of the
+  whole decomposition or composition; the segment grows within the heap's room. The
+  decomposition decoder is one copy for its two users (a `dyn` callback, called only for
+  the entry that ends at or past the code point looked up: one call per lookup), and the
+  composition table is sorted with the shared `sort::try_sort_indexes` (its own
+  `sort_by::<u64>` was ~230 B gz).
+- **join**: integers and holes through the builder (digits pushed as they are formatted);
+  anything else (other numbers and booleans made strings first) through the strings' pieces
+  (`concat_ranges`).
+- **`[...s]`** shares the String iterator's `code_point_strings`.
+- **Snapshots**: the string table refers to heap strings with their width and size; the
+  container writes them from the heap into its one reservation, refused once with `out of
+  host memory`: no copy of each string meanwhile (half the peak).
+Size: 502,170 → 501,066 B gz (−1,104; raw −2,628): normalize ~250, the composition sort
+~230, the decoder ~170, snapshot ~280, `[...s]` ~110, the builder and its users the rest.
+The ceiling is lowered to the new size. Speed (scripts/perf/slope.py, instructions per
+iteration, main → branch): encodeURIComponent −8%, decodeURIComponent −2%, escape+unescape
+−24%, toUpperCase −1%, toLowerCase −1%, toWellFormed+isWellFormed −35%, NFD+NFC −3%,
+localeCompare in a sort +0.5%, `[...s]` −14%, join of integers −35%, of strings and
+doubles −44%, of strings and integers −15%, of long strings −58%.

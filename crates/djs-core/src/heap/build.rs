@@ -1,20 +1,21 @@
-//! Strings built where they end up (0325): a flat string cell at the arena's top that
-//! grows as units are appended, one byte per unit until a unit above 0xFF comes, then
-//! two (the units so far widened in place).
+//! Strings built where they end up (0325, D3900): a flat string cell at the arena's top
+//! that grows as units are appended, one byte per unit until a unit above 0xFF comes,
+//! then two (the units so far widened in place).
 //!
 //! The builtins that make a string out of script data without pausing (the URI
-//! functions, case mapping, toWellFormed, normalize, join) write their output here. The
-//! arena's cap bounds it and the arena's out of memory is its only error (no Rust buffer
-//! to bound and refuse, D3890), and the result needs no copy or narrowing pass at the
-//! end. Their input is read in place, as a [`Flat`]: offsets stay valid while the arena
-//! grows, and a leaf does not collect.
+//! functions, case mapping, toWellFormed, normalize, a join of integers) write their
+//! output here, a unit at a time. The arena's cap bounds it and the arena's out of memory
+//! is its only error (no Rust buffer to bound and refuse, D3890), and the result needs no
+//! copy or narrowing pass at the end. (Their input is a Rust copy of its units: reading it
+//! in place was more code at every reader than the copy.)
 //!
 //! The cell is valid all along (a flat one-byte string of length 0 whose size covers
 //! the units written so far), so a builder dropped on an error leaves garbage, not a
-//! hole. Allocating something else meanwhile is allowed: the next growth moves the
-//! units to a new cell at the top (as a `Vec` reallocates), leaving the old one as
-//! garbage. Builtins that pause keep their output out of the heap between slices
-//! (D3890): the heap's size must not depend on where the slices end.
+//! hole; one that cannot grow gives its cell back when it is the last. Allocating
+//! something else meanwhile is allowed: the next growth moves the units to a new cell at
+//! the top (as a `Vec` reallocates), leaving the old one as garbage. Builtins that pause
+//! keep their output out of the heap between slices (D3890): the heap's size must not
+//! depend on where the slices end.
 
 use super::cells::{Header, Str8};
 use super::string::MAX_LEN;
