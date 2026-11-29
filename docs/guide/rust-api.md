@@ -95,7 +95,10 @@ let decision = loop {
 
 For a host that answers everything at once, with no I/O, `call` runs this loop with a
 closure and returns the result as data. `abort` abandons a call in progress. The VM
-reads no clock of its own: `set_now` sets the time `Date` sees.
+reads no clock of its own: `set_now` sets the time `Date` and `performance.now()` see. A
+call's start is the origin of `performance` (`performance.now()` is 0 there), so a host
+that wants scripts to time their work sets the clock before `start` and again between
+steps.
 
 ## Modules
 

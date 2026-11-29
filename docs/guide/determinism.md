@@ -31,7 +31,8 @@ image carries it along:
 
 | Source | In djs |
 | --- | --- |
-| `Date.now()`, `new Date()` | Reads a time the host sets with `vm_set_now` (0 until then). A host that wants time to pass sets it again between fuel slices, or with each async result. |
+| `Date.now()`, `new Date()` | Reads a time the host sets with `vm_set_now` (0 until then). A host that wants time to pass sets it again between fuel slices, or with each async result. The clock may carry a fraction of a ms; `Date` truncates it to whole ms, as the spec's time values are. |
+| `performance.now()`, `performance.timeOrigin` | The same clock, minus the run's time origin, which the host sets with `vm_set_time_origin` when a run begins. Both are in the heap, so a loaded snapshot's run goes on timing from its own start. |
 | The local time zone | A fixed offset the host sets (`vm_set_time_zone_offset`), UTC by default, no daylight-saving rules. |
 | `Math.random()` | xorshift64*, as in QuickJS, seeded by the host (`vm_set_random_seed`). The state is in the heap, so a restored VM continues the sequence. |
 | The string hash's key | Derived from the same seed (one-way) and kept in the image. It decides where atoms and Map and Set keys sit in their tables, never what a script sees: iteration follows insertion order. |
@@ -107,6 +108,9 @@ API](js-api.md#deterministic-runs)):
 - the clock starts at `startedAt` and moves only when an async result is applied: to the
   host's clock when the result was settled, never backwards. The run records each
   result it applied with that clock, its **deliveries** (`run.deliveries`).
+  `performance.now()` follows it: 0 when a run begins (`performance.timeOrigin` is the
+  clock then, `startedAt` for the sandbox's first run), 1000 after a result settled a
+  second later.
 
 The same code, parameters, sync results and async results in the same order then do the
 same thing on every run, with any fuel slice. A snapshot keeps the clock,
@@ -174,7 +178,11 @@ answers from the journal, and compares the hashes along the way. A difference is
   another build runs that build's code for every function it does not wait in, and a
   re-run in another build is checked by its calls, not by hashes.
 - **The clock in the default mode.** Without `deterministic`, the Sandbox sets the clock
-  before every fuel slice, so `Date.now()` depends on timing.
+  before every fuel slice, so `Date.now()` and `performance.now()` depend on timing.
+  Its default clock is the host's wall clock (`Date.now()`) refined between its ms ticks
+  by `performance.now()`, not the monotonic clock alone, which drifts from wall time (it
+  stops while a laptop sleeps) and would put `Date` off. The time origin is the clock at
+  the run's first slice, and a loaded snapshot's run counts the time it was suspended.
 
 > **Trade-off.** Determinism as an opt-in mode. Strong weak references and a virtual
 > clock are not what a script expects from an ordinary engine, and a host that never
@@ -187,5 +195,5 @@ answers from the journal, and compares the hashes along the way. A difference is
   replay; [`js/test/determinism.test.ts`](../../js/test/determinism.test.ts): re-runs of
   the harvested corpus checked at every idle point.
 - [`crates/djs-core/src/vm/mod.rs`](../../crates/djs-core/src/vm/mod.rs):
-  `canonical_hash`, `set_now`, `set_random_seed`, `set_weak_refs`.
+  `canonical_hash`, `set_now`, `set_time_origin`, `set_random_seed`, `set_weak_refs`.
 - [`scripts/determinism/`](../../scripts/determinism/): the native-versus-wasm check.

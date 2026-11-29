@@ -78,7 +78,8 @@ the tables, and `localeCompare` falls back to code point order.
 The module exports its memory, its stack pointer and one function,
 `djs(op, a, b, c, d, e, f, t)`. It runs operation number `op` with the integer arguments
 `a` to `f` and the float `t`, ignores the ones the operation does not take, and returns
-an `i32`. The float carries the clock of `vm_set_now` and `vm_resolve_host_call_at`;
+an `i32`. The float carries the clock of `vm_set_now`, `vm_set_time_origin` and
+`vm_resolve_host_call_at`;
 everything else is an integer. [`js/src/abi.ts`](../../js/src/abi.ts) turns an instance into
 functions by operation name (`djsExports`), the names used below. There is a single
 export because a JavaScript engine makes a function object for every export of every
@@ -122,7 +123,7 @@ The shipped module has <!--n wasm/ops-->58<!--/n--> operations:
 | values out | `vm_handle_bits` (a value's 64 bits, for the reader), `vm_display`, `vm_promise_state`, `vm_handle_free` |
 | running | `vm_call`, `vm_run`, `vm_fuel_used`, `vm_abort`, `vm_result`, `vm_outcome`, `vm_take_unhandled_rejections` |
 | host functions and calls | `vm_new_host_function`, `vm_new_async_host_function`, `vm_host_call`, `vm_host_call_info`, `vm_new_host_calls`, `vm_resolve_host_call`, `vm_resolve_host_call_at` |
-| the environment | `vm_set_now`, `vm_set_time_zone_offset`, `vm_set_random_seed`, `vm_set_weak_refs`, `vm_canonical_hash` ([determinism](determinism.md)) |
+| the environment | `vm_set_now`, `vm_set_time_origin`, `vm_set_time_zone_offset`, `vm_set_random_seed`, `vm_set_weak_refs`, `vm_canonical_hash` ([determinism](determinism.md)) |
 | snapshots | `vm_snapshot`, `vm_load_snapshot`, `djs_snapshot_needs` ([below](#snapshots)) |
 | docs module only | `djs_disasm`, `djs_snapshot_describe`, `djs_snapshot_inspect`, `vm_call_site` ([the builds](#the-module-builds)) |
 

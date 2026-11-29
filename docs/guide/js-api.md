@@ -66,7 +66,7 @@ All options are optional:
 | `memoryLimit` | the heap cap in bytes; default 4 GiB ([limits](limits.md#memory)) |
 | `fuelSlice` | fuel per step: how often the host gets control back; default 1,000,000 |
 | `maxFuel` | the fuel budget of one run, after which it fails; default none |
-| `now` | the clock `Date` reads: a fixed time or a function; default `Date.now` |
+| `now` | the clock `Date` and `performance.now()` read: a fixed time or a function; default the host's wall clock with sub-ms precision |
 | `timeZoneOffset` | the local time zone in minutes east of UTC; default the host's |
 | `randomSeed` | the seed of `Math.random`; default from `crypto.getRandomValues` |
 | `deterministic` | `{ startedAt, seed }`: repeatable runs ([below](#deterministic-runs)) |

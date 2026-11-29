@@ -15026,3 +15026,25 @@ has `Buffer` (Node, Bun, Deno, Workers with nodejs_compat; browsers keep the UTF
   `setClock` recomputes the zone offset at most once a second (a slice already runs on one
   offset). Same sandbox, 1,000 calls: 2.06 → 1.25 ms; the rest is mostly the VM's side.
 Size: +520 bytes gzip (498,229 → 498,749 against the 499,132 ceiling).
+
+## D3840: performance.now(): the VM's clock minus a per-run time origin
+date: 2026-11-30 · by: pperf · issue: 0324
+`performance` is a frozen object in the base image (`now()`, a `timeOrigin` getter,
+`Symbol.toStringTag` "Performance"; frozen at the end of the prelude) for scripts that time
+their own work, as pi's QuickJS codemode gave them. There is still one clock: `now()` is the
+clock of `Vm::set_now` minus the time origin, a realm intrinsic (`TimeOrigin`, heap state, a
+`Vm` field of logical snapshots) set by `Vm::set_time_origin` / the new op 64
+`vm_set_time_origin`. So `performance.now()` moves between slices and at host calls, never
+inside a slice (a live clock would need a wasm import), and in deterministic mode it moves
+exactly as `Date.now()` does. The clock may carry a fraction of a ms; `DateNow` and `new
+Date()`'s fast path truncate it, as time values are integral.
+- The origin is set explicitly, not implicitly by `Vm::call`: the Sandbox's helper calls use
+  `vm_call` between slices of a waiting run. The Sandbox sets it to the clock of a run's first
+  slice (deterministic: to its clock at `enter`, `startedAt` for the first run; every run
+  has its own); djs-embed's `start` to the clock the host set; `djs run` to its start time.
+  A loaded snapshot's run keeps its origin, so in default mode the time it was suspended counts.
+- The Sandbox's default clock is `Date.now()` refined between its ms ticks by
+  `performance.now()` and re-anchored whenever it leaves `Date.now()`'s ms, not
+  `performance.timeOrigin + performance.now()`: the monotonic clock drifts from wall time
+  (it stops while a Mac sleeps), and `Date` in the VM reads the same clock.
+Size: +416 B gzip (498,749 -> 499,165), the ceiling raised by that (499,132 -> 499,548).

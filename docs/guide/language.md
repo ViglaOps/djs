@@ -150,8 +150,12 @@ that names the build.
 | A JIT | wasm and a small module come first; the interpreter is fast enough for scripts that mostly move data. |
 
 A few host-like globals are there because scripts use them and they need no outside
-world: `atob`, `btoa`, `queueMicrotask`, `DOMException`, and `console`, whose methods the
-host provides.
+world: `atob`, `btoa`, `queueMicrotask`, `DOMException`, `performance` and `console`,
+whose methods the host provides. `performance` is a frozen object with `now()` and
+`timeOrigin`, for scripts that time their own work: `performance.now()` is the ms since
+the run began, with the host clock's precision. The engine reads no clock of its own, so
+it is the time the host gave it: it moves between fuel slices and at host calls, not
+within one slice ([determinism](determinism.md)).
 
 ```js live
 console.log(typeof Intl, typeof setTimeout, typeof atob, typeof queueMicrotask);

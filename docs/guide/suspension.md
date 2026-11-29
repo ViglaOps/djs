@@ -288,7 +288,7 @@ and the body named by its span and bytecode hash:
 
 <!-- gen:snapshot -->
 ```text
-example.js, paused at debugger; (2.3 KB, 15 records)
+example.js, paused at debugger; (2.4 KB, 15 records)
 
 a pause at debugger; (open call 2): the run waits until it is continued
   · open call 2 is record #6 (HostCall), its promise #8
@@ -313,8 +313,8 @@ named, not stored (a loading djs must have them):
   from the host: console, debugger()
   · the body is example.js 0..144, bytecode hash b0f85de53f2c7757
 
-2.3 KB: 1.8 KB name the 11 kinds of data and their fields, so a later djs can read it;
-  151 bytes is the script's text, compiled again when the snapshot loads; 399 bytes is
+2.4 KB: 1.8 KB name the 11 kinds of data and their fields, so a later djs can read it;
+  151 bytes is the script's text, compiled again when the snapshot loads; 401 bytes is
   the run's own data: 15 records and 13 strings; 35 bytes name what it refers to without
   storing it: builtins, host values, functions.
 
@@ -334,8 +334,8 @@ how djs stores it: 15 records, each a kind with named fields
   #12 Object.Function (8 B) the body: template code of the body
   #13 Object.ArrayIterator (12 B) an element of #11: target #14, index 1, kind 1
   #14 Object.Array (14 B) target of #13: elements ["fuel", "frames", "arena"], length 3
-  bytes per section: types 1813, strings 173, builtins 7, intrinsics 1, host 5,
-    scripts 151, functions 15, records 154, vm 72
+  bytes per section: types 1830, strings 173, builtins 7, intrinsics 1, host 5,
+    scripts 151, functions 15, records 154, vm 74
 ```
 <!-- /gen -->
 

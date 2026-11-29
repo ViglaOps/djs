@@ -99,7 +99,7 @@ named, not stored (a loading djs must have them):
   · the body is example.js 0..363, bytecode hash e12c4ee85db34661
 
 2.6 KB: 1.7 KB name the 11 kinds of data and their fields, so a later djs can read it;
-  370 bytes is the script's text, compiled again when the snapshot loads; 454 bytes is
+  370 bytes is the script's text, compiled again when the snapshot loads; 456 bytes is
   the run's own data: 21 records and 12 strings; 49 bytes name what it refers to without
   storing it: builtins, host values, functions.
 
@@ -125,8 +125,8 @@ how djs stores it: 21 records, each a kind with named fields
   #18 ValueArray (29 B) the frame of the body: VALUES [#19, undefined, 0, 0, 0, 0, 3, undefined, #17, …
   #19 Object.Function (8 B) the body: template code of the body
   #20 Object.Array (8 B) pages: length 0
-  bytes per section: types 1772, strings 154, builtins 7, intrinsics 1, host 5,
-    scripts 370, functions 29, records 228, vm 72
+  bytes per section: types 1789, strings 154, builtins 7, intrinsics 1, host 5,
+    scripts 370, functions 29, records 228, vm 74
 ```
 <!-- /gen -->
 
