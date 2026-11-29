@@ -216,7 +216,7 @@ fn measure(name: &str, setup: &str, body: &str, n: u32, hot: bool) -> (u64, Stri
     let status = vm.run(BUDGET);
     let probe = done(&mut vm, status, name);
     vm.call(probe, Value::UNDEFINED, &[]).unwrap();
-    let (status, used) = vm.run_metered(BUDGET);
+    let (status, used) = vm.run_metered(BUDGET, u64::MAX);
     let result = done(&mut vm, status, name);
     (used, vm.display(result))
 }

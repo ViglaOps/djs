@@ -577,7 +577,7 @@ impl Heap {
         let (alo, ahi) = if upper { (b'a', b'z') } else { (b'A', b'Z') };
         let changes = |c: u8| (alo..=ahi).contains(&c) || ((lo..=hi).contains(&c) && c != skip);
         let len = self.str_len(s);
-        self.charge_units(len as usize);
+        self.charge_units(len as usize)?;
         let data = s.0 + Str8::DATA.offset;
         let bytes = self.arena().slice(data, len);
         if upper && bytes.iter().any(|&c| matches!(c, 0xB5 | 0xDF | 0xFF)) {
@@ -616,7 +616,7 @@ impl Heap {
         pieces: &[(Str, u32, u32)],
         total: u32,
     ) -> Result<Str, HeapError> {
-        self.charge_elements(pieces.len());
+        self.charge_elements(pieces.len())?;
         // A few pieces without ropes (a substring, a short join) need no list on the heap.
         let mut small = [(0, 0, 0); 4];
         let mut list = Vec::new();
@@ -715,7 +715,8 @@ impl Heap {
                 None => return Ok(None),
             }
         }
-        self.charge_elements(pieces.len());
+        // (Before the copy, the work of the join: 0319.)
+        self.charge_steps(pieces.len(), super::work::per::JOIN_PIECE)?;
         if total > u64::from(MAX_LEN) {
             return Err(HeapError::StringTooLong);
         }
@@ -1502,7 +1503,7 @@ impl Heap {
         // every path hashes as often as it likes (`work.rs`).
         let n = self.str_len(s);
         if n > super::work::FREE_COMPARE {
-            self.charge_units(n as usize);
+            let _ = self.charge_units(n as usize);
         }
         let mut h = KeyedHasher::new(key);
         match self.str_view(s) {
@@ -1665,11 +1666,11 @@ impl Heap {
         match (a, b) {
             (StrView::Latin1(x), StrView::Latin1(y)) => {
                 let i = super::work::equal_blocks(x, y);
-                self.charge_units(i);
+                let _ = self.charge_units(i);
                 x[i..].cmp(&y[i..])
             }
             _ => {
-                self.charge_units(a.len().min(b.len()));
+                let _ = self.charge_units(a.len().min(b.len()));
                 a.units().cmp(b.units())
             }
         }

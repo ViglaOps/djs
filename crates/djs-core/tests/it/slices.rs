@@ -47,7 +47,7 @@ fn run_with(src: &str, slice: u64, restore: bool, opts: VmOptions) -> (String, V
     let mut out = String::new();
     let mut fuel = 0;
     loop {
-        let (st, used) = vm.run_metered(slice);
+        let (st, used) = vm.run_metered(slice, u64::MAX);
         fuel += used;
         match st {
             Status::Done(_) | Status::Idle => break,

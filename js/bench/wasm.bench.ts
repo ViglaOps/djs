@@ -33,7 +33,7 @@ interface X {
   vm_decode_wire(vm: number, len: number): number;
   vm_compile_file(vm: number, goal: number, nameLen: number, paramsLen: number, srcLen: number): number;
   vm_call(vm: number, f: number, thisArg: number, argc: number): number;
-  vm_run(vm: number, fuel: number): number;
+  vm_run(vm: number, fuel: number, left: number): number;
   vm_result(vm: number): number;
   vm_handle_bits(vm: number, h: number): void;
   vm_handle_free(vm: number, h: number): void;
@@ -95,7 +95,7 @@ function jsonIn(value: unknown): number {
 /** Calls `f` with the argument handles `args` and returns the result's handle. */
 function callIn(vm: number, f: number, args: number[]): number {
   new Uint32Array(x.memory.buffer, staging, args.length).set(args);
-  if (x.vm_call(vm, f, 0, args.length) !== 0 || x.vm_run(vm, 1e9) !== 0) throw new Error("call failed");
+  if (x.vm_call(vm, f, 0, args.length) !== 0 || x.vm_run(vm, 1e9, Infinity) !== 0) throw new Error("call failed");
   return x.vm_result(vm);
 }
 

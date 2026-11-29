@@ -95,6 +95,9 @@ pub enum HeapError {
     StringTooLong,
     /// An array length that is not a valid `u32` Number (a RangeError in JS).
     InvalidArrayLength,
+    /// A leaf call's work passed the end of the run's fuel budget (0319): not
+    /// catchable, the run ends out of fuel.
+    OutOfFuel,
 }
 
 impl HeapError {
@@ -105,6 +108,7 @@ impl HeapError {
             HeapError::HostOutOfMemory => "out of host memory",
             HeapError::StringTooLong => "invalid string length",
             HeapError::InvalidArrayLength => "invalid array length",
+            HeapError::OutOfFuel => "out of fuel",
         }
     }
 }
@@ -205,12 +209,18 @@ pub struct Heap {
     #[cfg(feature = "unicode-normalization")]
     pub(crate) norm: Option<&'static [u8]>,
     pub(crate) tables_need: u8,
+    /// The last run ended at its fuel budget inside a leaf call and abandoned the call
+    /// (0319, `Vm::ended_at_budget`).
+    pub(crate) budget_ended: bool,
     /// Fuel owed for the work of leaf primitives, which the interpreter takes into its
-    /// fuel (`work.rs`, 0289): a little-endian u32, saturating. Zero between runs: not
+    /// fuel (`work.rs`, 0289): a little-endian u64, saturating. Zero between runs: not
     /// part of the image. A `Cell`, so that the primitives that only read the heap
-    /// (comparisons, searches) charge too; bytes, and the last field, so that it goes
-    /// after the others and moves none of them (the code addresses every field).
-    work: core::cell::Cell<[u8; 4]>,
+    /// (comparisons, searches) charge too; bytes, and the last fields, so that they go
+    /// after the others and move none of them (the code addresses every field).
+    work: core::cell::Cell<[u8; 8]>,
+    /// The counter's limit while a leaf call runs under a budget (0319,
+    /// [`Heap::arm_budget`]); all ones otherwise.
+    work_limit: core::cell::Cell<[u8; 8]>,
     /// Test hook: make the next collection fail to reserve its to-space.
     #[cfg(test)]
     pub(crate) fail_next_gc_reserve: bool,
@@ -330,7 +340,9 @@ impl Heap {
             #[cfg(feature = "unicode-normalization")]
             norm: crate::unicode::builtin_norm(),
             tables_need: 0,
-            work: core::cell::Cell::new([0; 4]),
+            budget_ended: false,
+            work: core::cell::Cell::new([0; 8]),
+            work_limit: core::cell::Cell::new([0xFF; 8]),
             #[cfg(test)]
             fail_next_gc_reserve: false,
             #[cfg(test)]
@@ -448,17 +460,17 @@ impl Heap {
     /// and out-of-memory points would depend on the slice size. Returns what `end`
     /// restores.
     /// It charges no fuel either (`work.rs`).
-    pub(crate) fn begin_unbudgeted(&mut self) -> (u32, bool, u32) {
-        let saved = (self.arena.limit(), self.gc_pending, self.work_mark());
+    pub(crate) fn begin_unbudgeted(&mut self) -> (u32, bool, work::WorkPause) {
+        let saved = (self.arena.limit(), self.gc_pending, self.pause_work());
         self.arena.set_limit(arena::MAX_ARENA);
         saved
     }
 
     /// Ends [`Heap::begin_unbudgeted`].
-    pub(crate) fn end_unbudgeted(&mut self, (limit, pending, work): (u32, bool, u32)) {
+    pub(crate) fn end_unbudgeted(&mut self, (limit, pending, work): (u32, bool, work::WorkPause)) {
         self.arena.set_limit(limit);
         self.gc_pending = pending;
-        self.work_reset(work);
+        self.resume_work(work);
     }
 
     /// Frees the cells from `start` to `end` if they are the last ones in the arena: a
@@ -571,8 +583,11 @@ impl Heap {
     /// Allocates a zeroed cell of at least `size` bytes and writes its header.
     pub fn alloc_cell(&mut self, kind: CellKind, size: u32) -> Result<u32, HeapError> {
         let size = align8(size.max(kind.min_size()));
-        let off = self.arena.alloc(size)?;
-        self.charge_alloc(size);
+        self.charge_alloc(size)?;
+        let off = self
+            .arena
+            .alloc(size)
+            .inspect_err(|_| self.refund_alloc(size))?;
         if self.arena.len() >= self.gc_threshold {
             self.gc_pending = true;
         }
@@ -591,8 +606,11 @@ impl Heap {
         data: &[u8],
     ) -> Result<u32, HeapError> {
         let size = align8(size.max(kind.min_size()));
-        let off = self.arena.alloc_init(size, at, data)?;
-        self.charge_alloc(size);
+        self.charge_alloc(size)?;
+        let off = self
+            .arena
+            .alloc_init(size, at, data)
+            .inspect_err(|_| self.refund_alloc(size))?;
         if self.arena.len() >= self.gc_threshold {
             self.gc_pending = true;
         }
@@ -612,8 +630,11 @@ impl Heap {
         data: impl Iterator<Item = u8>,
     ) -> Result<u32, HeapError> {
         let size = align8(size.max(kind.min_size()));
-        let off = self.arena.alloc_from_iter(size, at, n, data)?;
-        self.charge_alloc(size);
+        self.charge_alloc(size)?;
+        let off = self
+            .arena
+            .alloc_from_iter(size, at, n, data)
+            .inspect_err(|_| self.refund_alloc(size))?;
         if self.arena.len() >= self.gc_threshold {
             self.gc_pending = true;
         }

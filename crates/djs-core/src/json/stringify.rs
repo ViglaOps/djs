@@ -23,6 +23,7 @@ use alloc::vec::Vec;
 
 use super::DEFAULT_MAX_DEPTH;
 use crate::bytecode::intrinsics::const_id;
+use crate::heap::work::per;
 use crate::heap::{
     Atom, Heap, HeapError, Lookup, ObjectClass, PropFlags, Property, StrView, atoms,
 };
@@ -677,6 +678,8 @@ impl Ser<'_, '_> {
 
     /// Writes a value of class `c`: a primitive, or the opening of a container.
     fn emit(&mut self, v: Value, c: Class) -> Result<(), StringifyError> {
+        // (Paid as it goes, 0319.)
+        self.heap.charge_sixteenths(per::JSON_WRITE)?;
         let (o, is_array) = match c {
             Class::Skip => unreachable!(),
             Class::Primitive => return self.primitive(v),

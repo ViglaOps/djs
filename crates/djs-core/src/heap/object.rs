@@ -790,7 +790,7 @@ impl Heap {
             .ok_or(HeapError::OutOfMemory)?;
         // (The values were made one by one, a split's pieces, a key list's strings: two
         // elements' worth each.)
-        self.charge_elements(2 * values.len());
+        self.charge_elements(2 * values.len())?;
         let o = self.new_array(proto, n)?;
         if n > 0 {
             let el = self.elements(o);
@@ -821,7 +821,7 @@ impl Heap {
         // (Callers make at most a string's length or the heap's room of elements.)
         debug_assert!(n <= atom_int_max());
         // (As `new_array_from_values` charges for values made one by one.)
-        self.charge_elements(2 * n as usize);
+        self.charge_elements(2 * n as usize)?;
         let o = self.new_array(proto, n)?;
         if n > 0 {
             let el = self.elements(o);
@@ -1144,7 +1144,11 @@ impl Heap {
         let el = self.elements(o);
         let mut values: Vec<Value> =
             crate::buf::vec_with_capacity((len - delete + insert) as usize);
+        let n = (2 * len - delete + insert) as usize;
         for i in 0..len {
+            // Every element read, and written back: paid ahead in chunks (0319).
+            self.charge_ahead(2 * i as usize, n, super::work::ELEMENT)?;
+            self.charge_ahead(2 * i as usize + 1, n, super::work::ELEMENT)?;
             let v = self.value_array_get(el, i);
             if v.is_hole() {
                 return Ok(false);
@@ -1163,8 +1167,6 @@ impl Heap {
         if new_len > atom_int_max() {
             return Ok(false);
         }
-        // Every element read, and written back.
-        self.charge_elements(len as usize + values.len());
         for (i, v) in values.into_iter().enumerate() {
             self.dense_put(o, i as u32, v)?;
         }
@@ -2798,7 +2800,7 @@ impl Heap {
         if el != 0 {
             let len = self.value_array_len(el);
             if len > stop {
-                self.charge_elements((len - stop) as usize);
+                self.charge_elements((len - stop) as usize)?;
                 let start = ValueArray::VALUES.at(el, stop);
                 self.arena_mut().zero(start, (len - stop) * 8);
                 self.arena_mut().set(el, ValueArray::LEN, stop);
@@ -2990,7 +2992,16 @@ impl Heap {
         let indexed = self.obj_flags(o) & OBJ_INDEXED_PROPS != 0;
         let mut sort = false;
         {
-            for i in 0..self.prop_slots(o) {
+            let slots = self.prop_slots(o);
+            for i in 0..slots {
+                // Paid ahead in chunks; past the budget's end the keys are never read,
+                // the leaf call stops (0319).
+                if self
+                    .charge_ahead(i as usize, slots as usize, super::work::ELEMENT)
+                    .is_err()
+                {
+                    break;
+                }
                 let (key, fl) = self.prop_key_flags(o, i);
                 if key.is_null() || enumerable && !PropFlags::from_bits(fl as u8).enumerable() {
                     continue;
@@ -3029,7 +3040,6 @@ impl Heap {
         }
         out.extend(strings);
         out.extend(symbols);
-        self.charge_elements(out.len());
         out
     }
 }

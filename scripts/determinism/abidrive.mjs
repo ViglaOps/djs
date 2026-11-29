@@ -65,7 +65,7 @@ let logs = "";
 let result;
 for (;;) {
   stops++;
-  const st = x.vm_run(vm, slice);
+  const st = x.vm_run(vm, slice, Infinity);
   if (trace > 0 && stops % trace === 0) console.log(`stop ${stops} ${fnv(arena(vm))}`);
   const n = x.vm_new_host_calls(vm);
   if (n > 0) pending.push(...words());

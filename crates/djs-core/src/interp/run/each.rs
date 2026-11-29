@@ -474,9 +474,9 @@ impl Exec<'_> {
             Ok(())
         };
         match put(self) {
-            Err(e) if e.is_out_of_memory() && !self.host_oom => {
+            Err(e) if e.is_out_of_memory() && !self.halted() => {
                 self.safepoint_collect();
-                if self.host_oom {
+                if self.halted() {
                     return Err(e);
                 }
                 put(self)?;

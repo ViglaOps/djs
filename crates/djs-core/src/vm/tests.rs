@@ -2618,7 +2618,7 @@ fn run_metered_and_backtrace() {
         .unwrap();
     let this = Value::object(vm.global());
     vm.call(f, this, &[]).unwrap();
-    let (st, used) = vm.run_metered(1000);
+    let (st, used) = vm.run_metered(1000, u64::MAX);
     assert_eq!(st, Status::OutOfFuel);
     assert!(used >= 1000, "{used}");
     let bt = vm.backtrace();
@@ -2628,7 +2628,7 @@ fn run_metered_and_backtrace() {
     assert_eq!(vm.backtrace(), "");
     let f = vm.compile(b"1 + 1;", &opts).unwrap();
     vm.call(f, this, &[]).unwrap();
-    let (st, used) = vm.run_metered(1_000_000);
+    let (st, used) = vm.run_metered(1_000_000, u64::MAX);
     assert!(matches!(st, Status::Done(_)));
     assert!(used > 0 && used < 1000, "{used}");
 }

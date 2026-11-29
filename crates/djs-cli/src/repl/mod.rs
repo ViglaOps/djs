@@ -631,7 +631,7 @@ impl Repl {
             if let Some(limit) = self.fuel_limit {
                 slice = slice.min(limit.saturating_sub(used).max(1));
             }
-            let (st, n) = self.vm.run_metered(slice);
+            let (st, n) = self.vm.run_metered(slice, u64::MAX);
             used += n;
             match st {
                 Status::Done(v) if entry => break Outcome::Done(v),

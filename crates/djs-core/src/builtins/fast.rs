@@ -23,6 +23,7 @@ use alloc::vec::Vec;
 
 use crate::builtins::{collection, dense, number, string};
 use crate::bytecode::intrinsics::INTRINSICS;
+use crate::heap::work::per;
 use crate::heap::{Heap, HeapError, ObjectClass, Property, StrView, atoms};
 use crate::interp::conv::{self, Fault};
 use crate::interp::run::promise;
@@ -374,6 +375,8 @@ fn replace(heap: &mut Heap, this: Value, args: &[Value], all: bool) -> Fast {
             break;
         }
         found = true;
+        // (Paid as it goes, 0319.)
+        heap.charge_step(pieces.len() / 2, per::REPLACE)?;
         end = k + m;
         from = k + m.max(1);
     }
@@ -431,7 +434,9 @@ fn split(heap: &mut Heap, this: Value, args: &[Value]) -> Fast {
         let mut cuts: Vec<(u32, u32)> = crate::buf::vec_with_capacity(16);
         let mut p = 0;
         loop {
-            let q = string::find_latin1_charged(heap, h, t, p);
+            let q = string::find_latin1_charged(heap, h, t, p)?;
+            // (Each piece paid as it is found, 0319.)
+            heap.charge_step(cuts.len(), per::PIECE)?;
             crate::buf::try_push(&mut cuts, (p as u32, q.map_or(n, |q| q as u32)), room)?;
             match q {
                 Some(q) if (cuts.len() as u32) < lim => p = q + t.len(),
@@ -464,6 +469,7 @@ fn split(heap: &mut Heap, this: Value, args: &[Value]) -> Fast {
     loop {
         let q = string::index_of(heap, s, r, p, false)?;
         let end = if q < 0.0 { n } else { q as u32 };
+        heap.charge_step(parts.len(), per::PIECE)?;
         let piece = Value::string(string::substring(heap, s, p, end)?);
         crate::buf::try_push(&mut parts, piece, room)?;
         if q < 0.0 || parts.len() as u32 == lim {
@@ -910,9 +916,9 @@ fn filled_collection(
         return Ok(None);
     }
     let c = heap.collection_new(class, proto)?;
-    // (Each element hashed and added: two elements' worth, 0289.)
-    heap.charge_elements(2 * heap.array_length(a) as usize);
     for i in 0..heap.array_length(a) {
+        // Each element hashed and added, paid as it goes (0289, 0319).
+        heap.charge_step(i as usize, per::COLLECTION_ADD)?;
         let Some(x) = element(heap, a, i) else {
             return Ok(None);
         };

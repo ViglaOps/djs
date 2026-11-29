@@ -150,7 +150,7 @@ fn fuel_by_bytes() {
             .unwrap();
         let this = Value::object(vm.global());
         vm.call(f, this, &[]).unwrap();
-        let (status, used) = vm.run_metered(u64::MAX);
+        let (status, used) = vm.run_metered(u64::MAX, u64::MAX);
         assert!(matches!(status, Status::Done(_)));
         used
     };

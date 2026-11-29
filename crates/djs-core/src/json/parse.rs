@@ -14,8 +14,9 @@
 //! Memory: the heap grows by roughly the size of the parsed values (an object costs about
 //! 24 + 24 per property bytes plus its strings). Transient Rust memory is 4 bytes per pending
 //! key and 8 per pending value of all open containers (at most the number of values in
-//! the input), plus the depth stack. The parse is not fuel-metered yet; it runs to
-//! completion. Errors leave allocated garbage behind, which the next collection frees.
+//! the input), plus the depth stack. The parse charges its fuel as it goes (per value,
+//! key and container, `heap/work.rs`), so a run's budget stops it within a value (0319).
+//! Errors leave allocated garbage behind, which the next collection frees.
 //!
 //! Error messages and positions follow QuickJS' `json_next_token` / `json_parse_value`.
 
@@ -23,6 +24,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::{DEFAULT_MAX_DEPTH, ParseError, SyntaxError};
+use crate::heap::work::per;
 use crate::heap::{Atom, Heap, HeapError, atoms, string::MAX_LEN};
 use crate::num;
 use crate::swar;
@@ -981,6 +983,8 @@ impl<'a, 'o> Parser<'a, 'o> {
                     return Ok(v);
                 };
                 let (is_obj, ks, vs) = (frame.is_obj, frame.keys, frame.values);
+                // (Paid as it goes, 0319.)
+                self.heap.charge_sixteenths(per::JSON_VALUE)?;
                 self.values.push(v);
                 match (is_obj, tok.tok) {
                     (_, Tok::Comma) => {
@@ -1004,6 +1008,7 @@ impl<'a, 'o> Parser<'a, 'o> {
 
     /// Creates the object or array from the pending keys and values from `ks`/`vs` on.
     fn build(&mut self, is_obj: bool, ks: usize, vs: usize) -> Result<Value, Fail> {
+        self.heap.charge_sixteenths(per::JSON_CONTAINER)?;
         let o = if is_obj {
             self.heap.new_object_from_entries(
                 self.opts.object_proto,
@@ -1025,6 +1030,7 @@ impl<'a, 'o> Parser<'a, 'o> {
             return fail(Msg::ExpectingPropertyName, tok.start);
         };
         let key = self.key_atom::<E>(&s)?;
+        self.heap.charge_sixteenths(per::JSON_KEY)?;
         self.keys.push(key);
         let t = self.next::<E>()?;
         if !matches!(t.tok, Tok::Colon) {

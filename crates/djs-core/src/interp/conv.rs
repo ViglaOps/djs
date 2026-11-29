@@ -133,7 +133,7 @@ fn units(heap: &mut Heap, s: Str) -> Result<Vec<u16>, Fault> {
 pub(crate) fn string_to_number(heap: &mut Heap, s: Str) -> Result<f64, Fault> {
     let flat = heap.contiguous(s)?;
     // (Arithmetic per digit: an element's rate, not a scan's.)
-    heap.charge_elements(heap.str_len(flat) as usize);
+    heap.charge_elements(heap.str_len(flat) as usize)?;
     if let Some(StrView::Latin1(b)) = heap.str_view(flat) {
         return Ok(num::string_to_number(b));
     }
@@ -285,7 +285,7 @@ pub(crate) fn strict_equals(heap: &Heap, a: Value, b: Value) -> bool {
         // at most, past the first few, which the tier-0 loop compares itself (`work.rs`).
         let n = heap.str_len(x).min(heap.str_len(y));
         if x != y && n > crate::heap::work::FREE_COMPARE {
-            heap.charge_units(n as usize);
+            let _ = heap.charge_units(n as usize);
         }
         return heap.str_eq(x, y);
     }

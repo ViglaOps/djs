@@ -375,7 +375,9 @@ impl Instance {
             });
         }
         let slice = self.limits.slice.clamp(1, left);
-        let (st, used) = match self.guard(|vm| vm.run_metered(slice)) {
+        // (A leaf call stops where its work would pass the budget, 0319: the call fails
+        // out of fuel below.)
+        let (st, used) = match self.guard(|vm| vm.run_metered(slice, left)) {
             Ok(r) => r,
             Err(e) => return self.fail(e),
         };

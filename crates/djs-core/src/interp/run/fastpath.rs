@@ -45,7 +45,7 @@ impl Exec<'_> {
         // (The loop makes these calls itself, D3551: this is for one near the stack's
         // end, and for the tests' run without the loop. One copy of the code.)
         self.fast_template(self.get(base)).is_some()
-            && self.loop_leaf_call(base, argc, self.pc) != 0
+            && self.loop_leaf_call(base, argc, self.pc, self.fuel) != 0
     }
 
     /// The call instruction at `pc`, whose callee at `base` is a `@fast` builtin: its
@@ -57,14 +57,15 @@ impl Exec<'_> {
     /// and its fuel taken from `Exec::fuel`: the slots to take from sp and, above bit
     /// 32, the instruction's size (the loop keeps nothing of its own across this call
     /// but ip, sp and fuel, D3391, and charges the fuel itself).
+    /// `fuel` is the caller's (the loop's), for the budget's end (0319).
     #[inline(never)]
-    pub(super) fn loop_leaf_call(&mut self, base: u32, argc: u32, pc: u32) -> u64 {
+    pub(super) fn loop_leaf_call(&mut self, base: u32, argc: u32, pc: u32, fuel: i64) -> u64 {
         let t = self.template_of(self.get(base).as_object().expect("a function"));
         // (The loop has these in locals.)
         self.sp = base + 2 + argc;
         self.pc = pc;
         let size = OPS[self.byte(pc) as usize].size as u32;
-        if !self.fast_builtin_call(t, base, argc, pc + size) {
+        if !self.fast_builtin_call(t, base, argc, pc + size, fuel) {
             return 0;
         }
         u64::from(argc + 1) | u64::from(size) << 32
@@ -89,10 +90,17 @@ impl Exec<'_> {
     /// with `argc` arguments by the call instruction before `next`.
     /// A fast path that declines charges nothing for what it did (0289, `heap/work.rs`):
     /// the general path does the work again and pays for it.
+    /// Under a fuel budget its work may come to the fuel left, `fuel` (0319): past it, it
+    /// declines with the run stopped (`Exec::budget_stop`).
     #[inline(always)]
-    fn fast_builtin_call(&mut self, t: u32, base: u32, argc: u32, next: u32) -> bool {
+    fn fast_builtin_call(&mut self, t: u32, base: u32, argc: u32, next: u32, fuel: i64) -> bool {
         let w = self.heap.work_mark();
+        let armed = self.arm_budget(fuel);
         let done = self.fast_builtin_call_in(t, base, argc, next);
+        if self.disarm_budget(armed).is_err() {
+            self.budget_stop();
+            return false;
+        }
         if !done {
             self.heap.work_reset(w);
         }
@@ -226,9 +234,11 @@ impl Exec<'_> {
         argc: u32,
         next: u32,
     ) -> Result<bool, Fault> {
-        // (Declined: charges nothing, as `fast_builtin_call`.)
+        // (Declined: charges nothing, as `fast_builtin_call`; the budget as there.)
         let w = self.heap.work_mark();
+        let armed = self.arm_budget(self.fuel);
         let r = self.try_fast_new_in(t, base, argc, next);
+        self.disarm_budget(armed)?;
         if !matches!(r, Ok(true)) {
             self.heap.work_reset(w);
         }
@@ -290,7 +300,11 @@ impl Exec<'_> {
             *a = self.get(base + 2 + i as u32);
         }
         let this = self.get(base + 1);
-        match (f.run)(self, this, &args[..n], &shadow, &f.data) {
+        // Under a budget, its work may come to the fuel left (0319).
+        let armed = self.arm_budget(self.fuel);
+        let r = (f.run)(self, this, &args[..n], &shadow, &f.data);
+        let r = self.disarm_budget(armed).and(r);
+        match r {
             Ok(v) => {
                 self.fuel -= FAST_FUEL;
                 self.sp = base;
@@ -313,7 +327,7 @@ impl Exec<'_> {
                     // roots the shadow values; entering the no-op frame (`%ToPrimitive` of
                     // undefined returns at once) is the safepoint that collects, where no
                     // caller holds heap values in Rust locals.
-                    _ if e.is_out_of_memory() && !shadow.collected && !self.host_oom => {
+                    _ if e.is_out_of_memory() && !shadow.collected && !self.halted() => {
                         self.heap.request_collect();
                         (
                             COLLECT_SITE,
@@ -514,9 +528,11 @@ impl Exec<'_> {
         cont: Continuation,
         ret_pc: u32,
     ) -> Result<bool, Fault> {
-        // (Declined: charges nothing, as `fast_builtin_call`.)
+        // (Declined: charges nothing, as `fast_builtin_call`; the budget as there.)
         let w = self.heap.work_mark();
+        let armed = self.arm_budget(self.fuel);
         let r = self.try_fast_call_in(t, base, argc, cont, ret_pc);
+        self.disarm_budget(armed)?;
         if !matches!(r, Ok(true)) {
             self.heap.work_reset(w);
         }

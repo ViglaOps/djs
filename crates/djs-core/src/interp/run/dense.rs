@@ -2,6 +2,7 @@
 //! argument checks around builtins/dense.rs, plus Object.values/entries and typed
 //! arrays from dense arrays.
 use crate::PushOut;
+use crate::heap::work::per;
 
 use alloc::vec::Vec;
 
@@ -71,7 +72,10 @@ impl Exec<'_> {
         }
         let keys = self.heap.own_keys(o);
         let mut props = crate::buf::vec_with_capacity(keys.len());
-        for k in keys {
+        let n = keys.len();
+        for (i, k) in keys.into_iter().enumerate() {
+            // (Paid ahead in chunks, 0319.)
+            self.heap.charge_ahead(i, n, crate::heap::work::ELEMENT)?;
             if k.is_symbol() {
                 continue;
             }
@@ -87,7 +91,16 @@ impl Exec<'_> {
         }
         let proto = intrinsic_obj(self.heap, Intrinsic::ArrayProto);
         let mut out = crate::buf::vec_with_capacity(props.len());
-        for (k, v) in props {
+        for (i, (k, v)) in props.into_iter().enumerate() {
+            // (Paid as it goes, 0319.)
+            self.heap.charge_step(
+                i,
+                if kind == 1 {
+                    per::STORE
+                } else {
+                    per::KEY + per::STORE
+                },
+            )?;
             out.push_out(if kind == 1 {
                 v
             } else {
@@ -113,7 +126,7 @@ impl Exec<'_> {
         if (0..n).any(|i| entry_pair(self.heap, a, i).is_none()) {
             return Ok(Value::UNDEFINED);
         }
-        self.heap.charge_elements(n as usize);
+        self.heap.charge_elements(n as usize)?;
         let proto = intrinsic_obj(self.heap, Intrinsic::ObjectProto);
         let o = self.heap.new_object(Some(proto))?;
         for i in 0..n {
@@ -137,11 +150,16 @@ impl Exec<'_> {
             return false;
         }
         let kind = self.heap.ta_kind(o);
-        let Some(elems) = dense_range(self.heap, values, 0, n).and_then(|vals| {
-            vals.into_iter()
-                .map(|v| self.heap.element_of(kind, v))
-                .collect::<Option<Vec<_>>>()
-        }) else {
+        // (Past the budget's end: false, and the leaf call stops, 0319.)
+        let Some(elems) = dense_range(self.heap, values, 0, n)
+            .ok()
+            .flatten()
+            .and_then(|vals| {
+                vals.into_iter()
+                    .map(|v| self.heap.element_of(kind, v))
+                    .collect::<Option<Vec<_>>>()
+            })
+        else {
             return false;
         };
         for (i, e) in elems.into_iter().enumerate() {

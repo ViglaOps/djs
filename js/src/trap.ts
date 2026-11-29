@@ -55,7 +55,7 @@ export interface StackExports {
   vm_tables_need(vm: number): number;
   djs_elastic_stack(on: number): void;
   djs_stack(len: number): number;
-  vm_run(vm: number, fuel: number): number;
+  vm_run(vm: number, fuel: number, left: number): number;
   vm_fuel_used(vm: number): number;
   vm_compile_file(vm: number, goal: number, nameLen: number, paramsLen: number, srcLen: number): number;
 }
@@ -109,22 +109,22 @@ export function elasticStack<X extends StackExports>(x: X, module?: WebAssembly.
   // `vm_fuel_used` adds.
   let carry = 0;
   let carryVm = 0;
-  y.vm_run = (vm, fuel) => {
+  y.vm_run = (vm, fuel, left) => {
     carry = 0;
     carryVm = vm;
-    let s = run(vm, fuel);
+    let s = run(vm, fuel, left);
     // Fuel 0: the run goes on with what the stopped part had left.
     for (;;) {
       if (s === NEED_TABLES) {
         carry += fuelUsed(vm);
         tables(vm);
-        s = run(vm, 0);
+        s = run(vm, 0, left - carry);
       } else if (s === NEED_STACK) {
         s = big(() => {
           let t: number;
           do {
             carry += fuelUsed(vm);
-            t = run(vm, 0);
+            t = run(vm, 0, left - carry);
           } while (t === NEED_STACK);
           return t;
         });

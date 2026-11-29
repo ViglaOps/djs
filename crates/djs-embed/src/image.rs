@@ -303,7 +303,7 @@ impl Builder {
                     .map_err(|e| Error::Usage(format!("{e:?}")))?;
             }
             loop {
-                let (st, used) = vm.run_metered(fuel);
+                let (st, used) = vm.run_metered(fuel, u64::MAX);
                 fuel = fuel.saturating_sub(used);
                 match st {
                     Status::Done(v) => {

@@ -27,7 +27,6 @@ use super::{Exec, fast};
 use crate::bytecode::decode::arity;
 use crate::bytecode::special;
 use crate::bytecode::{OPS, Op};
-use crate::heap::HeapError;
 use crate::heap::cells::{FuncTemplate, Header, Object, Realm, Roots, ValueArray};
 use crate::heap::layout::{arena_read, arena_write};
 use crate::heap::{Atom, ObjectClass, atoms};
@@ -686,7 +685,7 @@ impl Exec<'_> {
 
     /// `fast_intrinsic`'s leaf cases (not `%Call`): the result, or `None`.
     #[inline(always)]
-    fn intrinsic_hit(&mut self, id: u16, argc: u32, a: [Value; 3]) -> Option<Value> {
+    fn intrinsic_hit(&mut self, id: u16, argc: u32, a: [Value; 3], fuel: i64) -> Option<Value> {
         Some(match (id, argc) {
             (IS_NUMBER, 1) => Value::bool(a[0].is_number()),
             (IS_OBJECT, 1) => Value::bool(a[0].as_object().is_some()),
@@ -718,21 +717,28 @@ impl Exec<'_> {
                 }
                 Value::UNDEFINED
             }
-            _ if is_pure_leaf(id) => return self.pure_leaf_hit(id, argc, a),
+            _ if is_pure_leaf(id) => return self.pure_leaf_hit(id, argc, a, fuel),
             _ => return None,
         })
     }
 
     /// `pure_leaf` for the hot loop: a fault declines (`call_intrinsic` runs the leaf
-    /// again and throws), except a host refusal, which stops the run (D1690).
+    /// again and throws), except a host refusal or the budget's end (`fuel`, the loop's),
+    /// which stop the run (D1690, 0319).
     #[inline(never)]
-    fn pure_leaf_hit(&mut self, id: u16, argc: u32, a: [Value; 3]) -> Option<Value> {
+    fn pure_leaf_hit(&mut self, id: u16, argc: u32, a: [Value; 3], fuel: i64) -> Option<Value> {
         if argc > 3 {
             return None;
         }
         let w = self.heap.work_mark();
+        let armed = self.arm_budget(fuel);
+        let r = self.pure_leaf(id, a);
+        if self.disarm_budget(armed).is_err() {
+            self.budget_stop();
+            return None;
+        }
         // (Declined: `call_intrinsic` does the work again and pays for it.)
-        match self.pure_leaf(id, a) {
+        match r {
             Ok(Some(v)) => Some(v),
             Ok(None) => {
                 self.heap.work_reset(w);
@@ -740,8 +746,8 @@ impl Exec<'_> {
             }
             Err(f) => {
                 self.heap.work_reset(w);
-                if matches!(&*f.0, FaultKind::Heap(HeapError::HostOutOfMemory)) {
-                    self.host_out_of_memory();
+                if let FaultKind::Heap(e) = &*f.0 {
+                    self.halt_for(*e);
                 }
                 None
             }
@@ -1658,9 +1664,11 @@ impl Exec<'_> {
                                 for (k, x) in a.iter_mut().enumerate().take(argc.min(3) as usize) {
                                     *x = ld(b, slot!(base + k as u32));
                                 }
-                                let Some(v) = heap_call_op!(self.intrinsic_hit(id, argc, a)) else {
-                                    // A host refusal (`pure_leaf_hit`) stops the run here.
-                                    if self.host_oom {
+                                let Some(v) = heap_call_op!(self.intrinsic_hit(id, argc, a, fuel))
+                                else {
+                                    // A host refusal or the budget's end (`pure_leaf_hit`)
+                                    // stops the run here.
+                                    if self.halted() {
                                         fuel = 0;
                                     }
                                     break Exit::Decline(op);
@@ -1724,7 +1732,8 @@ impl Exec<'_> {
                                 {
                                     break Exit::Decline(op);
                                 }
-                                let r = heap_call!(self.loop_leaf_call(base, argc, ip - code));
+                                let r =
+                                    heap_call!(self.loop_leaf_call(base, argc, ip - code, fuel));
                                 if r == 0 {
                                     break Exit::General;
                                 }
@@ -1891,9 +1900,10 @@ impl Exec<'_> {
                         _ => 0,
                     };
                     // (The instruction started as the loop's check allows: with fuel, or
-                    // on the way to a safepoint that is wanted. A host refusal, which set
-                    // the fuel to 0, stops here.)
-                    if self.host_oom && self.fuel <= 0 {
+                    // on the way to a safepoint that is wanted. A host refusal or the
+                    // budget's end in the loop's leaf calls stops here.)
+                    if self.halted() {
+                        self.fuel = 0;
                         return None;
                     }
                     // A call of a `@fast` builtin (D1850) or `%EachDense` (D2307), else the

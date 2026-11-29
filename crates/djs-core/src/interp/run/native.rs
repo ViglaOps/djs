@@ -441,7 +441,7 @@ impl Exec<'_> {
         let r = f(self, args);
         self.n_retrying = false;
         match r {
-            Err(e) if e.is_out_of_memory() && !self.host_oom => {
+            Err(e) if e.is_out_of_memory() && !self.halted() => {
                 let base = self.sp;
                 let n = args.len() as u32;
                 // Room for the arguments, within the frame's reserved operand stack.
@@ -454,7 +454,7 @@ impl Exec<'_> {
                 self.safepoint_collect();
                 let again: alloc::vec::Vec<Value> = (0..n).map(|i| self.get(base + i)).collect();
                 self.sp = base;
-                if self.host_oom {
+                if self.halted() {
                     return Err(e);
                 }
                 self.n_retrying = true;

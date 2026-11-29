@@ -15,24 +15,35 @@ use alloc::vec::Vec;
 
 use crate::builtins::string;
 use crate::heap::atom::MAX_INT_ATOM;
-use crate::heap::{Heap, ObjectClass, StrView};
+use crate::heap::work::{ELEMENT, per};
+use crate::heap::{Heap, HeapError, ObjectClass, StrView};
 use crate::interp::conv::{self, Fault};
 use crate::value::{Obj, Str, Value};
 
 /// The search result that declines.
 pub(crate) const DECLINE: f64 = -2.0;
 
-/// The dense elements `o[from .. to)` of an Array, if all are present.
-pub(crate) fn dense_range(heap: &Heap, o: Obj, from: u32, to: u32) -> Option<Vec<Value>> {
+/// The dense elements `o[from .. to)` of an Array, if all are present (paid as it
+/// goes, 0319).
+pub(crate) fn dense_range(
+    heap: &Heap,
+    o: Obj,
+    from: u32,
+    to: u32,
+) -> Result<Option<Vec<Value>>, HeapError> {
     if heap.object_class(o) != ObjectClass::Array || to > heap.dense_len(o) {
-        return None;
+        return Ok(None);
     }
-    let mut out = crate::buf::vec_with_capacity(to.saturating_sub(from) as usize);
+    let n = to.saturating_sub(from) as usize;
+    let mut out = crate::buf::vec_with_capacity(n);
     for i in from..to {
-        out.push(heap.get_element_fast(o, i)?);
+        heap.charge_ahead((i - from) as usize, n, ELEMENT)?;
+        let Some(v) = heap.get_element_fast(o, i) else {
+            return Ok(None);
+        };
+        out.push(v);
     }
-    heap.charge_elements(out.len());
-    Some(out)
+    Ok(Some(out))
 }
 
 /// An integral Number in [0, 2^32) as a u32.
@@ -48,10 +59,14 @@ pub(crate) fn fill(heap: &mut Heap, o: Obj, value: Value, k: u32, fin: u32) -> R
         return Ok(k);
     }
     let mut i = k;
-    while i < fin && heap.set_element_fast(o, i, value)? {
+    let n = (fin.saturating_sub(k)) as usize;
+    // (Paid ahead in chunks, 0319.)
+    while i < fin && {
+        heap.charge_ahead((i - k) as usize, n, per::FILL)?;
+        heap.set_element_fast(o, i, value)?
+    } {
         i += 1;
     }
-    heap.charge_elements((i - k) as usize);
     Ok(i)
 }
 
@@ -60,7 +75,7 @@ pub(crate) fn fill(heap: &mut Heap, o: Obj, value: Value, k: u32, fin: u32) -> R
 /// -1, or [`DECLINE`]. Charges the elements compared.
 pub(crate) fn search(heap: &Heap, o: Obj, search: Value, from: u32, len: u32, mode: i32) -> f64 {
     let (r, scanned) = search_counted(heap, o, search, from, len, mode);
-    heap.charge_elements(scanned as usize);
+    let _ = heap.charge_elements(scanned as usize);
     r
 }
 
@@ -128,10 +143,12 @@ pub(crate) fn slice(heap: &mut Heap, o: Obj, k: u32, fin: u32, a: Obj) -> Result
     if fin < k || heap.object_class(a) != ObjectClass::Array {
         return Ok(false);
     }
-    let Some(values) = dense_range(heap, o, k, fin) else {
+    let Some(values) = dense_range(heap, o, k, fin)? else {
         return Ok(false);
     };
+    let len = values.len();
     for (n, v) in values.into_iter().enumerate() {
+        heap.charge_ahead(n, len, per::STORE)?;
         let n = n as u32;
         // CreateDataPropertyOrThrow: the first store checks what makes all of them plain
         // appends (an extensible Array without index properties) and declines with
@@ -169,7 +186,7 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
     if let Some(s) = heap.join_flat_latin1(o, len, sep)? {
         return Ok(Some(s));
     }
-    let Some(values) = dense_range(heap, o, 0, len) else {
+    let Some(values) = dense_range(heap, o, 0, len)? else {
         return Ok(None);
     };
     // Symbols throw and objects run user code: the general loop does those.
@@ -186,6 +203,7 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
         .all(|v| v.as_string().is_some() || v.is_nullish())
     {
         let sep_len = heap.str_len(sep);
+        heap.charge_steps(values.len(), per::JOIN_PIECE)?;
         let mut pieces: Vec<(Str, u32, u32)> = crate::buf::vec_with_capacity(2 * values.len());
         for (i, v) in values.iter().enumerate() {
             if i > 0 && sep_len > 0 {
@@ -201,6 +219,15 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
     let mut out: Vec<u16> = Vec::new();
     let mut buf = String::new();
     for (i, v) in values.into_iter().enumerate() {
+        // (Paid as it goes, 0319.)
+        heap.charge_step(
+            i,
+            if v.is_number() {
+                per::JOIN_PIECE + per::NUMBER_TO_STRING
+            } else {
+                per::JOIN_PIECE
+            },
+        )?;
         if i > 0 {
             out.extend_from_slice(&sep);
         }

@@ -429,7 +429,9 @@ const STATUS_OUT_OF_FUEL = 2;
 const STATUS_HOST_CALL = 3;
 const STATUS_IDLE = 4;
 const STATUS_HOST_OUT_OF_MEMORY = 5;
-const ABI_VERSION = 16;
+/** A leaf call stopped at the end of `vm_run`'s `left`; the call is abandoned (0319). */
+const STATUS_OUT_OF_BUDGET = 8;
+const ABI_VERSION = 17;
 /** `vm_new`'s flag: frozen builtins (D2304). */
 const VM_FROZEN_BUILTINS = 1;
 const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
@@ -523,7 +525,8 @@ interface Exports {
   vm_handle_free(vm: number, h: number): void;
   vm_display(vm: number, h: number): number;
   vm_call(vm: number, f: number, thisArg: number, argc: number): number;
-  vm_run(vm: number, fuel: number): number;
+  /** `left`: the fuel the run's budget has left, this slice's included (Infinity: none). */
+  vm_run(vm: number, fuel: number, left: number): number;
   vm_fuel_used(vm: number): number;
   vm_result(vm: number): number;
   vm_host_call(vm: number): number;
@@ -1060,8 +1063,8 @@ export class Sandbox {
     const x = this.x;
     const vm = this.vm;
     const finish = (): number => {
-      let st = x.vm_run(vm, 1_000_000);
-      while (st === STATUS_OUT_OF_FUEL) st = x.vm_run(vm, 1_000_000);
+      let st = x.vm_run(vm, 1_000_000, Infinity);
+      while (st === STATUS_OUT_OF_FUEL) st = x.vm_run(vm, 1_000_000, Infinity);
       const h = x.vm_result(vm);
       if (st === STATUS_DONE) return h;
       const why = st === STATUS_THREW ? this.display(h) : `status ${st}`;
@@ -1980,14 +1983,17 @@ export class Sandbox {
         throw new SandboxError("aborted", `the step was aborted${why === undefined ? "" : `: ${why instanceof Error ? why.message : String(why)}`}`);
       }
       // The slice ends where the step's budget or the run's `maxFuel` does: the run's
-      // budget spans its steps, which may each end idle before a full slice (D3614).
-      const left = Math.min(budget - (run.used - start), maxFuel - run.used);
+      // budget spans its steps, which may each end idle before a full slice (D3614). A
+      // leaf call (a sort, a split) that would pass `left` stops there, in any slice
+      // (0319): OUT_OF_BUDGET, all of `left` used, and the VM abandoned the call.
+      const left = Math.max(1, Math.min(budget - (run.used - start), maxFuel - run.used));
       const st = this.guard(() => {
         this.setClock();
-        return x.vm_run(vm, Math.max(1, Math.min(slice, left)));
+        return x.vm_run(vm, Math.min(slice, left), left);
       });
-      // Counted across sync host calls too, which end a slice early (D2653, D2702).
-      run.used += x.vm_fuel_used(vm);
+      // Counted across sync host calls too, which end a slice early (D2653, D2702). A
+      // leaf call that stopped at the budget's end used all of `left`.
+      run.used += st === STATUS_OUT_OF_BUDGET ? left : x.vm_fuel_used(vm);
       let rejected = false;
       for (const callId of this.newHostCalls()) {
         const { fnId, args, unreadable } = this.callInfo(callId);
@@ -2024,7 +2030,7 @@ export class Sandbox {
         if (outcome === undefined) continue;
         return this.finishRun(outcome);
       }
-      if (st === STATUS_OUT_OF_FUEL) {
+      if (st === STATUS_OUT_OF_FUEL || st === STATUS_OUT_OF_BUDGET) {
         if (run.used >= maxFuel) {
           // `run` abandons the call (vm_abort), so the sandbox stays usable.
           throw new SandboxError("fuel", `out of fuel after ${run.used} units`);

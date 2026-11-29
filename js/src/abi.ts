@@ -28,7 +28,7 @@ export const OPS = [
 export type Op = (typeof OPS)[number];
 
 /** The operations whose argument at this position is the float `t` (the rest are integers). */
-const FLOAT_ARG: Partial<Record<Op, number>> = { vm_set_now: 1, vm_set_time_origin: 1, vm_resolve_host_call_at: 4 };
+const FLOAT_ARG: Partial<Record<Op, number>> = { vm_set_now: 1, vm_set_time_origin: 1, vm_run: 2, vm_resolve_host_call_at: 4 };
 
 /**
  * The operations whose result is signed (an `i32` in crates/djs-wasm/src/lib.rs; a test there
@@ -69,7 +69,9 @@ export function djsExports(module: WebAssembly.Module, instance = new WebAssembl
         ? signed
           ? (a: number, t: number) => djs(op, a, 0, 0, 0, 0, 0, t)
           : (a: number, t: number) => djs(op, a, 0, 0, 0, 0, 0, t) >>> 0
-        : float === 4
+        : float === 2
+          ? (a: number, b: number, t: number) => djs(op, a, b, 0, 0, 0, 0, t) >>> 0
+          : float === 4
           ? signed
             ? (a: number, b: number, c: number, d: number, t: number) => djs(op, a, b, c, d, 0, 0, t)
             : (a: number, b: number, c: number, d: number, t: number) => djs(op, a, b, c, d, 0, 0, t) >>> 0

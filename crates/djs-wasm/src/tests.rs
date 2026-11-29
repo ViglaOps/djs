@@ -64,7 +64,7 @@ fn compile_and_run() {
     let f = compile_body(vm, "", "return 6 * 7");
     assert_ne!(f, 0, "{}", out_text());
     call(vm, f, &[]);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     let p = vm_result(vm);
     assert_eq!(vm_promise_state(vm, p), 2);
     let r = out_words()[0];
@@ -102,7 +102,7 @@ fn host_calls_and_fuel() {
     // Small fuel slices: several OUT_OF_FUEL before the host call.
     let mut slices = 0;
     let st = loop {
-        let st = vm_run(vm, 100);
+        let st = vm_run(vm, 100, f64::INFINITY);
         if st != status::OUT_OF_FUEL {
             break st;
         }
@@ -119,7 +119,7 @@ fn host_calls_and_fuel() {
     assert_eq!(vm_resolve_host_call(vm, id, 1, 0), 0);
     assert_eq!(vm_resolve_host_call(vm, id, 1, 0), -1);
     loop {
-        match vm_run(vm, 1_000_000) {
+        match vm_run(vm, 1_000_000, f64::INFINITY) {
             status::OUT_OF_FUEL => continue,
             st => {
                 assert_eq!(st, status::DONE);
@@ -153,7 +153,7 @@ fn define_flags_enumerable_and_freeze() {
         "return [Object.keys(ns).join(), Object.isFrozen(ns), Object.isFrozen(ns.a)].join(' ')",
     );
     call(vm, f, &[ns]);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     let (ok, r) = outcome(vm, status::DONE);
     assert!(ok);
     assert_eq!(display(vm, r), "a,b true false");
@@ -177,7 +177,7 @@ fn define_read_only_and_null_prototype_objects() {
          return [Object.getPrototypeOf(ns) === null, d.writable, d.configurable, d.enumerable, threw].join(' ')",
     );
     call(vm, f, &[]);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     let (ok, r) = outcome(vm, status::DONE);
     assert!(ok);
     assert_eq!(display(vm, r), "true false false false true");
@@ -193,7 +193,7 @@ fn host_errors_are_thrown() {
     let f = compile_body(vm, "f", "f(); return 'not reached'");
     assert_ne!(f, 0, "{}", out_text());
     call(vm, f, &[hf]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     if st != status::HOST_CALL {
         let r = vm_result(vm);
         panic!("status {st}: {}", display(vm, r));
@@ -203,7 +203,7 @@ fn host_errors_are_thrown() {
     stage(b"nope");
     let err = vm_new_error(vm, 1, 4);
     assert_eq!(vm_resolve_host_call(vm, id, 0, err), 0);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, r) = outcome(vm, st);
     assert!(!ok);
     assert_eq!(display(vm, r), "TypeError: nope");
@@ -219,7 +219,7 @@ fn wire_values_and_images() {
     assert_ne!(v, 0, "{}", out_text());
     let f = compile_body(vm, "v", "return v.length + v[1]");
     call(vm, f, &[v]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, r) = outcome(vm, st);
     assert!(ok);
     assert_eq!(display(vm, r), "2x");
@@ -240,7 +240,7 @@ fn out_of_memory_is_a_thrown_error() {
     let f = compile_body(vm, "", "let s = 'x'; for (;;) s += s; return s");
     call(vm, f, &[]);
     let st = loop {
-        match vm_run(vm, 1_000_000) {
+        match vm_run(vm, 1_000_000, f64::INFINITY) {
             status::OUT_OF_FUEL => continue,
             st => break st,
         }
@@ -279,7 +279,7 @@ fn strings_written_in_place() {
         "const o = {[s]: 1}; return [s.length, JSON.parse(s).k.length, o[s.slice(0)], s === '' + s].join()",
     );
     call(vm, f, &[h]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, r) = outcome(vm, st);
     assert!(ok, "{}", display(vm, r));
     assert_eq!(display(vm, r), format!("{},3000,1,true", text.len()));
@@ -305,7 +305,7 @@ fn strings_written_in_place() {
         "return [s.length, s.indexOf('日本語'), s.split('→').length, s.slice(2, 7)].join()",
     );
     call(vm, f, &[h]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, r) = outcome(vm, st);
     assert!(ok, "{}", display(vm, r));
     assert_eq!(display(vm, r), format!("{},8,201,größe", units.len()));
@@ -318,12 +318,12 @@ fn abort_after_out_of_fuel() {
     let f = compile_body(vm, "", "for (;;) {}");
     assert_ne!(f, 0);
     call(vm, f, &[]);
-    assert_eq!(vm_run(vm, 1000), status::OUT_OF_FUEL);
+    assert_eq!(vm_run(vm, 1000, f64::INFINITY), status::OUT_OF_FUEL);
     vm_abort(vm);
-    assert_eq!(vm_run(vm, 1000), status::IDLE);
+    assert_eq!(vm_run(vm, 1000, f64::INFINITY), status::IDLE);
     let g = compile_body(vm, "", "return 6 * 7");
     call(vm, g, &[]);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     vm_free(vm);
 }
 
@@ -349,7 +349,7 @@ fn async_host_calls() {
     assert_ne!(tool, 0);
     let f = compile_body(vm, "tool", "return Promise.all([tool(1), tool(2)])");
     call(vm, f, &[tool]);
-    assert_eq!(vm_run(vm, 1_000_000), status::IDLE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::IDLE);
     assert_eq!(vm_new_host_calls(vm), 2);
     let ids = out_words();
     assert_eq!(vm_new_host_calls(vm), 0);
@@ -369,7 +369,7 @@ fn async_host_calls() {
         -1,
         "already resolved"
     );
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     let p = vm_result(vm);
     assert_eq!(vm_promise_state(vm, p), 2);
     let r = out_words()[0];
@@ -390,12 +390,12 @@ fn host_results_with_a_clock() {
         "const t = []; await Promise.all([tool(1).then(() => t.push(Date.now())), tool(2).then(() => t.push(Date.now()))]); return t.join()",
     );
     call(vm, f, &[tool]);
-    assert_eq!(vm_run(vm, 1_000_000), status::IDLE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::IDLE);
     assert_eq!(vm_new_host_calls(vm), 2);
     let ids = out_words();
     assert_eq!(vm_resolve_host_call_at(vm, ids[0], 1, 0, 1000.0), 0);
     assert_eq!(vm_resolve_host_call_at(vm, ids[1], 1, 0, 2000.0), 0);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     let p = vm_result(vm);
     assert_eq!(vm_promise_state(vm, p), 2);
     assert_eq!(display(vm, out_words()[0]), "1000,2000");
@@ -412,7 +412,7 @@ fn canonical_hash() {
         "globalThis.a = []; for (let i = 0; i < 1000; i++) a.push({ i }); return 1",
     );
     call(vm, f, &[]);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     vm_handle_free(vm, vm_result(vm));
     let bytes = |vm| with(|s| s.slot(vm).vm.bytes().to_vec());
     let before = bytes(vm);
@@ -437,7 +437,7 @@ fn weak_ref_modes() {
             "return [typeof WeakRef, typeof WeakRef === 'function' ? new WeakRef({ a: 1 }).deref().a : undefined].join()",
         );
         call(vm, f, &[]);
-        let st = vm_run(vm, 1_000_000);
+        let st = vm_run(vm, 1_000_000, f64::INFINITY);
         let (ok, r) = outcome(vm, st);
         assert!(ok);
         assert_eq!(display(vm, r), want, "mode {mode}");
@@ -459,7 +459,7 @@ fn host_clock() {
         "const d = new Date(); return d.toISOString() + ' ' + d.getHours()",
     );
     call(vm, f, &[]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, r) = outcome(vm, st);
     assert!(ok);
     assert_eq!(display(vm, r), "2022-03-01T23:30:00.000Z 1");
@@ -475,7 +475,7 @@ fn unhandled_rejections() {
         "Promise.reject(1); const p = Promise.reject(2); p.catch(() => {}); Promise.reject(new TypeError('t')); return 0",
     );
     call(vm, f, &[]);
-    assert_eq!(vm_run(vm, 1_000_000), status::DONE);
+    assert_eq!(vm_run(vm, 1_000_000, f64::INFINITY), status::DONE);
     assert_eq!(vm_take_unhandled_rejections(vm), 2);
     let hs = out_words();
     assert_eq!(display(vm, hs[0]), "1");
@@ -496,7 +496,7 @@ fn typescript_goal() {
     let f = vm_compile_file(vm, 3, 0, 0, src.len());
     assert_ne!(f, 0, "{}", out_text());
     call(vm, f, &[]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, h) = outcome(vm, st);
     assert!(ok);
     assert_eq!(display(vm, h), "42");
@@ -517,7 +517,7 @@ fn file_names_seeds_and_build_hash() {
     let f = vm_compile_file(vm, 1, name.len(), 0, src.len());
     assert_ne!(f, 0, "{}", out_text());
     call(vm, f, &[]);
-    let st = vm_run(vm, 1_000_000);
+    let st = vm_run(vm, 1_000_000, f64::INFINITY);
     let (ok, h) = outcome(vm, st);
     assert!(ok);
     assert!(
@@ -540,7 +540,7 @@ fn file_names_seeds_and_build_hash() {
     let draw = |vm: u32| {
         let f = compile_body(vm, "", "return Math.random()");
         call(vm, f, &[]);
-        let st = vm_run(vm, 1_000_000);
+        let st = vm_run(vm, 1_000_000, f64::INFINITY);
         let (_, h) = outcome(vm, st);
         let text = display(vm, h);
         vm_handle_free(vm, h);
@@ -653,7 +653,7 @@ fn frozen_builtins_flag() {
         assert_ne!(vm, 0);
         let f = compile_body(vm, "", src);
         call(vm, f, &[]);
-        let st = vm_run(vm, 1_000_000);
+        let st = vm_run(vm, 1_000_000, f64::INFINITY);
         let (ok, r) = outcome(vm, st);
         assert!(ok);
         assert_eq!(display(vm, r), want, "flags {flags}");

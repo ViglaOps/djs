@@ -71,7 +71,7 @@ fn run(src: &str, cold: bool, slice: u64) -> (String, u64, Vec<u8>, u32) {
     let mut fuel = 0;
     let mut budget = slice;
     let value = loop {
-        let (st, used) = vm.run_metered(budget);
+        let (st, used) = vm.run_metered(budget, u64::MAX);
         fuel += used;
         match st {
             Status::Done(v) => break vm.display(v),

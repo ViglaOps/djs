@@ -40,7 +40,7 @@ use djs_core::vm::{Status, Vm, VmOptions};
 use djs_core::wire::{self, DecodeOptions};
 
 /// The ABI version, bumped on any incompatible change to the exports.
-pub const ABI_VERSION: u32 = 16;
+pub const ABI_VERSION: u32 = 17;
 
 /// `vm_run` results.
 pub mod status {
@@ -63,6 +63,11 @@ pub mod status {
     /// `djs_tables_ptr` and `djs_tables_set`) and `vm_run` again with fuel 0, as for
     /// NEED_STACK.
     pub const NEED_TABLES: u32 = 7;
+    /// A leaf call (a sort, a split, `JSON.parse`) would have passed the budget's end
+    /// (`vm_run`'s `left`, 0319): it stopped there, all of `left` is used (which
+    /// `vm_fuel_used`, a u32, may not hold), and the call is abandoned: the VM is idle.
+    /// Out of fuel, as far as the host's budget goes.
+    pub const OUT_OF_BUDGET: u32 = 8;
 }
 
 /// What `vm_compile_file` returns for a compile that needs a larger stack (D3280): compile
@@ -1195,13 +1200,25 @@ pub extern "C" fn vm_call(vm: u32, f: u32, this: u32, argc: usize) -> i32 {
     })
 }
 
-/// Runs with `fuel`. Returns a [`status`] code. After DONE or THREW, `vm_result` hands
-/// out the value; after HOST_CALL, `vm_host_call` describes the call.
-pub extern "C" fn vm_run(vm: u32, fuel: u32) -> u32 {
+/// Runs with `fuel`, where the host's budget for the call has `left` fuel in all, this
+/// slice's included (`Infinity`: no budget; `Vm::run_metered`, 0319). Returns a
+/// [`status`] code. After DONE or THREW, `vm_result` hands out the value; after
+/// HOST_CALL, `vm_host_call` describes the call. A leaf call (a sort, a split) that would
+/// pass `left` stops: OUT_OF_BUDGET.
+pub extern "C" fn vm_run(vm: u32, fuel: u32, left: f64) -> u32 {
+    // (Beyond 2^62, or not a number: no budget.)
+    let left = if left < (1u64 << 62) as f64 {
+        (left.max(0.0) as u64).max(u64::from(fuel))
+    } else {
+        u64::MAX
+    };
     with(|s| {
         let slot = s.slot(vm);
-        let (st, used) = elastic(&mut slot.vm, |vm| vm.run_metered(fuel as u64));
+        let (st, used) = elastic(&mut slot.vm, |vm| vm.run_metered(fuel as u64, left));
         slot.fuel_used = used;
+        if slot.vm.ended_at_budget() {
+            return status::OUT_OF_BUDGET;
+        }
         if st == Status::OutOfFuel && slot.vm.needs_tables() != 0 {
             return status::NEED_TABLES;
         }
@@ -1238,8 +1255,8 @@ pub extern "C" fn vm_fuel_used(vm: u32) -> u32 {
 
 /// Sets the clock `Date.now()`, `new Date()` and `performance.now()` read, in ms since the
 /// epoch (`Vm::set_now`, D1383). The VM reads no system clock: the host sets it, typically
-/// before every `vm_run`. With `vm_set_time_origin` and `vm_resolve_host_call_at`, the only
-/// exports with an f64 argument.
+/// before every `vm_run`. With `vm_set_time_origin`, `vm_resolve_host_call_at` and `vm_run`,
+/// the exports with an f64 argument.
 pub extern "C" fn vm_set_now(vm: u32, ms: f64) {
     with(|s| s.slot(vm).vm.set_now(ms))
 }
@@ -1485,7 +1502,7 @@ macro_rules! ops {
     (args($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $g:ident, $t:ident); $($(#[$m:meta])* $n:literal $f:ident($($x:ident),*);)*) => {
         /// The module's one exported function (D3320): calls operation `op` (the functions
         /// above, numbered in [`OPS`]) with integer arguments `a` to `f` and the float
-        /// argument `t` (`vm_set_now`, `vm_set_time_origin`, `vm_resolve_host_call_at`); unused ones are
+        /// argument `t` (`vm_set_now`, `vm_set_time_origin`, `vm_resolve_host_call_at`, `vm_run`); unused ones are
         /// ignored. Every export costs each instantiation (a JS function object per
         /// instance in V8: ~0.4 µs each, a quarter of `new WebAssembly.Instance` with
         /// 72 of them). An `op` this build lacks returns 0 (`djs_has` tells).
@@ -1557,7 +1574,7 @@ ops! {
     31 vm_handle_free(a, b);
     32 vm_display(a, b);
     33 vm_call(a, b, c, d);
-    34 vm_run(a, b);
+    34 vm_run(a, b, t);
     35 vm_fuel_used(a);
     36 vm_set_now(a, t);
     37 vm_canonical_hash(a);

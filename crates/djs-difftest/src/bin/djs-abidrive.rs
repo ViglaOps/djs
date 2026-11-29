@@ -82,7 +82,7 @@ fn main() {
     let result;
     loop {
         stops += 1;
-        let st = vm_run(vm, slice);
+        let st = vm_run(vm, slice, f64::INFINITY);
         if trace > 0 && stops.is_multiple_of(trace) {
             println!("stop {stops} {:08x}", fnv(&arena(vm)));
         }

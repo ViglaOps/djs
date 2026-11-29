@@ -832,27 +832,43 @@ impl Vm {
 
     /// Runs with `fuel` (instruction cost units).
     pub fn run(&mut self, fuel: u64) -> Status {
-        let st = Exec::new(&mut self.heap, self.opts.exec).run(fuel);
-        self.after_run(st)
+        self.run_metered(fuel, u64::MAX).0
     }
 
-    /// A run that ran out of host memory abandons the call (D1690).
-    fn after_run(&mut self, st: Status) -> Status {
+    /// A run that ran out of host memory, or ended at its budget inside a leaf call,
+    /// abandons the call (D1690, 0319).
+    fn after_run(&mut self, st: Status, abandon: bool) -> Status {
         // Debug builds with the barrier armed: the hot loop writes through a raw slice.
         self.heap.check_prefix();
-        if st == Status::HostOutOfMemory {
+        if st == Status::HostOutOfMemory || abandon {
             self.abort();
         }
         st
     }
 
-    /// [`Vm::run`], also returning the fuel used. It can exceed `fuel` by the cost of the
-    /// instruction that ran out (for debuggers and fuel accounting, 0064).
-    pub fn run_metered(&mut self, fuel: u64) -> (Status, u64) {
+    /// [`Vm::run`], also returning the fuel used, for a run whose fuel budget has `left`
+    /// fuel in all, this slice's included (`u64::MAX`: no budget; the host's budget, such
+    /// as a maximum per call, 0319). Instructions stop at the end of `fuel` and may
+    /// overshoot it by the cost of the last one, which the next run pays (D1740); a leaf
+    /// call (a sort, a split, `JSON.parse`) stops where its work would pass `left`: then
+    /// the status is `OutOfFuel`, the fuel used is `left`, and the call is abandoned (the
+    /// VM is idle; what the leaf changed so far stays, a partly sorted array). The fuel
+    /// used can exceed `fuel` by the cost of the instruction that ran out (for debuggers
+    /// and fuel accounting, 0064).
+    pub fn run_metered(&mut self, fuel: u64, left: u64) -> (Status, u64) {
         let mut ex = Exec::new(&mut self.heap, self.opts.exec);
-        let st = ex.run(fuel);
+        let st = ex.run(fuel, left);
         let used = ex.fuel_used();
-        (self.after_run(st), used)
+        let abandon = ex.budget_ended();
+        self.heap.budget_ended = abandon;
+        (self.after_run(st, abandon), used)
+    }
+
+    /// Whether the last run ended at its fuel budget inside a leaf call
+    /// ([`Vm::run_metered`]'s `left`): its status was `OutOfFuel`, all of `left` is used,
+    /// and the call is abandoned.
+    pub fn ended_at_budget(&self) -> bool {
+        self.heap.budget_ended
     }
 
     /// The stack trace of the current call while it is suspended (out of fuel or parked

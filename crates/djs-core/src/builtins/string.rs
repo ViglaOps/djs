@@ -51,6 +51,8 @@ pub(crate) fn split_units(heap: &mut Heap, s: Str, count: u32) -> Result<Obj, Fa
     let s = heap.contiguous(s)?;
     let count = count.min(heap.str_len(s));
     heap.new_array_with(Some(proto), count, |heap, i| {
+        // (Each piece paid as it is made, 0319.)
+        heap.charge_step(i as usize, crate::heap::work::per::PIECE)?;
         Ok(Value::string(substring(heap, s, i, i + 1)?))
     })
 }
@@ -107,19 +109,42 @@ pub(crate) fn find_latin1(h: &[u8], needle: &[u8], from: usize) -> Option<usize>
 }
 
 /// [`find_latin1`], charging the heap for the bytes it scanned and the candidates it
-/// compared (0289).
+/// compared (0289). A long haystack is searched in windows of [`SCAN_WINDOW`]
+/// positions, each paid before the next (0319: a budget's end stops the search there).
 pub(crate) fn find_latin1_charged(
     heap: &Heap,
     h: &[u8],
     needle: &[u8],
     from: usize,
-) -> Option<usize> {
-    let mut compared = 0;
-    let r = find_latin1_counted(h, needle, from, &mut compared);
-    let end = r.map_or(h.len(), |i| i + needle.len());
-    heap.charge_units(end.saturating_sub(from) + compared);
-    r
+) -> Result<Option<usize>, crate::heap::HeapError> {
+    let mut p = from;
+    loop {
+        // The window's candidates p .. p + SCAN_WINDOW, so its bytes up to one needle
+        // past them.
+        let stop = p.saturating_add(SCAN_WINDOW);
+        let last = stop.saturating_add(needle.len()).saturating_sub(1) >= h.len();
+        let end = if last {
+            h.len()
+        } else {
+            stop + needle.len() - 1
+        };
+        let mut compared = 0;
+        let r = find_latin1_counted(&h[..end], needle, p, &mut compared);
+        let upto = match r {
+            Some(i) => i + needle.len(),
+            None if last => h.len(),
+            None => stop,
+        };
+        heap.charge_units(upto.saturating_sub(p) + compared)?;
+        if r.is_some() || last {
+            return Ok(r);
+        }
+        p = stop;
+    }
 }
+
+/// The positions [`find_latin1_charged`] searches between two charges.
+const SCAN_WINDOW: usize = 1 << 16;
 
 /// [`find_latin1`], adding to `compared` the bytes of the candidates it compared in
 /// full (the search's work beyond the scan).
@@ -193,7 +218,7 @@ pub(crate) fn index_of(
         if t.is_empty() {
             return Ok(if from > h.len() { -1.0 } else { from as f64 });
         }
-        return Ok(find_latin1_charged(heap, h, t, from).map_or(-1.0, |i| i as f64));
+        return Ok(find_latin1_charged(heap, h, t, from)?.map_or(-1.0, |i| i as f64));
     }
     // The needle on the stack when short (no Rust heap allocation, 0081 F6).
     let m = heap.str_len(search) as usize;
@@ -237,7 +262,7 @@ pub(crate) fn index_of(
             .find(|&i| matches(i))
             .map_or(-1.0, |i| i as f64)
     };
-    heap.charge_units(compared);
+    heap.charge_units(compared)?;
     Ok(r)
 }
 
@@ -294,7 +319,7 @@ pub(crate) fn to_case(heap: &mut Heap, s: Str, upper: bool) -> Result<Str, Fault
         return Ok(r);
     }
     let u = units(heap, s)?;
-    heap.charge_units(u.len());
+    heap.charge_units(u.len())?;
     let cps = code_points_of(&u);
     let mut out = crate::buf::vec_with_capacity(u.len());
     for (k, &(_, c)) in cps.iter().enumerate() {
@@ -352,7 +377,7 @@ pub(crate) fn trim(heap: &mut Heap, s: Str, where_: i32) -> Result<Str, Fault> {
             b.len()
         };
         // (The white space scanned.)
-        heap.charge_units(start + (b.len() - end));
+        heap.charge_units(start + (b.len() - end))?;
         return substring(heap, s, start as u32, end as u32);
     }
     let view = heap.str_view_flat(s)?;
@@ -369,14 +394,14 @@ pub(crate) fn trim(heap: &mut Heap, s: Str, where_: i32) -> Result<Str, Fault> {
             end -= 1;
         }
     }
-    heap.charge_units(start + (n - end));
+    heap.charge_units(start + (n - end))?;
     substring(heap, s, start as u32, end as u32)
 }
 
 /// IsStringWellFormedUnicode, or (with `fix`) toWellFormed's result.
 pub(crate) fn well_formed(heap: &mut Heap, s: Str, fix: bool) -> Result<Value, Fault> {
     let u = units(heap, s)?;
-    heap.charge_units(u.len());
+    heap.charge_units(u.len())?;
     let mut out = Vec::new();
     let mut ok = true;
     for (_, c) in code_points_of(&u) {
@@ -454,7 +479,17 @@ pub(crate) fn repeat(heap: &mut Heap, s: Str, n: u32) -> Result<Str, Fault> {
         let mut pieces: Vec<(Str, u32, u32)> = (0..n).map(|_| (s, 0, l)).collect();
         return join(heap, &mut pieces);
     }
-    let mut result = heap.alloc_latin1(&[])?;
+    // A short string doubles from a flat block of about 4096 units: doubled from itself,
+    // a one-unit string became a rope of millions of shared leaves, which every
+    // flattening walked one by one (0319: `'x'.repeat(1e8)` took 150 ms to read).
+    let (s, n, mut result) = if len < 2048 {
+        let r = (4096 / len.max(1)) as u32;
+        let block = repeat(heap, s, r)?;
+        let rest = repeat(heap, s, n % r)?;
+        (block, n / r, rest)
+    } else {
+        (s, n, heap.alloc_latin1(&[])?)
+    };
     let mut part = s;
     let mut k = n;
     while k > 0 {
@@ -557,7 +592,7 @@ pub(crate) fn normalize(heap: &mut Heap, s: Str, form: u8) -> Result<Option<Str>
     // Nothing below U+0300 (NFC) or U+00A0 (other forms) changes: checked in place,
     // without copying the units out.
     let limit = if form == 0 { 0x300 } else { 0xA0 };
-    heap.charge_units(heap.str_len(s) as usize);
+    heap.charge_units(heap.str_len(s) as usize)?;
     if heap.str_view_flat(s)?.units().all(|u| u < limit) {
         return Ok(Some(s));
     }
@@ -604,14 +639,14 @@ pub(crate) fn locale_compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fau
         (heap.str_view(a), heap.str_view(b))
     {
         let i = x.iter().zip(y).take_while(|(p, q)| p == q).count();
-        heap.charge_units(i);
+        heap.charge_units(i)?;
         return Ok(match (x.get(i), y.get(i)) {
             (Some(&p), Some(&q)) => f64::from(p) - f64::from(q),
             _ => x.len().cmp(&y.len()) as i8 as f64,
         });
     }
     let (ua, ub) = (units(heap, a)?, units(heap, b)?);
-    heap.charge_units(ua.len() + ub.len());
+    heap.charge_units(ua.len() + ub.len())?;
     #[cfg(feature = "unicode-normalization")]
     let (ua, ub) = {
         use crate::unicode::normalize::{self as norm, Form};
@@ -653,15 +688,19 @@ pub(crate) fn locale_compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fau
 mod tests {
     use super::{find_byte, find_latin1};
 
-    /// D3406: a rope of many small leaves (`repeat`'s shares its subtrees) is flattened in
-    /// place by the first join or substring instead of walked leaf by leaf every time; a
-    /// rope of a few big pieces (a template's) is still copied from its leaves.
+    /// D3406: a rope of many small leaves (a string doubled, which shares its subtrees)
+    /// is flattened in place by the first join or substring instead of walked leaf by
+    /// leaf every time; a rope of a few big pieces (a template's) is still copied from
+    /// its leaves.
     #[test]
     fn joins_flatten_ropes_of_small_leaves_once() {
         use crate::heap::{Heap, cells::flags};
         let mut h = Heap::new().unwrap();
         let x = h.alloc_latin1(b"x").unwrap();
-        let r = super::repeat(&mut h, x, 1 << 16).unwrap();
+        let mut r = x;
+        for _ in 0..16 {
+            r = h.concat(r, r).unwrap();
+        }
         let flattened =
             |h: &Heap, s: crate::value::Str| h.cell_flags(s.0) & flags::ROPE_FLATTENED != 0;
         assert!(!flattened(&h, r));
@@ -680,6 +719,38 @@ mod tests {
         let t = h.concat(big, big).unwrap();
         let _ = super::join(&mut h, &mut [(t, 0, 8000)]).unwrap();
         assert!(!flattened(&h, t));
+    }
+
+    /// 0319: a short string repeats from a flat block of about 4096 units, so that its
+    /// rope has few leaves to walk.
+    #[test]
+    fn repeat_doubles_a_flat_block() {
+        use crate::heap::Heap;
+        let mut h = Heap::new().unwrap();
+        for (unit, n) in [("x", 100_000u32), ("ab", 50_001), ("abc", 4097), ("", 9000)] {
+            let s = h.alloc_latin1(unit.as_bytes()).unwrap();
+            let r = super::repeat(&mut h, s, n).unwrap();
+            let len = h.str_len(r);
+            assert_eq!(len as usize, unit.len() * n as usize);
+            let mut leaves = alloc::vec::Vec::new();
+            if len > 0 {
+                assert!(h.collect_range(r, 0, len, u32::MAX, Some(&mut leaves)));
+                assert!(
+                    leaves.len() <= 2 * (len as usize / 4000 + 2),
+                    "{unit} {n}: {}",
+                    leaves.len()
+                );
+            }
+            let flat = super::units(&mut h, r).unwrap();
+            assert!(
+                flat.iter().map(|&u| u as u8).eq(unit
+                    .as_bytes()
+                    .iter()
+                    .copied()
+                    .cycle()
+                    .take(len as usize))
+            );
+        }
     }
 
     /// Against the naive searches, on random strings over small alphabets (so that

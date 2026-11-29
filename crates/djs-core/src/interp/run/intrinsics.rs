@@ -516,8 +516,17 @@ fn bad_argument_fault(id: u16) -> Fault {
 }
 
 impl Exec<'_> {
-    /// Executes `call_intrinsic id, argc`; `next` is the following instruction.
+    /// Executes `call_intrinsic id, argc`; `next` is the following instruction. Under a
+    /// fuel budget, the leaf's work may come to the fuel left, no more (0319): past it,
+    /// the run stops (`Exec::budget_stop`).
     pub(super) fn call_intrinsic(&mut self, id: u16, argc: u32, next: u32) -> Step {
+        let armed = self.arm_budget(self.fuel);
+        let r = self.call_intrinsic_in(id, argc, next);
+        self.disarm_budget(armed)?;
+        r
+    }
+
+    fn call_intrinsic_in(&mut self, id: u16, argc: u32, next: u32) -> Step {
         // One exit for the arguments an intrinsic does not take (89 sites): each `return
         // Err(..)` was a call and the result's two stores (0268).
         'bad: {

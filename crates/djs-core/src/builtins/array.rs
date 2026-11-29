@@ -4,6 +4,7 @@ use crate::PushOut;
 
 use alloc::vec::Vec;
 
+use crate::heap::work::per;
 use crate::heap::{Heap, ObjectClass, StrView};
 use crate::interp::conv::{self, Fault};
 use crate::value::{Kind, Obj, Str, Value};
@@ -23,14 +24,19 @@ pub(crate) fn sort_primitives(heap: &mut Heap, list: Obj) -> Result<bool, Fault>
             _ => return Ok(false),
         }
     }
+    // (The read and the write back.)
+    heap.charge_elements(2 * n as usize)?;
     // The strings in one piece first (flattening allocates), then their views, so
     // that a comparison reads the units in place (no copy per element).
     let mut keyed: Vec<(Str, Value)> = crate::buf::vec_with_capacity(values.len());
     let mut undefined = 0;
-    for v in values {
+    for (i, v) in values.into_iter().enumerate() {
         if v.is_undefined() {
             undefined += 1;
             continue;
+        }
+        if v.is_number() {
+            heap.charge_step(i, per::NUMBER_TO_STRING)?;
         }
         let s = conv::to_string(heap, v)?;
         keyed.push_out((heap.contiguous(s)?, v));
@@ -39,9 +45,17 @@ pub(crate) fn sort_primitives(heap: &mut Heap, list: Obj) -> Result<bool, Fault>
     for &(s, v) in &keyed {
         views.push_out((heap.str_view(s).unwrap_or(StrView::Latin1(&[])), v));
     }
-    // A stable sort by code units, as IsLessThan compares strings.
-    crate::sort::sort_by(&mut views, |a, b| heap.view_cmp(a.0, b.0).is_lt());
-    let keyed: Vec<Value> = views.into_iter().map(|(_, v)| v).collect();
+    // A stable sort by code units, as IsLessThan compares strings, paid as it goes.
+    let order = crate::sort::try_sort_indexes(
+        views.len(),
+        &mut |a, b| {
+            heap.view_cmp(views[a as usize].0, views[b as usize].0)
+                .is_lt()
+        },
+        &mut |k| heap.charge_sixteenths(u64::from(k) * per::SORT_STEP),
+    )?;
+    let keyed: Vec<Value> = order.iter().map(|&k| views[k as usize].1).collect();
+    drop(views);
     let mut i = 0;
     for v in keyed {
         heap.set_element_fast(list, i, v)?;
@@ -216,32 +230,48 @@ pub(crate) fn sort_numbers(heap: &mut Heap, list: Obj) -> Result<(), Fault> {
             .is_some_and(|v| v.as_bigint().is_some())
     {
         // A BigInt typed array's elements (0046): sorted by value.
-        let mut values: Vec<(crate::bigint::BigInt, Value)> = (0..n)
+        let values: Vec<(crate::bigint::BigInt, Value)> = (0..n)
             .filter_map(|i| heap.get_element_fast(list, i))
             .map(|v| (heap.bigint(v), v))
             .collect();
-        crate::sort::sort_by(&mut values, |a, b| a.0 < b.0);
-        for (i, (_, v)) in values.into_iter().enumerate() {
-            heap.set_element_fast(list, i as u32, v)?;
+        let order = crate::sort::try_sort_indexes(
+            values.len(),
+            &mut |a, b| values[a as usize].0 < values[b as usize].0,
+            &mut |k| heap.charge_sixteenths(u64::from(k) * per::SORT_STEP),
+        )?;
+        for (i, &k) in order.iter().enumerate() {
+            heap.set_element_fast(list, i as u32, values[k as usize].1)?;
         }
         return Ok(());
     }
-    let mut values: Vec<f64> = (0..n)
+    let values: Vec<f64> = (0..n)
         .map(|i| {
             heap.get_element_fast(list, i)
                 .and_then(|v| v.as_number())
                 .unwrap_or(f64::NAN)
         })
         .collect();
-    // crate::sort, not core's sorts (D1432).
-    crate::sort::sort_by(&mut values, |a, b| match (a.is_nan(), b.is_nan()) {
-        (_, true) => !a.is_nan(),
-        (true, false) => false,
-        _ if a == b && *a == 0.0 => a.is_sign_negative() && !b.is_sign_negative(),
-        _ => a < b,
-    });
-    for (i, x) in values.into_iter().enumerate() {
-        heap.set_element_fast(list, i as u32, crate::interp::conv::number(x))?;
+    heap.charge_elements(2 * n as usize)?;
+    // crate::sort, not core's sorts (D1432); paid as it goes.
+    let order = crate::sort::try_sort_indexes(
+        values.len(),
+        &mut |a, b| {
+            let (a, b) = (values[a as usize], values[b as usize]);
+            match (a.is_nan(), b.is_nan()) {
+                (_, true) => !a.is_nan(),
+                (true, false) => false,
+                _ if a == b && a == 0.0 => a.is_sign_negative() && !b.is_sign_negative(),
+                _ => a < b,
+            }
+        },
+        &mut |k| heap.charge_sixteenths(u64::from(k) * per::SORT_STEP_NUMBER),
+    )?;
+    for (i, &k) in order.iter().enumerate() {
+        heap.set_element_fast(
+            list,
+            i as u32,
+            crate::interp::conv::number(values[k as usize]),
+        )?;
     }
     Ok(())
 }

@@ -126,6 +126,8 @@ pub(crate) fn own_keys(heap: &mut Heap, o: Obj, kind: i32) -> Result<Value, Faul
     let keys = heap.own_keys(o);
     let mut values = crate::buf::vec_with_capacity(keys.len());
     for k in keys {
+        // Each key made a value and stored, paid as it goes (0319).
+        heap.charge_step(values.len(), crate::heap::work::per::KEY)?;
         let keep = match kind {
             0 => !k.is_symbol(),
             1 => k.is_symbol(),

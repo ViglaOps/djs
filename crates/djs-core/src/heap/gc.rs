@@ -264,9 +264,9 @@ impl Heap {
     /// [`Handle`]: super::Handle
     pub fn collect(&mut self) -> Result<GcStats, HeapError> {
         // A collection charges no fuel (`work.rs`): where it runs depends on the schedule.
-        let work = self.work_mark();
+        let work = self.pause_work();
         let r = self.collect_uncharged();
-        self.work_reset(work);
+        self.resume_work(work);
         r
     }
 
@@ -330,9 +330,9 @@ impl Heap {
     /// survive until the next full collection.
     pub fn collect_minor(&mut self) -> Result<GcStats, HeapError> {
         // A collection charges no fuel (`work.rs`): where it runs depends on the schedule.
-        let work = self.work_mark();
+        let work = self.pause_work();
         let r = self.collect_minor_uncharged();
-        self.work_reset(work);
+        self.resume_work(work);
         r
     }
 
@@ -406,9 +406,9 @@ impl Heap {
     /// the arena; on `Err(HostOutOfMemory)` the heap is unchanged.
     pub fn collect_canonical(&mut self) -> Result<GcStats, HeapError> {
         // A collection charges no fuel (`work.rs`): where it runs depends on the schedule.
-        let work = self.work_mark();
+        let work = self.pause_work();
         let r = self.collect_canonical_uncharged();
-        self.work_reset(work);
+        self.resume_work(work);
         r
     }
 

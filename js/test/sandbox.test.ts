@@ -422,6 +422,32 @@ test("fuel budget", async () => {
   sb.dispose();
 });
 
+test("a long builtin stops at the budget's end, wherever the slices end (0319)", async () => {
+  const stops = new Set<string>();
+  for (const fuelSlice of [1_000, 9_973, 1_000_000]) {
+    // A step's fuel: a fill whose work passes it stops inside, with the budget used
+    // exactly, and what it did so far stays, the same for every slicing.
+    const sb = await Sandbox.create({ fuelSlice });
+    sb.run("globalThis.a = new Array(300000).fill(1)");
+    const run = sb.begin("a.fill(2)", {}, { start: false });
+    await assert.rejects(run.advance({ fuel: 50_000 }), (e: unknown) => e instanceof SandboxError && e.kind === "fuel");
+    assert.equal(run.fuelUsed, 50_000);
+    const at = sb.run("return a.indexOf(1)") as number;
+    assert.ok(at > 0 && at < 300000, `stopped at ${at}`);
+    stops.add(String(at));
+    sb.dispose();
+    // `maxFuel`: a sort, a split and JSON.parse stop the same way; the sandbox stays usable.
+    const capped = await Sandbox.create({ fuelSlice, maxFuel: 200_000 });
+    capped.run("globalThis.b = new Array(40000).fill(1)");
+    for (const src of ["b.sort()", "'x,'.repeat(300000).split(',')", "JSON.parse('[' + '1,'.repeat(300000) + '1]')"]) {
+      assert.throws(() => capped.run(src), (e: unknown) => e instanceof SandboxError && e.kind === "fuel" && e.message === "out of fuel after 200000 units", src);
+    }
+    assert.equal(capped.run("return b.length"), 40000);
+    capped.dispose();
+  }
+  assert.equal(stops.size, 1, [...stops].join(", "));
+});
+
 test("an abandoned async run leaves the sandbox usable", async () => {
   const sb = await Sandbox.create({
     fuelSlice: 10_000,

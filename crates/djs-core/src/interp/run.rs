@@ -325,8 +325,15 @@ pub(crate) struct Exec<'h> {
     /// The shadow slots for the generated builtin being called again after a conversion
     /// site (D3260), from the `RetryCall` return to `own_call`.
     pub(super) own_shadow: Option<crate::builtins::fast::Shadow>,
-    /// The host refused memory (D1690): the run stops at the next instruction boundary.
-    host_oom: bool,
+    /// The run stops at the next instruction boundary: the host refused memory (D1690),
+    /// or (`budget_end`) a leaf call's work passed the end of the fuel budget (0319).
+    halt: bool,
+    budget_end: bool,
+    /// `floor` when the budget ended (`budget_stop`): the run's fuel used is up to it.
+    budget_floor: i64,
+    /// Where the run's fuel budget ends, in `fuel`'s terms (`run`'s `left`, 0319):
+    /// a leaf call may work down to it ([`Exec::arm_budget`]). `i64::MIN`: no budget.
+    floor: i64,
     /// The operands of the instruction being executed, if it can be retried after a
     /// collection when it runs out of memory (D1700): their count, or `NO_RETRY`.
     retry_len: u32,
@@ -386,7 +393,10 @@ impl<'h> Exec<'h> {
             hot_getter: Value::UNDEFINED,
             native_callee: None,
             own_shadow: None,
-            host_oom: false,
+            halt: false,
+            budget_end: false,
+            budget_floor: 0,
+            floor: i64::MIN,
             retry_len: NO_RETRY,
             retry_ops: [Value::UNDEFINED; 4],
             n_retrying: false,
@@ -400,10 +410,82 @@ impl<'h> Exec<'h> {
     /// fuel check) with `Status::HostOutOfMemory` (D1690).
     #[cold]
     pub(super) fn host_out_of_memory(&mut self) {
-        self.host_oom = true;
+        self.halt = true;
         self.fuel = 0;
         // (Nothing owed either: the run stops at the next instruction boundary.)
         self.heap.take_fraction();
+    }
+
+    /// A leaf call's work passed the end of the fuel budget (`HeapError::OutOfFuel`,
+    /// 0319): the run stops at the next instruction boundary, before any handler runs,
+    /// out of fuel with all of its budget used, and the VM abandons the call (it cannot
+    /// resume inside the leaf).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn budget_stop(&mut self) {
+        if !self.budget_end {
+            self.budget_end = true;
+            self.budget_floor = self.floor;
+            // (Until the run stops, a leaf call gets no fuel at all.)
+            self.floor = i64::MAX / 2;
+        }
+        self.host_out_of_memory();
+    }
+
+    /// Stops the run for a heap error that ends it (`HostOutOfMemory`, `OutOfFuel`);
+    /// whether it was one.
+    #[inline(always)]
+    pub(super) fn halt_for(&mut self, e: HeapError) -> bool {
+        match e {
+            HeapError::HostOutOfMemory => self.host_out_of_memory(),
+            HeapError::OutOfFuel => self.budget_stop(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether the run stops at the next instruction boundary (`halt_for`).
+    #[inline(always)]
+    pub(super) fn halted(&self) -> bool {
+        self.halt
+    }
+
+    /// Whether the run ended at its budget inside a leaf call (`budget_stop`): the VM
+    /// abandons the call.
+    pub(crate) fn budget_ended(&self) -> bool {
+        self.budget_end
+    }
+
+    /// Arms the budget's end for a leaf call when the run has a budget (0319): its work
+    /// may use the fuel left (`fuel - hot_bias`, as the tier-0 loop has it); inside
+    /// another leaf call, that one's limit holds. Whether it armed, for
+    /// [`Exec::disarm_budget`].
+    #[inline(always)]
+    pub(super) fn arm_budget(&self, fuel: i64) -> bool {
+        self.floor != i64::MIN && self.arm_budget_at(fuel)
+    }
+
+    #[inline(never)]
+    fn arm_budget_at(&self, fuel: i64) -> bool {
+        self.heap.arm_budget(fuel - self.hot_bias - self.floor)
+    }
+
+    /// Ends [`Exec::arm_budget`]: `Err(OutOfFuel)` when the leaf's work passed the end,
+    /// whatever the leaf returned.
+    #[inline(always)]
+    pub(super) fn disarm_budget(&self, armed: bool) -> Result<(), Fault> {
+        if armed {
+            return self.disarm_budget_at();
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn disarm_budget_at(&self) -> Result<(), Fault> {
+        if self.heap.disarm_budget() {
+            return Err(HeapError::OutOfFuel.into());
+        }
+        Ok(())
     }
 
     /// The fuel the last `run` spent on instructions (its overshoot included, the debt
@@ -963,7 +1045,8 @@ impl<'h> Exec<'h> {
                     self.sp = self.lp + self.native_locals();
                     self.set(self.lp + slot, exc);
                     self.pc = target;
-                    if exc == intrinsic(self.heap, Intrinsic::OutOfMemoryError) {
+                    // (Not when the run stops before the handler: `halt`.)
+                    if exc == intrinsic(self.heap, Intrinsic::OutOfMemoryError) && !self.halt {
                         self.safepoint_collect();
                     }
                     return None;
@@ -976,9 +1059,10 @@ impl<'h> Exec<'h> {
                     self.sp = self.lp + self.locals() + h.depth;
                     self.push(exc);
                     self.pc = h.target;
-                    if exc == intrinsic(self.heap, Intrinsic::OutOfMemoryError) {
+                    if exc == intrinsic(self.heap, Intrinsic::OutOfMemoryError) && !self.halt {
                         // The frames that held the data are gone: collect before the
-                        // handler allocates (D1600).
+                        // handler allocates (D1600). (Not when the run stops before
+                        // the handler runs: a host refusal or the budget's end.)
                         self.safepoint_collect();
                     }
                     return None;
@@ -1010,9 +1094,9 @@ impl<'h> Exec<'h> {
             FaultKind::Throw(v) => return v,
             FaultKind::Error(k, m) => (k, m),
             FaultKind::Heap(HeapError::OutOfMemory) => return self.out_of_memory(),
-            FaultKind::Heap(HeapError::HostOutOfMemory) => {
-                // Not catchable: the run stops before a handler can run (D1690).
-                self.host_out_of_memory();
+            FaultKind::Heap(e @ (HeapError::HostOutOfMemory | HeapError::OutOfFuel)) => {
+                // Not catchable: the run stops before a handler can run (D1690, 0319).
+                self.halt_for(e);
                 return intrinsic(self.heap, Intrinsic::OutOfMemoryError);
             }
             FaultKind::Heap(HeapError::StringTooLong) => {
@@ -1098,9 +1182,21 @@ impl<'h> Exec<'h> {
 
     // ---------------------------------------------------------------- the loop
 
-    /// Runs with `fuel`.
-    pub fn run(&mut self, fuel: u64) -> Status {
-        let st = self.run_loop(fuel);
+    /// Runs with `fuel`, where the run's budget has `left` fuel in all, this slice's
+    /// included (`u64::MAX`: no budget). Instructions stop at the end of `fuel` and
+    /// carry their overshoot as debt (D1740); a leaf call stops where its work would
+    /// pass `left` (0319): then the run ends out of fuel, its fuel used is `left`, and
+    /// the call cannot resume ([`Exec::budget_ended`]).
+    pub fn run(&mut self, fuel: u64, left: u64) -> Status {
+        let st = self.run_loop(fuel, left);
+        if self.budget_end {
+            // All of the budget used, nothing owed: the VM abandons the call.
+            self.flush();
+            self.heap.take_fraction();
+            self.fuel = self.budget_floor;
+            state::set_fuel_debt(self.heap, 0, 0);
+            return Status::OutOfFuel;
+        }
         // What the last leaf did (0289), before the overshoot is counted; the fraction of
         // a unit left carries on with it, so that fuel does not depend on the slicing.
         self.fuel -= self.heap.take_work();
@@ -1128,19 +1224,19 @@ impl<'h> Exec<'h> {
             }
             _ => state::set_fuel_debt(self.heap, 0, 0),
         }
-        if self.host_oom {
+        if self.halt {
             self.flush();
             return Status::HostOutOfMemory;
         }
         st
     }
 
-    fn run_loop(&mut self, fuel: u64) -> Status {
+    fn run_loop(&mut self, fuel: u64, left: u64) -> Status {
         self.fuel = fuel.min(i64::MAX as u64) as i64;
         // The host's work since the last run is not the run's (0289): the counter starts
         // from the fraction the last run carried over.
         let (debt, part) = state::fuel_debt(self.heap);
-        self.heap.work_reset(part);
+        self.heap.work_reset(u64::from(part));
         match state::state(self.heap) {
             RunState::Running | RunState::ThrowPending => self.load_frame(),
             RunState::Idle | RunState::Done | RunState::Threw => {
@@ -1170,18 +1266,22 @@ impl<'h> Exec<'h> {
         // the fuel, the run stops at once and the rest of the debt carries on.
         self.fuel = self.fuel.saturating_sub(debt);
         self.fuel_start = Some(self.fuel);
+        // (A budget beyond 2^62 is none: no leaf works that long.)
+        if left < 1 << 62 {
+            self.floor = self.fuel - left as i64;
+        }
         loop {
             // Out of fuel: the run stops, unless a safepoint is wanted (a collection, or
             // fuel the leaves owe, which it takes, 0289): then it goes on to that one, so
             // that it stops where its fuel is exact, whatever the slicing. (Not under GC
             // stress, which wants every safepoint.)
             if self.fuel <= 0
-                && (self.host_oom
+                && (self.halt
                     || self.opts.gc_stress
                     || !(self.heap.gc_pending() || self.heap.work_owed()))
             {
                 self.flush();
-                if self.host_oom {
+                if self.halt {
                     return Status::HostOutOfMemory;
                 }
                 return Status::OutOfFuel;
@@ -1195,7 +1295,7 @@ impl<'h> Exec<'h> {
                 }
                 let st = self.run_hot();
                 self.fuel -= core::mem::take(&mut self.hot_bias);
-                if self.host_oom {
+                if self.halt {
                     self.fuel = 0;
                 }
                 if let Some(st) = st {
@@ -1333,7 +1433,7 @@ impl<'h> Exec<'h> {
     #[inline(never)]
     fn retry_after_collect(&mut self, pc0: u32, sp0: u32) -> bool {
         let n = self.retry_len;
-        if n == NO_RETRY || self.host_oom {
+        if n == NO_RETRY || self.halt {
             return false;
         }
         self.pc = pc0;
@@ -1344,7 +1444,7 @@ impl<'h> Exec<'h> {
         // The values are rooted in the stack now; the copies would go stale.
         self.retry_ops = [Value::UNDEFINED; 4];
         self.safepoint_collect();
-        if self.host_oom {
+        if self.halt {
             return false;
         }
         // Marks the retry: `retry_operands` gives up on a second failure.

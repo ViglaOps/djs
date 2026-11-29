@@ -39,7 +39,7 @@ pub(crate) fn format(heap: &mut Heap, op: u8, x: f64, arg: Value) -> Result<Str,
 pub(crate) fn parse(heap: &mut Heap, s: Str, radix: Option<i32>) -> Result<f64, Fault> {
     let flat = heap.contiguous(s)?;
     // (Arithmetic per digit: an element's rate, not a scan's.)
-    heap.charge_elements(heap.str_len(flat) as usize);
+    heap.charge_elements(heap.str_len(flat) as usize)?;
     let run = |units: &[u8]| match radix {
         None => num::parse_float(units),
         Some(r) => num::parse_int(units, r),
