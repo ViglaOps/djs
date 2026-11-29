@@ -636,6 +636,12 @@ impl Heap {
                 if a >= b {
                     continue;
                 }
+                // A flat piece is its own leaf (the usual: a join's or a replace's many
+                // short ones, which the walk below cost a list allocation each, 0326).
+                if matches!(self.cell_kind(s.0), CellKind::Str8 | CellKind::Str16) {
+                    list.push_out((s.0, a, b - a));
+                    continue;
+                }
                 // A rope of many small leaves (`repeat`'s, which shares its subtrees, or
                 // a chain of one-character concatenations) is flattened in place once
                 // instead (D3406): walking its leaves at every join or substring cost
