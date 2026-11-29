@@ -21,13 +21,14 @@ export const OPS = [
   "vm_resolve_host_call_at", "djs_elastic_stack", "djs_stack", "djs_alloc_stats", "djs_has",
   "djs_tables_ptr", "djs_tables_set", "vm_tables_need", "vm_snapshot", "vm_load_snapshot",
   "djs_snapshot_needs", "djs_snapshot_describe", "djs_snapshot_inspect", "vm_bytes_reserve",
+  "vm_set_time_origin",
 ] as const;
 
 /** An operation's name. */
 export type Op = (typeof OPS)[number];
 
 /** The operations whose argument at this position is the float `t` (the rest are integers). */
-const FLOAT_ARG: Partial<Record<Op, number>> = { vm_set_now: 1, vm_resolve_host_call_at: 4 };
+const FLOAT_ARG: Partial<Record<Op, number>> = { vm_set_now: 1, vm_set_time_origin: 1, vm_resolve_host_call_at: 4 };
 
 /**
  * The operations whose result is signed (an `i32` in crates/djs-wasm/src/lib.rs; a test there

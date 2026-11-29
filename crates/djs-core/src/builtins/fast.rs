@@ -955,9 +955,7 @@ fn empty_collection(heap: &mut Heap, args: &[Value], class: ObjectClass, proto: 
 /// (its time value), a string (parsed), another primitive whose ToNumber cannot throw.
 fn date_new(heap: &mut Heap, args: &[Value]) -> Fast {
     let tv = match args {
-        [] => realm::intrinsic(heap, Intrinsic::Clock)
-            .as_number()
-            .unwrap_or(f64::NAN),
+        [] => realm::now(heap),
         [v] => {
             let t = if let Some(o) = v.as_object() {
                 if heap.object_class(o) != ObjectClass::Date {

@@ -148,6 +148,8 @@ pub const INTRINSICS: &[IntrinsicInfo] = &[
     i("CollectionIteratorValue", L, 1, false),
     i("CanBeHeldWeakly", L, 1, false),
     i("DateNow", L, 0, false),
+    i("PerformanceNow", L, 0, false),
+    i("PerformanceTimeOrigin", L, 0, false),
     i("DateCreate", L, 2, false),
     i("DateValue", L, 1, false),
     i("DateSetValue", L, 2, false),

@@ -1628,6 +1628,7 @@ impl Loader<'_> {
                     let which = match n {
                         "clock" => Intrinsic::Clock,
                         "timeZoneOffset" => Intrinsic::TimeZoneOffset,
+                        "timeOrigin" => Intrinsic::TimeOrigin,
                         "globalLexEpoch" => Intrinsic::GlobalLexEpoch,
                         "keptObjects" => Intrinsic::KeptObjects,
                         "registries" => Intrinsic::Registries,

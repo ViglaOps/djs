@@ -1236,11 +1236,18 @@ pub extern "C" fn vm_fuel_used(vm: u32) -> u32 {
     with(|s| u32::try_from(s.slot(vm).fuel_used).unwrap_or(u32::MAX))
 }
 
-/// Sets the clock `Date.now()` and `new Date()` read, in ms since the epoch
-/// (`Vm::set_now`, D1383). The VM reads no system clock: the host sets it, typically
-/// before every `vm_run`. With `vm_resolve_host_call_at`, the only exports with an f64 argument.
+/// Sets the clock `Date.now()`, `new Date()` and `performance.now()` read, in ms since the
+/// epoch (`Vm::set_now`, D1383). The VM reads no system clock: the host sets it, typically
+/// before every `vm_run`. With `vm_set_time_origin` and `vm_resolve_host_call_at`, the only
+/// exports with an f64 argument.
 pub extern "C" fn vm_set_now(vm: u32, ms: f64) {
     with(|s| s.slot(vm).vm.set_now(ms))
+}
+
+/// Sets `performance.timeOrigin` (`Vm::set_time_origin`): a host sets it to the clock when
+/// a run begins, and `performance.now()` is the clock minus it.
+pub extern "C" fn vm_set_time_origin(vm: u32, ms: f64) {
+    with(|s| s.slot(vm).vm.set_time_origin(ms))
 }
 
 /// The VM's canonical hash (`Vm::canonical_hash`, D1730): FNV-1a 64 of the image a
@@ -1478,7 +1485,7 @@ macro_rules! ops {
     (args($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $g:ident, $t:ident); $($(#[$m:meta])* $n:literal $f:ident($($x:ident),*);)*) => {
         /// The module's one exported function (D3320): calls operation `op` (the functions
         /// above, numbered in [`OPS`]) with integer arguments `a` to `f` and the float
-        /// argument `t` (`vm_set_now`, `vm_resolve_host_call_at`); unused ones are
+        /// argument `t` (`vm_set_now`, `vm_set_time_origin`, `vm_resolve_host_call_at`); unused ones are
         /// ignored. Every export costs each instantiation (a JS function object per
         /// instance in V8: ~0.4 µs each, a quarter of `new WebAssembly.Instance` with
         /// 72 of them). An `op` this build lacks returns 0 (`djs_has` tells).
@@ -1580,6 +1587,7 @@ ops! {
     #[cfg(feature = "docs")] 61 djs_snapshot_describe(a);
     #[cfg(feature = "docs")] 62 djs_snapshot_inspect(a);
     63 vm_bytes_reserve(a, b);
+    64 vm_set_time_origin(a, t);
 }
 
 // ---- Logical snapshots (D3700, D3720) ---------------------------------

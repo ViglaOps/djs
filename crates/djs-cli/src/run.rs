@@ -315,8 +315,11 @@ pub fn new_vm_with(opts: &RunOptions, frozen: bool) -> Vm {
         ..opts.vm_options()
     };
     let mut vm = djs_prelude::new_vm(vo).expect("out of memory creating the VM");
-    // The VM reads no clock itself (D1383): give it the wall clock, in UTC.
-    vm.set_now(now_ms());
+    // The VM reads no clock itself (D1383): give it the wall clock, in UTC, and start
+    // `performance.now()` at it.
+    let now = now_ms();
+    vm.set_now(now);
+    vm.set_time_origin(now);
     let console = vm.new_object().expect("oom");
     let log = vm.new_host_function(CONSOLE_LOG, "log").expect("oom");
     vm.define(console, "log", log).expect("oom");

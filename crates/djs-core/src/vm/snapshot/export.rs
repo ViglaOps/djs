@@ -1103,6 +1103,7 @@ impl<'a> Exporter<'a> {
                 ("random", "values"),
                 ("clock", "value"),
                 ("timeZoneOffset", "value"),
+                ("timeOrigin", "value"),
                 ("globalLexEpoch", "value"),
                 ("keptObjects", "value"),
                 ("registries", "value"),
@@ -1163,6 +1164,7 @@ impl<'a> Exporter<'a> {
         for i in [
             Intrinsic::Clock,
             Intrinsic::TimeZoneOffset,
+            Intrinsic::TimeOrigin,
             Intrinsic::GlobalLexEpoch,
             Intrinsic::KeptObjects,
             Intrinsic::Registries,
@@ -1252,6 +1254,7 @@ pub(super) const REALM_PER_VM: &[u32] = &[
     Intrinsic::RandomState as u32,
     Intrinsic::Clock as u32,
     Intrinsic::TimeZoneOffset as u32,
+    Intrinsic::TimeOrigin as u32,
     Intrinsic::GlobalLexEpoch as u32,
     Intrinsic::KeptObjects as u32,
     Intrinsic::Registries as u32,

@@ -133,9 +133,10 @@ export interface SandboxOptions {
   /** Receives `console.*` calls from the sandbox; default: the host's `console`. */
   console?: ConsoleLike;
   /**
-   * The clock `Date.now()` and `new Date()` see, in ms since the epoch (the VM reads no
-   * clock itself, D1383): a fixed time (replays) or a function; default `Date.now`.
-   * Set before every fuel slice.
+   * The clock `Date.now()`, `new Date()` and `performance.now()` see, in ms since the epoch
+   * (the VM reads no clock itself, D1383): a fixed time (replays) or a function; default:
+   * the host's wall clock with sub-ms precision (`Date.now()` refined by
+   * `performance.now()`). `Date` truncates it to whole ms. Set before every fuel slice.
    */
   now?: number | (() => number);
   /**
@@ -533,6 +534,7 @@ interface Exports {
   vm_resolve_host_call(vm: number, callId: number, ok: number, value: number): number;
   vm_abort(vm: number): void;
   vm_set_now(vm: number, ms: number): void;
+  vm_set_time_origin(vm: number, ms: number): void;
   vm_set_time_zone_offset(vm: number, minutes: number): void;
   vm_set_random_seed(vm: number, lo: number, hi: number): void;
   vm_outcome(vm: number): number;
@@ -1943,6 +1945,8 @@ export class Sandbox {
       x.vm_handle_free(vm, f);
       for (const h of handles) if (h !== 0) x.vm_handle_free(vm, h);
       if (r !== 0) throw new SandboxError("misuse", "a call is already in progress");
+      // `performance.timeOrigin`: the run begins now (deterministic: at the VM's clock).
+      x.vm_set_time_origin(vm, this.clock ?? this.setClock()!);
     });
   }
 
@@ -2127,14 +2131,21 @@ export class Sandbox {
     for (const r of reasons) this.cons.warn("Possibly unhandled promise rejection:", r.message);
   }
 
+  /** The host's time: the `now` option's, by default the sub-ms wall clock. */
+  private now(): number {
+    const { now } = this.opts;
+    return typeof now === "number" ? now : (now ?? wallClock)();
+  }
+
   /**
-   * Passes the host clock and time zone to the VM (before every slice). Not in
-   * deterministic mode: there the clock moves only with async results (`complete`).
+   * Passes the host clock and time zone to the VM (before every slice); returns the time
+   * set. Not in deterministic mode: there the clock moves only with async results
+   * (`complete`).
    */
-  private setClock(): void {
-    if (this.clock !== undefined) return;
-    const { now, timeZoneOffset } = this.opts;
-    const ms = typeof now === "number" ? now : (now ?? Date.now)();
+  private setClock(): number | undefined {
+    if (this.clock !== undefined) return undefined;
+    const { timeZoneOffset } = this.opts;
+    const ms = this.now();
     this.x.vm_set_now(this.vm, ms);
     let tz = timeZoneOffset;
     if (tz === undefined) {
@@ -2147,6 +2158,7 @@ export class Sandbox {
       tz = this.tz;
     }
     this.x.vm_set_time_zone_offset(this.vm, tz);
+    return ms;
   }
 
   /** Calls host function `fnId` with arguments read from the VM. */
@@ -2247,8 +2259,7 @@ export class Sandbox {
       if (async && this.clock !== undefined) {
         // Deterministic mode: the result's time (a re-run's or replay's: the recorded one),
         // applied when the VM takes the result (D1670).
-        const { now } = this.opts;
-        this.clock = Math.max(this.clock, at ?? (typeof now === "number" ? now : (now ?? Date.now)()));
+        this.clock = Math.max(this.clock, at ?? this.now());
         clock = this.clock;
         x.vm_resolve_host_call_at(vm, callId, ok ? 1 : 0, h, this.clock);
       } else {
@@ -2361,6 +2372,25 @@ function stable(v: unknown): string {
 
 function sameValue(a: unknown, b: unknown): boolean {
   return stable(a) === stable(b);
+}
+
+/**
+ * The host's wall clock in ms since the epoch, with sub-ms precision (0324): `Date.now()`,
+ * refined between its ms ticks by `performance.now()`. Not `performance.timeOrigin +
+ * performance.now()` alone: the monotonic clock drifts from wall time (it stops while a
+ * laptop sleeps), and `Date` in the VM reads this clock too. Kept within `Date.now()`'s
+ * ms, so the VM's `Date.now()` is the host's: where the two clocks part, it is re-anchored.
+ */
+let wallAt = Number.NaN;
+let monoAt = 0;
+function wallClock(): number {
+  const wall = Date.now();
+  const mono = performance.now();
+  const t = wallAt + (mono - monoAt);
+  if (t >= wall && t < wall + 1) return t;
+  wallAt = t > wall ? Math.min(t, wall + 0.999) : wall;
+  monoAt = mono;
+  return wallAt;
 }
 
 /** A 64-bit seed as the two u32 words `vm_set_random_seed` takes. */

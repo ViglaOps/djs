@@ -333,8 +333,12 @@ declare function CanBeHeldWeakly(v: Value): boolean;
 
 // ---- Date (0038, builtins/date.rs; local time is the host's fixed offset, D1383) --------
 
-/** The host's clock (ms since the epoch; Vm::set_now). @leaf */
+/** The host's clock as a time value: ms since the epoch (Vm::set_now), truncated. @leaf */
 declare function DateNow(): f64;
+/** performance.now(): the host's clock minus the run's time origin (Vm::set_time_origin). @leaf */
+declare function PerformanceNow(): f64;
+/** performance.timeOrigin: the run's time origin, ms since the epoch. @leaf */
+declare function PerformanceTimeOrigin(): f64;
 /** A new Date object with prototype proto and time value t. @leaf */
 declare function DateCreate(proto: Obj, t: f64): Obj;
 /** thisTimeValue: the time value of a Date, TypeError "not a Date object" otherwise. @leaf */

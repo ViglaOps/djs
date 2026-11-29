@@ -248,6 +248,10 @@ impl Vm {
             }
         }
         state::set_state(&mut self.heap, RunState::Idle);
+        // `performance` is frozen (0324): the prelude's installs on it are done.
+        if let Some(p) = self.global_path("performance").and_then(|v| v.as_object()) {
+            self.freeze(p);
+        }
         // The known builtins' names (D3300), now that they exist.
         crate::interp::known::build(&mut self.heap)?;
         Ok(())
@@ -599,14 +603,27 @@ impl Vm {
         Some(v)
     }
 
-    /// A new Error object of `kind`.
-    /// Sets the clock that `Date.now()` and `new Date()` read, in ms since the epoch
-    /// (ARCH "Nondeterminism", D1383). The VM never reads a system clock: the host sets
-    /// it, typically before each run slice. It is heap data, so restores and replays see
-    /// the value the host set. Until then it is 0.
+    /// Sets the clock that `Date.now()`, `new Date()` and `performance.now()` read, in ms
+    /// since the epoch (ARCH "Nondeterminism", D1383). The VM never reads a system clock:
+    /// the host sets it, typically before each run slice. It is heap data, so restores and
+    /// replays see the value the host set. Until then it is 0. A fraction of a ms is kept
+    /// for `performance.now()`; `Date` truncates it.
     pub fn set_now(&mut self, ms: f64) {
         let v = Value::number(ms);
         crate::interp::realm::set_intrinsic(&mut self.heap, crate::interp::Intrinsic::Clock, v);
+    }
+
+    /// Sets the time origin of `performance` (0324): `performance.timeOrigin` is `ms`, and
+    /// `performance.now()` is the clock ([`Vm::set_now`]) minus `ms`. A host sets it to the
+    /// clock when a run begins. Heap data like the clock, so a snapshot's run keeps its
+    /// origin. Until then it is 0.
+    pub fn set_time_origin(&mut self, ms: f64) {
+        let v = Value::number(ms);
+        crate::interp::realm::set_intrinsic(
+            &mut self.heap,
+            crate::interp::Intrinsic::TimeOrigin,
+            v,
+        );
     }
 
     /// Sets the local time zone as a fixed offset in minutes east of UTC (D1383): local

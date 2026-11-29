@@ -151,9 +151,12 @@ pub enum Intrinsic {
     /// an internal ValueArray of 128 strings or undefineds, made at the first use; or
     /// undefined.
     UnitStrings,
+    /// The run's time origin for `performance` (ms since the epoch, a Number; 0324):
+    /// `performance.now()` is `Clock` minus it.
+    TimeOrigin,
 }
 
-const INTRINSIC_COUNT: u32 = Intrinsic::UnitStrings as u32 + 1;
+const INTRINSIC_COUNT: u32 = Intrinsic::TimeOrigin as u32 + 1;
 const _: () = assert!(Intrinsic::UnitStrings as u32 == crate::heap::string::UNIT_STRINGS_SLOT);
 
 impl Intrinsic {
@@ -275,7 +278,20 @@ pub fn intrinsic(heap: &Heap, i: Intrinsic) -> Value {
         .read(Realm::INTRINSICS.at(realm(heap), i as u32))
 }
 
-/// Replaces a value intrinsic (the clock, the time zone offset).
+/// `Date.now()`: the host's clock as a time value, truncated to an integer as TimeClip
+/// does (a host's clock may have sub-ms precision for `performance.now()`).
+pub(crate) fn now(heap: &Heap) -> f64 {
+    let t = intrinsic(heap, Intrinsic::Clock).as_number().unwrap_or(f64::NAN);
+    djs_libm::trunc(t) + 0.0
+}
+
+/// `performance.now()`: the host's clock minus the run's time origin (0324).
+pub(crate) fn performance_now(heap: &Heap) -> f64 {
+    let t = intrinsic(heap, Intrinsic::Clock).as_number().unwrap_or(f64::NAN);
+    t - intrinsic(heap, Intrinsic::TimeOrigin).as_number().unwrap_or(f64::NAN)
+}
+
+/// Replaces a value intrinsic (the clock, the time zone offset, the time origin).
 pub(crate) fn set_intrinsic(heap: &mut Heap, i: Intrinsic, v: Value) {
     let r = realm(heap);
     heap.arena_mut().write(Realm::INTRINSICS.at(r, i as u32), v)
@@ -388,6 +404,7 @@ pub(crate) fn init(heap: &mut Heap) -> Result<(), HeapError> {
     }
     set(heap, Intrinsic::Clock, Value::int(0));
     set(heap, Intrinsic::TimeZoneOffset, Value::int(0));
+    set(heap, Intrinsic::TimeOrigin, Value::int(0));
     for i in [
         Intrinsic::MapProto,
         Intrinsic::SetProto,

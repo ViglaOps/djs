@@ -109,6 +109,8 @@ const BASE64_DECODE: u16 = id("Base64Decode");
 const HEX_DECODE: u16 = id("HexDecode");
 
 const DATE_NOW: u16 = id("DateNow");
+const PERFORMANCE_NOW: u16 = id("PerformanceNow");
+const PERFORMANCE_TIME_ORIGIN: u16 = id("PerformanceTimeOrigin");
 const DATE_CREATE: u16 = id("DateCreate");
 const DATE_VALUE: u16 = id("DateValue");
 const DATE_SET_VALUE: u16 = id("DateSetValue");
@@ -1286,7 +1288,9 @@ impl Exec<'_> {
                     }
                 }
                 CAN_BE_HELD_WEAKLY => Value::bool(collection::can_be_held_weakly(self.heap, a0)?),
-                DATE_NOW => realm::intrinsic(self.heap, Intrinsic::Clock),
+                DATE_NOW => conv::number(realm::now(self.heap)),
+                PERFORMANCE_NOW => Value::number(realm::performance_now(self.heap)),
+                PERFORMANCE_TIME_ORIGIN => realm::intrinsic(self.heap, Intrinsic::TimeOrigin),
                 DATE_VALUE | DATE_SET_VALUE => {
                     let Some(o) = a0
                         .as_object()
