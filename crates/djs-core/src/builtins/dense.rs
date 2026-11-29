@@ -13,7 +13,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::buf::Grow;
 use crate::builtins::string;
 use crate::heap::atom::MAX_INT_ATOM;
 use crate::heap::work::{ELEMENT, per};
@@ -223,12 +222,24 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
         }
         return Ok(Some(string::join(heap, &mut pieces)?));
     }
-    let sep = units_of(heap, sep)?;
-    let mut out = Grow::new(heap.room());
+    // Everything a string, flat, first: the output is built at the arena's top, where
+    // nothing else may be allocated meanwhile (heap/build.rs).
+    let mut values = values;
+    for v in &mut values {
+        if let Some(s) = v.as_string() {
+            heap.contiguous(s)?;
+        } else if !v.is_nullish() && v.as_int().is_none() {
+            let s = conv::to_string(heap, *v)?;
+            *v = Value::string(s);
+            heap.contiguous(s)?;
+        }
+    }
+    let sep = heap.flat(sep)?;
+    let mut out = heap.build();
     let mut buf = String::new();
     for (i, v) in values.into_iter().enumerate() {
         // (Paid as it goes, 0319.)
-        heap.charge_step(
+        out.heap.charge_step(
             i,
             if v.is_number() {
                 per::JOIN_PIECE + per::NUMBER_TO_STRING
@@ -240,36 +251,16 @@ pub(crate) fn join(heap: &mut Heap, o: Obj, len: u32, sep: Str) -> Result<Option
             break;
         }
         if i > 0 {
-            out.extend_from_slice(&sep);
+            out.push_flat(sep, 0, sep.len);
         }
         if let Some(s) = v.as_string() {
-            out.extend_from_slice(&units_of(heap, s)?);
+            let s = out.heap.flat(s)?;
+            out.push_flat(s, 0, s.len);
         } else if let Some(n) = v.as_int() {
             buf.clear();
             crate::text::cat_to!(&mut buf, n);
-            // (At most 11 digits and a sign: one bulk append.)
-            let mut units = [0u16; 12];
-            for (u, b) in units.iter_mut().zip(buf.bytes()) {
-                *u = u16::from(b);
-            }
-            out.extend_from_slice(&units[..buf.len()]);
-        } else if !v.is_nullish() {
-            let s = conv::to_string(heap, v)?;
-            out.extend_from_slice(&units_of(heap, s)?);
+            out.push_latin1(buf.as_bytes());
         }
     }
-    let out = out.finish()?;
-    let s = if out.iter().all(|&u| u < 256) {
-        let bytes: Vec<u8> = out.iter().map(|&u| u as u8).collect();
-        heap.alloc_latin1(&bytes)?
-    } else {
-        heap.alloc_utf16(&out)?
-    };
-    Ok(Some(s))
-}
-
-/// The code units of `s`.
-fn units_of(heap: &mut Heap, s: Str) -> Result<Vec<u16>, Fault> {
-    let s = heap.contiguous(s)?;
-    Ok(heap.str_to_utf16(s)?)
+    Ok(Some(out.finish()?))
 }

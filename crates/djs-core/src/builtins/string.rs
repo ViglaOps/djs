@@ -4,7 +4,7 @@ use crate::PushOut;
 
 use alloc::vec::Vec;
 
-use crate::buf::Grow;
+use crate::heap::build::Build;
 use crate::heap::{CellKind, Heap, StrView};
 use crate::interp::conv::Fault;
 use crate::interp::{Intrinsic, realm};
@@ -310,7 +310,7 @@ fn code_point(u: &[u16], i: usize, back: bool) -> Option<(u32, usize)> {
     })
 }
 
-fn push_code_point(out: &mut Grow<u16>, c: u32) {
+fn push_code_point(out: &mut Build<'_>, c: u32) {
     if c >= 0x10000 {
         let c = c - 0x10000;
         out.push(0xD800 + (c >> 10) as u16);
@@ -330,7 +330,7 @@ pub(crate) fn to_case(heap: &mut Heap, s: Str, upper: bool) -> Result<Str, Fault
     }
     let u = units(heap, s)?;
     heap.charge_units(u.len())?;
-    let mut out = Grow::with_hint(heap.room(), u.len());
+    let mut out = heap.build();
     let mut i = 0;
     for (c, w) in code_points_of(&u, 0, false) {
         i += w;
@@ -356,7 +356,7 @@ pub(crate) fn to_case(heap: &mut Heap, s: Str, upper: bool) -> Result<Str, Fault
             push_code_point(&mut out, d);
         }
     }
-    Ok(heap.alloc_utf16(&out.finish()?)?)
+    Ok(out.finish()?)
 }
 
 fn is_trim_space(c: u16) -> bool {
@@ -409,23 +409,19 @@ pub(crate) fn trim(heap: &mut Heap, s: Str, where_: i32) -> Result<Str, Fault> {
 pub(crate) fn well_formed(heap: &mut Heap, s: Str, fix: bool) -> Result<Value, Fault> {
     let u = units(heap, s)?;
     heap.charge_units(u.len())?;
-    let mut out = Grow::with_hint(heap.room(), u.len());
-    let mut ok = true;
-    for (c, _) in code_points_of(&u, 0, false) {
-        let lone = (0xD800..0xE000).contains(&c);
-        ok &= !lone;
-        if fix {
-            push_code_point(&mut out, if lone { 0xFFFD } else { c });
-        }
-    }
+    let lone = |c: u32| (0xD800..0xE000).contains(&c);
+    let ok = !code_points_of(&u, 0, false).any(|(c, _)| lone(c));
     if !fix {
         return Ok(Value::bool(ok));
     }
-    Ok(Value::string(if ok {
-        s
-    } else {
-        heap.alloc_utf16(&out.finish()?)?
-    }))
+    if ok {
+        return Ok(Value::string(s));
+    }
+    let mut out = heap.build();
+    for (c, _) in code_points_of(&u, 0, false) {
+        push_code_point(&mut out, if lone(c) { 0xFFFD } else { c });
+    }
+    Ok(Value::string(out.finish()?))
 }
 
 /// `s` padded with `fill` units of `filler` cycled, or of spaces when `filler` is `None`
@@ -627,17 +623,50 @@ pub(crate) fn normalize(heap: &mut Heap, s: Str, form: u8) -> Result<Option<Str>
             _ => Form::Nfkd,
         };
         let u = units(heap, s)?;
-        if norm::is_normalized_quick(t, &u, form) {
+        if norm::is_normalized_quick(t, |i| code_point(&u, i, false), form) {
             return Ok(Some(s));
         }
-        let room = heap.room();
-        let out = norm::normalize(t, &u, form, &mut heap.compositions, room)?;
-        if out == u {
-            return Ok(Some(s));
-        }
-        Ok(Some(crate::builtins::regexp::string_from_units(
-            heap, &out,
-        )?))
+        Ok(Some(normalized(heap, t, &u, form)?))
+    }
+}
+
+/// `u` normalized to `form`, as a new string.
+#[cfg(feature = "unicode-normalization")]
+fn normalized(
+    heap: &mut Heap,
+    t: crate::unicode::normalize::Norm<'_>,
+    u: &[u16],
+    form: crate::unicode::normalize::Form,
+) -> Result<Str, crate::heap::HeapError> {
+    let max = heap.room();
+    let mut text = Normalizing {
+        out: heap.build(),
+        from: u,
+    };
+    crate::unicode::normalize::normalize(t, &mut text, form, max)?;
+    text.out.finish()
+}
+
+/// A normalization from a string in the heap into a new one.
+#[cfg(feature = "unicode-normalization")]
+struct Normalizing<'h, 'u> {
+    out: Build<'h>,
+    from: &'u [u16],
+}
+
+#[cfg(feature = "unicode-normalization")]
+impl crate::unicode::normalize::Text for Normalizing<'_, '_> {
+    fn at(&self, i: usize) -> Option<(u32, usize)> {
+        code_point(self.from, i, false)
+    }
+    fn push(&mut self, c: u32) {
+        push_code_point(&mut self.out, c);
+    }
+    fn stopped(&self) -> bool {
+        self.out.error().is_some()
+    }
+    fn compositions(&mut self) -> &mut crate::unicode::normalize::Compositions {
+        &mut self.out.heap.compositions
     }
 }
 
@@ -668,13 +697,12 @@ pub(crate) fn locale_compare(heap: &mut Heap, a: Str, b: Str) -> Result<f64, Fau
         match heap.norm.map(norm::Norm) {
             _ if plain(&ua) && plain(&ub) => (ua, ub),
             Some(t) => {
-                let room = heap.room();
-                let mut nfc = |u: Vec<u16>| {
-                    if norm::is_normalized_quick(t, &u, Form::Nfc) {
-                        Ok(u)
-                    } else {
-                        norm::normalize(t, &u, Form::Nfc, &mut heap.compositions, room)
+                let mut nfc = |u: Vec<u16>| -> Result<Vec<u16>, Fault> {
+                    if norm::is_normalized_quick(t, |i| code_point(&u, i, false), Form::Nfc) {
+                        return Ok(u);
                     }
+                    let n = normalized(heap, t, &u, Form::Nfc)?;
+                    units(heap, n)
                 };
                 (nfc(ua)?, nfc(ub)?)
             }

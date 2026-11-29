@@ -35,6 +35,7 @@ pub mod arena;
 mod arrays;
 pub mod atom;
 pub mod bigint;
+pub(crate) mod build;
 pub mod cells;
 pub mod collection;
 mod compact;

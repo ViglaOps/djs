@@ -439,6 +439,19 @@ impl Arena {
         T::write(&mut self.bytes, off as usize, v)
     }
 
+    /// Frees the end of the arena from `to` on (`to <= len`) whose bytes are still zero (a
+    /// string builder's unused room, heap/build.rs): unlike [`Arena::truncate`], the
+    /// zeroed frontier stays ahead, so that many short builds do not zero it again each.
+    pub(crate) fn give_back(&mut self, to: u32) {
+        debug_assert!(to <= self.len);
+        debug_assert!(
+            self.bytes[to as usize..self.len as usize]
+                .iter()
+                .all(|&b| b == 0)
+        );
+        self.len = to;
+    }
+
     /// Frees everything from `to` on (`to <= len`). The zeroed frontier moves back to
     /// `to` too (the capacity stays): zeroing the freed bytes instead cost the collector
     /// a memset of all the garbage, and left a frontier far ahead, so every string

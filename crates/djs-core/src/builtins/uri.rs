@@ -5,7 +5,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::buf::Grow;
+use crate::heap::build::Build;
 
 use crate::heap::Heap;
 use crate::interp::ErrorKind;
@@ -35,7 +35,7 @@ fn units(heap: &mut Heap, s: Str) -> Result<Vec<u16>, Fault> {
 }
 
 /// `%XX` for a byte, `%uXXXX` for a code unit above 0xFF (escape).
-fn push_hex(out: &mut Grow<u16>, c: u32) {
+fn push_hex(out: &mut Build<'_>, c: u32) {
     out.push(b'%' as u16);
     if c >= 0x100 {
         out.push(b'u' as u16);
@@ -65,7 +65,7 @@ pub(crate) fn encode(heap: &mut Heap, s: Str, component: bool) -> Result<Str, Fa
     if u.iter().all(|&c| is_uri_unescaped(c, component)) {
         return Ok(s);
     }
-    let mut out = Grow::with_hint(heap.room(), u.len());
+    let mut out = heap.build();
     let mut k = 0;
     while k < u.len() {
         let c = u[k];
@@ -93,7 +93,7 @@ pub(crate) fn encode(heap: &mut Heap, s: Str, component: bool) -> Result<Str, Fa
             push_hex(&mut out, b as u32);
         }
     }
-    Ok(heap.alloc_utf16(&out.finish()?)?)
+    Ok(out.finish()?)
 }
 
 /// The byte of the escape `%XX` at `k`, with QuickJS's errors.
@@ -112,7 +112,7 @@ pub(crate) fn decode(heap: &mut Heap, s: Str, component: bool) -> Result<Str, Fa
     if !u.contains(&(b'%' as u16)) {
         return Ok(s);
     }
-    let mut out = Grow::with_hint(heap.room(), u.len());
+    let mut out = heap.build();
     let mut k = 0;
     while k < u.len() {
         if u[k] != b'%' as u16 {
@@ -123,7 +123,9 @@ pub(crate) fn decode(heap: &mut Heap, s: Str, component: bool) -> Result<Str, Fa
         let b = escaped_byte(&u, k)?;
         if b < 0x80 {
             if !component && RESERVED.contains(&(b as u8)) {
-                out.extend_from_slice(&u[k..k + 3]);
+                for &c in &u[k..k + 3] {
+                    out.push(c);
+                }
             } else {
                 out.push(b as u16);
             }
@@ -156,7 +158,7 @@ pub(crate) fn decode(heap: &mut Heap, s: Str, component: bool) -> Result<Str, Fa
             out.push(cp as u16);
         }
     }
-    Ok(heap.alloc_utf16(&out.finish()?)?)
+    Ok(out.finish()?)
 }
 
 /// escape ( string ), B.2.1.1.
@@ -168,7 +170,7 @@ pub(crate) fn escape(heap: &mut Heap, s: Str) -> Result<Str, Fault> {
     if u.iter().all(|&c| keep(c)) {
         return Ok(s);
     }
-    let mut out = Grow::with_hint(heap.room(), u.len());
+    let mut out = heap.build();
     for &c in &u {
         if keep(c) {
             out.push(c);
@@ -176,7 +178,7 @@ pub(crate) fn escape(heap: &mut Heap, s: Str) -> Result<Str, Fault> {
             push_hex(&mut out, c as u32);
         }
     }
-    Ok(heap.alloc_utf16(&out.finish()?)?)
+    Ok(out.finish()?)
 }
 
 /// unescape ( string ), B.2.1.2: `%uXXXX` and `%XX`; anything else stays as it is.
@@ -185,7 +187,7 @@ pub(crate) fn unescape(heap: &mut Heap, s: Str) -> Result<Str, Fault> {
     if !u.contains(&(b'%' as u16)) {
         return Ok(s);
     }
-    let mut out = Grow::with_hint(heap.room(), u.len());
+    let mut out = heap.build();
     let mut k = 0;
     while k < u.len() {
         let c = u[k];
@@ -206,5 +208,5 @@ pub(crate) fn unescape(heap: &mut Heap, s: Str) -> Result<Str, Fault> {
         out.push(c);
         k += 1;
     }
-    Ok(heap.alloc_utf16(&out.finish()?)?)
+    Ok(out.finish()?)
 }
