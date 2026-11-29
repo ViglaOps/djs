@@ -1,6 +1,6 @@
 # 0318: Huge strings and arrays: never trap, read results past 2 GiB, split('') at speed
 
-status: open
+status: in-progress
 agent: ptrap
 branch: issue/0318-huge-inputs
 depends-on: -
