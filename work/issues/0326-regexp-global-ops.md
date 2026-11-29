@@ -1,6 +1,6 @@
 # 0326: Global regexp operations at speed: replace linear under slicing, match/replace(fn) fast paths
 
-status: open
+status: in-progress
 agent: pbuild
 branch: issue/0326-regexp-global
 depends-on: 0325
