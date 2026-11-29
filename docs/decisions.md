@@ -15116,8 +15116,18 @@ have no terminate).
   stop). In wasm32 builds with djs-core's `host-interrupt` feature (djs-wasm turns it on)
   djs-core calls the import straight from `Heap::interrupt_requested`: no hook to store,
   set or move in the shipped module (that plumbing was 285 B gz). This is djs-core's
-  second `unsafe` (the extern block and its call in heap/work.rs, `#[allow(unsafe_code)]`
-  under `deny`). Elsewhere (native, djs-embed) `Vm::set_interrupt(Option<fn() -> bool>)`:
+  second `unsafe` (AGENTS.md: a recorded reason), the extern block and its one call in
+  heap/work.rs (`host_interrupt`, `#[allow(unsafe_code)]`, the crate `deny`s it otherwise
+  and `forbid`s it without `unsafe-heap` or `host-interrupt`). Why: Rust declares every
+  foreign function unsafe to call, and the poll must be the module's import (the host's
+  only way into a run whose thread is in wasm); calling it from djs-wasm instead needs a
+  stored hook in the heap, the 285 B. Why sound: the import takes no arguments and
+  returns an `i32`, so no pointer, memory or Rust value crosses; whatever the host does
+  inside it, it cannot touch the module's memory except through exports, and the poll
+  runs where djs-core holds no borrow the host could see (a JS trap or exception in it
+  ends the instance, as any trap does, D3090). It exists only in wasm32 builds with the
+  feature (`cfg(import_interrupt)`, set by build.rs); native builds keep `forbid` unless
+  `unsafe-heap`. Elsewhere (native, djs-embed) `Vm::set_interrupt(Option<fn() -> bool>)`:
   a plain function that reads the host's own flag (a static `AtomicBool`), not a boxed
   closure (drop glue and vtables in wasm). Not sticky in the VM: the host's poll stays
   true until it has seen the run end.
