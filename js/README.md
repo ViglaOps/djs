@@ -7,7 +7,7 @@ host functions you give them, run under a fuel budget and a memory cap, and a ru
 waits on the host can be suspended into a snapshot and continued later in another
 process.
 
-The module has no imports and the package no dependencies: it runs in node (20 or newer),
+The module's one import is the interrupt poll the Sandbox supplies, and the package has no dependencies: it runs in node (20 or newer),
 Bun, Deno, browsers and web workers.
 
 ## Install

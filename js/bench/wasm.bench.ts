@@ -19,7 +19,7 @@ import { encode } from "../src/wire.ts";
 import { readValue } from "../src/reader.ts";
 import { Sandbox, defaultWasmPath } from "../src/sandbox.ts";
 import { provideBase, rememberBase } from "../src/base.ts";
-import { djsExports } from "../src/abi.ts";
+import { djsExports, djsImports } from "../src/abi.ts";
 
 interface X {
   memory: WebAssembly.Memory;
@@ -60,7 +60,7 @@ const tsv = process.argv.includes("--tsv");
 if (!dir) throw new Error("usage: wasm.bench.ts <dir from wire.bench.ts>");
 const path = defaultWasmPath();
 const bytes = readFileSync(typeof path === "string" ? path : fileURLToPath(path));
-const { module, instance } = await WebAssembly.instantiate(bytes, {});
+const { module, instance } = await WebAssembly.instantiate(bytes, djsImports());
 const x = djsExports(module, instance) as unknown as X;
 // An instance's base goes to its first VM as the arena (D2060, D3360): each VM here gets
 // the decoded base injected first, as a host's fresh instance does.
@@ -128,7 +128,7 @@ const row = (name: string, ms: number) => rows.push(`wasm/${name}\t${ms.toFixed(
     return runs[runs.length >> 1] * 1e6;
   };
   const module = new WebAssembly.Module(bytes);
-  rows.push(`wasm/instantiate\t${ns(() => new WebAssembly.Instance(module, {})).toFixed(0)}\tns/op`);
+  rows.push(`wasm/instantiate\t${ns(() => new WebAssembly.Instance(module, djsImports())).toFixed(0)}\tns/op`);
   // The module above carries what building the realm from scratch needs (the
   // compiled-prelude feature, for `vm_new compiling the prelude`), several times the
   // shipped module's data segment, and instantiation copies the data: the shipped
@@ -136,7 +136,7 @@ const row = (name: string, ms: number) => rows.push(`wasm/${name}\t${ms.toFixed(
   const shipped = process.env.DJS_WASM_SHIPPED;
   if (shipped) {
     const m = new WebAssembly.Module(readFileSync(shipped));
-    rows.push(`wasm/instantiate shipped\t${ns(() => new WebAssembly.Instance(m, {})).toFixed(0)}\tns/op`);
+    rows.push(`wasm/instantiate shipped\t${ns(() => new WebAssembly.Instance(m, djsImports())).toFixed(0)}\tns/op`);
   }
   // Batches of 100: one copy of the base is close to the timer's resolution.
   const vmNewNs = ns(() => {

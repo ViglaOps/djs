@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Sandbox, defaultWasmPath, loadModule } from "../src/sandbox.ts";
 import { provideBase, rememberBase } from "../src/base.ts";
-import { djsExports } from "../src/abi.ts";
+import { djsExports, djsImports } from "../src/abi.ts";
 
 function median(f: () => void, n = 200): number {
   for (let i = 0; i < 10; i++) f();
@@ -42,11 +42,11 @@ const module = await WebAssembly.compile(bytes);
 console.log(`WebAssembly.compile: ${(performance.now() - t).toFixed(2)} ms (once per process)`);
 await loadModule();
 
-const inst = await WebAssembly.instantiate(module, {});
+const inst = await WebAssembly.instantiate(module, djsImports());
 const x = djsExports(module, inst) as unknown as { vm_new(n: number, flags: number): number; vm_free(vm: number): void };
 // The decoded base kept, as hosts keep it for their later instances.
 rememberBase(module, x as never);
-console.log(`instantiate: ${(await medianAsync(async () => void (await WebAssembly.instantiate(module, {})))).toFixed(1)} us`);
+console.log(`instantiate: ${(await medianAsync(async () => void (await WebAssembly.instantiate(module, djsImports())))).toFixed(1)} us`);
 // A VM takes the instance's base as its arena (D2060), and an instance holds it for one VM
 // (D3360): each VM here gets the decoded base injected, as a host's fresh instance does.
 console.log(

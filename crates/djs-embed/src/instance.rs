@@ -13,7 +13,7 @@ use crate::value::to_raw;
 use crate::{Data, Error, Exception, Image, Throw, Value, ValueRef};
 
 /// The budgets of an instance's calls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// The heap cap in `bytes`; reaching it ends the call with [`Error::OutOfMemory`],
     /// which scripts cannot catch
@@ -25,6 +25,12 @@ pub struct Limits {
     /// Wall-clock time per call, checked before each slice ([`Error::Deadline`]); `None`:
     /// no deadline
     pub deadline: Option<Duration>,
+    /// The host's interrupt: asked about every 64K units of fuel and of a builtin's work,
+    /// and before each slice; once it returns true the call ends at once, inside a long
+    /// builtin too, with [`Error::Interrupted`]. A plain function reading the host's own
+    /// flag (a static `AtomicBool` another thread sets); it should stay true until the
+    /// call has ended. `None`: never
+    pub interrupt: Option<fn() -> bool>,
 }
 
 impl Default for Limits {
@@ -35,6 +41,7 @@ impl Default for Limits {
             fuel: 50_000_000,
             slice: 200_000,
             deadline: None,
+            interrupt: None,
         }
     }
 }
@@ -122,6 +129,8 @@ impl Instance {
             djs_core::heap::LoadError::TooLarge => Error::OutOfMemory,
             e => Error::Usage(format!("cannot load the image: {e:?}")),
         })?;
+        let mut vm = vm;
+        vm.set_interrupt(limits.interrupt);
         Ok(Instance {
             vm,
             image,
@@ -145,6 +154,7 @@ impl Instance {
         self.limits = limits;
         let opts = vm_options(limits.memory, self.image.frozen_builtins());
         self.vm.set_options(opts);
+        self.vm.set_interrupt(limits.interrupt);
     }
 
     /// Whether a panic poisoned the instance: every use fails with [`Error::Poisoned`].
@@ -368,6 +378,9 @@ impl Instance {
         {
             return self.fail(Error::Deadline);
         }
+        if self.limits.interrupt.is_some_and(|f| f()) {
+            return self.fail(Error::Interrupted);
+        }
         let left = self.limits.fuel.saturating_sub(c.fuel_used);
         if left == 0 {
             return self.fail(Error::OutOfFuel {
@@ -381,6 +394,9 @@ impl Instance {
             Ok(r) => r,
             Err(e) => return self.fail(e),
         };
+        if self.vm.interrupted() {
+            return self.fail(Error::Interrupted);
+        }
         let c = self.call.as_mut().expect("a call");
         c.fuel_used += used;
         let spent = c.fuel_used >= self.limits.fuel;

@@ -59,6 +59,10 @@ unicode-normalization = ["djs-prelude/unicode-normalization"]
 # Unchecked arena field access (D2520): heap/layout/access.rs reads and writes without a
 # bounds check (debug builds still assert it). Off by default; the gate runs both builds.
 unsafe-heap = []
+# The host's interrupt poll (0320, D3880) in wasm32 builds as the module's import
+# `env.djs_interrupt`, called straight from the poll: no hook to store or set (wasm size).
+# Without it, or in native builds, `Vm::set_interrupt` sets a function. Code only.
+host-interrupt = []
 
 [dev-dependencies]
 # e2e tests start from the base image like the embedders (a dev-dependency cycle,

@@ -5,18 +5,28 @@ gives it a script and the tools the script may call, and reads the result, all t
 the module's numbered operations. Most hosts never use them directly: the `Sandbox` of
 the [JavaScript API](js-api.md) wraps them.
 
-> **In short.** djs-wasm has no imports and one exported function that runs numbered
-> integer operations. The host drives a run with fuel slices and answers host calls by
+> **In short.** djs-wasm has one import, the host's interrupt poll, and one exported
+> function that runs numbered integer operations. The host drives a run with fuel slices and answers host calls by
 > id. Values go in through a compact binary wire format and come out through a reader
 > that decodes the VM's arena in place.
 
 ## A module that needs nothing
 
 `djs_wasm.wasm` ([`crates/djs-wasm`](../../crates/djs-wasm/)) is a thin export layer over
-the Rust `Vm`. It has no imports: `WebAssembly.instantiate(module, {})` works in node, in a
-browser or in any other wasm runtime. What a VM would normally ask its environment for
-comes in as data: the host sets the clock before each slice (`vm_set_now`), the random
-seed and the time zone; there are no files or network.
+the Rust `Vm`. Its one import is `env.djs_interrupt() -> i32`, the host's "should the run
+stop?": `WebAssembly.instantiate(module, { env: { djs_interrupt: () => 0 } })` works in
+node, in a browser or in any other wasm runtime (`djsImports` in
+[`js/src/abi.ts`](../../js/src/abi.ts) makes the object). What a VM would normally ask its
+environment for comes in as data: the host sets the clock before each slice
+(`vm_set_now`), the random seed and the time zone; there are no files or network.
+
+The VM asks the interrupt about every 64K units of fuel and of a builtin's work (about a
+tenth of a millisecond), and before a garbage collection. A nonzero answer ends the run
+where it is, inside a long sort or split too: `vm_run` returns INTERRUPTED and the call is
+abandoned, as by `vm_abort`. The answer should stay nonzero until then. A host whose
+thread is busy in wasm can only be asked this way: another thread sets a flag in a
+`SharedArrayBuffer` that the poll reads with `Atomics.load`, or the poll compares the
+time with a deadline.
 
 A panic in the engine is a bug, never something a script can cause (every limit is a
 thrown error). It traps, and the host discards the instance. The shipped module leaves
@@ -172,6 +182,7 @@ status; the host acts on it and runs again:
 | 6 NEED_STACK | elastic stack only: moves the stack to a larger block and runs again with fuel 0 ([above](#the-stack)) |
 | 7 NEED_TABLES | elastic stack only: hands over the tables `vm_tables_need` names and runs again with fuel 0 ([above](#the-unicode-tables)) |
 | 8 OUT_OF_BUDGET | a builtin's work would have passed the budget: it stopped inside, all of the budget is used, and the call is abandoned (the VM is idle and usable) |
+| 9 INTERRUPTED | the host's interrupt said stop: the run ended where it was and the call is abandoned (the VM is idle and usable) |
 
 The fuel slice is how the host keeps control ([fuel](limits.md#fuel)). A long builtin
 (a sort, a split, `JSON.parse`) can overshoot its slice, and the overshoot is charged to

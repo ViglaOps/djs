@@ -298,6 +298,10 @@ impl Vm {
         {
             fresh.heap.compositions = core::mem::take(&mut self.heap.compositions);
         }
+        #[cfg(not(import_interrupt))]
+        {
+            fresh.heap.interrupt = self.heap.interrupt.take();
+        }
         core::mem::swap(&mut self.heap, &mut fresh.heap);
         Ok(())
     }
@@ -859,8 +863,8 @@ impl Vm {
         let mut ex = Exec::new(&mut self.heap, self.opts.exec);
         let st = ex.run(fuel, left);
         let used = ex.fuel_used();
-        let abandon = ex.budget_ended();
-        self.heap.budget_ended = abandon;
+        self.heap.ended = ex.ended();
+        let abandon = self.heap.ended != 0;
         (self.after_run(st, abandon), used)
     }
 
@@ -868,7 +872,23 @@ impl Vm {
     /// ([`Vm::run_metered`]'s `left`): its status was `OutOfFuel`, all of `left` is used,
     /// and the call is abandoned.
     pub fn ended_at_budget(&self) -> bool {
-        self.heap.budget_ended
+        self.heap.ended == run::END_BUDGET
+    }
+
+    /// Sets the host's interrupt poll (0320): asked about every 64K units of a run's
+    /// fuel and of a builtin's work, and before a collection. When it says stop, the run
+    /// ends at once (status `OutOfFuel`, [`Vm::interrupted`]), inside a builtin too, and
+    /// the call is abandoned: the VM is idle and usable. Where it stops is not
+    /// deterministic. The poll should stay true until the host has seen the run end. (A
+    /// plain function: it reads the host's own flag, a static or a thread's; wasm size.)
+    #[cfg(not(import_interrupt))]
+    pub fn set_interrupt(&mut self, poll: Option<fn() -> bool>) {
+        self.heap.interrupt = poll;
+    }
+
+    /// Whether the last run ended because the host's interrupt poll said stop.
+    pub fn interrupted(&self) -> bool {
+        self.heap.ended == run::END_INTERRUPT
     }
 
     /// The stack trace of the current call while it is suspended (out of fuel or parked

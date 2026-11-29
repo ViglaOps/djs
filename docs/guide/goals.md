@@ -108,7 +108,7 @@ inside the host's process.
 **How:** the engine does no I/O: the clock, the random seed and every tool are inputs
 from the host ([the language](language.md#what-is-left-out-and-why)). Fuel, a memory cap
 and a stack limit bound a run ([limits](limits.md)). Each sandbox is its own wasm
-instance with no imports, so an engine bug can at worst corrupt that one VM. Native
+instance whose one import is the host's interrupt poll, so an engine bug can at worst corrupt that one VM. Native
 builds, which lack that boundary, bounds-check every heap access instead
 ([offsets, not pointers](arena.md#offsets-not-pointers)).
 

@@ -92,7 +92,15 @@ djs has no clock of its own, so a wall-clock limit is the host's: between two sl
 looks at the time and decides whether to go on. A step of a host-driven `Sandbox` run
 takes an abort `signal`, a `fuel` budget and `yieldMs`, which lets the host's event loop
 run between slices ([bounded steps](js-api.md#runs-the-host-drives)). The
-[Rust API](rust-api.md#limits) has a deadline per call. A host that polls often
+[Rust API](rust-api.md#limits) has a deadline per call.
+
+A host whose thread stays inside one long slice, or that cannot run anything else
+meanwhile, has the **interrupt**: a function the VM itself calls about every 64K units of
+fuel and of a builtin's work, about every tenth of a millisecond, and before a garbage
+collection. Once it says stop, the run ends where it is, inside a long sort or split too,
+and fails `aborted`; the sandbox stays usable. Another thread can set the flag it reads
+in a `SharedArrayBuffer`, or it can compare the time with a deadline. Where an interrupt
+stops a run is not deterministic, so nothing of the run is kept. A host that polls often
 keeps its latency low: a slice of 10,000 fuel is about <!--n fuel/slice-us .0-->9<!--/n-->
 microseconds of work in a tight loop in wasm.
 

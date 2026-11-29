@@ -4,7 +4,7 @@ use crate::PushOut;
 
 use alloc::vec::Vec;
 
-use crate::heap::work::per;
+use crate::heap::work::{ELEMENT, per};
 use crate::heap::{Heap, ObjectClass, StrView};
 use crate::interp::conv::{self, Fault};
 use crate::value::{Kind, Obj, Str, Value};
@@ -19,13 +19,13 @@ pub(crate) fn sort_primitives(heap: &mut Heap, list: Obj) -> Result<bool, Fault>
     let n = heap.array_length(list);
     let mut values = crate::buf::vec_with_capacity(n as usize);
     for i in 0..n {
+        // (The read and, below, the write back: paid ahead in chunks, 0319.)
+        heap.charge_ahead(i as usize, n as usize, ELEMENT)?;
         match heap.get_element_fast(list, i) {
             Some(v) if !matches!(v.kind(), Kind::Object | Kind::Symbol) => values.push_out(v),
             _ => return Ok(false),
         }
     }
-    // (The read and the write back.)
-    heap.charge_elements(2 * n as usize)?;
     // The strings in one piece first (flattening allocates), then their views, so
     // that a comparison reads the units in place (no copy per element).
     let mut keyed: Vec<(Str, Value)> = crate::buf::vec_with_capacity(values.len());
@@ -58,6 +58,7 @@ pub(crate) fn sort_primitives(heap: &mut Heap, list: Obj) -> Result<bool, Fault>
     drop(views);
     let mut i = 0;
     for v in keyed {
+        heap.charge_ahead(i as usize, n as usize, ELEMENT)?;
         heap.set_element_fast(list, i, v)?;
         i += 1;
     }
@@ -240,6 +241,7 @@ pub(crate) fn sort_numbers(heap: &mut Heap, list: Obj) -> Result<(), Fault> {
             &mut |k| heap.charge_sixteenths(u64::from(k) * per::SORT_STEP),
         )?;
         for (i, &k) in order.iter().enumerate() {
+            heap.charge_ahead(i, order.len(), ELEMENT)?;
             heap.set_element_fast(list, i as u32, values[k as usize].1)?;
         }
         return Ok(());
@@ -251,7 +253,7 @@ pub(crate) fn sort_numbers(heap: &mut Heap, list: Obj) -> Result<(), Fault> {
                 .unwrap_or(f64::NAN)
         })
         .collect();
-    heap.charge_elements(2 * n as usize)?;
+    heap.charge_elements(n as usize)?;
     // crate::sort, not core's sorts (D1432); paid as it goes.
     let order = crate::sort::try_sort_indexes(
         values.len(),
@@ -267,6 +269,7 @@ pub(crate) fn sort_numbers(heap: &mut Heap, list: Obj) -> Result<(), Fault> {
         &mut |k| heap.charge_sixteenths(u64::from(k) * per::SORT_STEP_NUMBER),
     )?;
     for (i, &k) in order.iter().enumerate() {
+        heap.charge_ahead(i, order.len(), ELEMENT)?;
         heap.set_element_fast(
             list,
             i as u32,

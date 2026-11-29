@@ -165,8 +165,11 @@ A result object is what the script built, and a host never parses JSON text.
 
 `Limits`, given to `instantiate` and changed with `set_limits`, holds an instance's
 budgets: a heap cap (default 64 MiB), fuel per call (default 50 million), fuel per slice
-(default 200,000) and an optional wall-clock deadline per call. A script can neither
-catch nor evade them. Fuel and the deadline are checked between slices. Reaching the
+(default 200,000), an optional wall-clock deadline per call and an optional interrupt, a
+plain function that reads the host's own flag (a static `AtomicBool` another thread
+sets). A script can neither catch nor evade them. Fuel and the deadline are checked
+between slices, the interrupt also inside them, about every 64K units of work, and it
+ends a call inside a long builtin too. Reaching the
 heap cap ends the run on the spot, before any `catch` or `finally` block can run, so a
 policy cannot swallow its own exhaustion and carry on with a decision
 ([limits](limits.md#memory)). `deadline()` gives the host the call's deadline to use
@@ -183,6 +186,7 @@ host can treat all of them alike and fail closed:
 | the function throws, or its promise is rejected | `Exception`, with the message and stack |
 | the fuel budget is used up | `OutOfFuel` |
 | the deadline passed | `Deadline` |
+| the interrupt said stop | `Interrupted` |
 | the heap cap is reached | `OutOfMemory` |
 | nothing can run, nothing is pending, and the promise is still pending | `NeverSettles` |
 | a result that is not plain data | `Data` |

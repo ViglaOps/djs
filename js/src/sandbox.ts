@@ -4,7 +4,7 @@
 
 import { IN_PLACE_MIN, asciiInPlace, encodeTransient, stringInPlace } from "./wire.ts";
 import { elasticStack, trapText } from "./trap.ts";
-import { djsExports } from "./abi.ts";
+import { djsExports, djsImports } from "./abi.ts";
 import { Opaque, readValue } from "./reader.ts";
 import { provideBase, rememberBase } from "./base.ts";
 import { envVar } from "./env.ts";
@@ -53,6 +53,14 @@ export interface SandboxOptions {
    * Default: none.
    */
   maxFuel?: number;
+  /**
+   * The host's interrupt: polled about every 64K units of fuel and of a builtin's work
+   * (about 0.1 ms), and before every fuel slice. Once it returns true the run ends at once,
+   * inside a long builtin too, with a SandboxError `aborted`; the sandbox stays usable. It
+   * should stay true until the run has ended (an `Atomics.load` of a SharedArrayBuffer
+   * another thread sets, or a deadline). Default: never.
+   */
+  interrupt?: () => boolean;
   /**
    * Host functions, by identity (D2970): any string (`tools.read`, `@sdk/our-stuff#myTool`),
    * which calls, journals and snapshots name the function by. A call parks the VM until the
@@ -431,7 +439,9 @@ const STATUS_IDLE = 4;
 const STATUS_HOST_OUT_OF_MEMORY = 5;
 /** A leaf call stopped at the end of `vm_run`'s `left`; the call is abandoned (0319). */
 const STATUS_OUT_OF_BUDGET = 8;
-const ABI_VERSION = 17;
+/** The host's interrupt stopped the run; the call is abandoned (0320). */
+const STATUS_INTERRUPTED = 9;
+const ABI_VERSION = 18;
 /** `vm_new`'s flag: frozen builtins (D2304). */
 const VM_FROZEN_BUILTINS = 1;
 const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
@@ -940,7 +950,8 @@ export class Sandbox {
     }
     let x: Exports;
     try {
-      x = elasticStack(djsExports(module) as unknown as Exports, module);
+      const instance = new WebAssembly.Instance(module, djsImports(() => this.opts.interrupt?.() ?? false));
+      x = elasticStack(djsExports(module, instance) as unknown as Exports, module);
     } catch (e) {
       throw new SandboxError("misuse", `djs-wasm: ${(e as Error).message}`);
     }
@@ -1982,6 +1993,7 @@ export class Sandbox {
         const why = step.signal.reason;
         throw new SandboxError("aborted", `the step was aborted${why === undefined ? "" : `: ${why instanceof Error ? why.message : String(why)}`}`);
       }
+      if (this.opts.interrupt?.()) throw new SandboxError("aborted", "the run was interrupted");
       // The slice ends where the step's budget or the run's `maxFuel` does: the run's
       // budget spans its steps, which may each end idle before a full slice (D3614). A
       // leaf call (a sort, a split) that would pass `left` stops there, in any slice
@@ -2030,6 +2042,8 @@ export class Sandbox {
         if (outcome === undefined) continue;
         return this.finishRun(outcome);
       }
+      // The host's interrupt stopped it inside the slice; the VM abandoned the call (0320).
+      if (st === STATUS_INTERRUPTED) throw new SandboxError("aborted", "the run was interrupted");
       if (st === STATUS_OUT_OF_FUEL || st === STATUS_OUT_OF_BUDGET) {
         if (run.used >= maxFuel) {
           // `run` abandons the call (vm_abort), so the sandbox stays usable.

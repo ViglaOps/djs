@@ -374,6 +374,10 @@ impl Exec<'_> {
         self.pc = s;
         // (Out of fuel with a collection wanted: the run stops after it, as the run loop
         // has it, 0289.)
+        // (The host's interrupt too, 0320: a native loop returns to the run loop rarely.)
+        if self.interrupt_due() {
+            return true;
+        }
         let out = || self.fuel <= self.hot_bias;
         if out() && (self.opts.gc_stress || !self.heap.gc_pending()) {
             return true;

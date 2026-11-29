@@ -9,6 +9,7 @@ use crate::{call, image};
 /// The script tries to swallow everything; the last global shows whether a handler ran.
 const SWALLOW: &str = "var ran = 'nothing';\n\
     function spin() { try { for (;;) {} } catch (e) { ran = 'catch'; } finally { ran = 'finally'; } }\n\
+    function sorts() { const a = []; for (let i = 0; i < 100000; i++) a.push(i % 1009); try { for (;;) a.toSorted(); } finally { ran = 'finally'; } }\n\
     function hog() {\n\
       try { const a = []; for (let i = 0; ; i++) a.push('x'.repeat(1000) + i); }\n\
       catch (e) { ran = 'catch'; return 'swallowed'; } finally { ran = 'finally'; }\n\
@@ -80,6 +81,33 @@ fn the_deadline_is_checked_between_slices() {
     std::thread::sleep(Duration::from_millis(30));
     i.resolve(ids[0], Ok(Value::Null)).unwrap();
     assert_eq!(i.step(), Err(Error::Deadline));
+}
+
+/// The host's interrupt (0320) ends a call inside one slice, in a loop and in a long
+/// builtin, from another thread; no handler runs.
+#[test]
+fn the_interrupt_stops_a_call_inside_a_slice() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static STOP: AtomicBool = AtomicBool::new(false);
+    let img = image(SWALLOW);
+    let limits = Limits {
+        fuel: u64::MAX,
+        slice: u64::MAX,
+        interrupt: Some(|| STOP.load(Ordering::Relaxed)),
+        ..Limits::default()
+    };
+    let mut i = img.instantiate(limits).unwrap();
+    for f in ["spin", "sorts"] {
+        STOP.store(false, Ordering::Relaxed);
+        let t = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(20));
+            STOP.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(call(&mut i, f), Err(Error::Interrupted), "{f}");
+        t.join().unwrap();
+        STOP.store(false, Ordering::Relaxed);
+        assert_eq!(call(&mut i, "ranWhat").unwrap(), "nothing".into());
+    }
 }
 
 #[test]

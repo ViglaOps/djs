@@ -39,7 +39,8 @@ cold-unicode = ["djs-core/cold-unicode"]
 
 [dependencies]
 # Logical snapshots (D3700): every module has `vm_snapshot` and `vm_load_snapshot`.
-djs-core = { path = "../djs-core", default-features = false, features = ["snapshot"] }
+# The host's interrupt as the module's import (0320, D3880).
+djs-core = { path = "../djs-core", default-features = false, features = ["snapshot", "host-interrupt"] }
 # The base image: vm_new copies it (D1321).
 # The base image, coded (D2252): vm_new copies it after a decode once per instance.
 djs-prelude = { path = "../djs-prelude", default-features = false, features = ["packed"] }

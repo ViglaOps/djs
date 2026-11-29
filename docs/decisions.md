@@ -15106,3 +15106,41 @@ owner: allowance raised for the budget stop. D3860 makes the shipped module 920 
 bigger (499,509 → 500,429) after slimming (one non-generic sort of indexes for the leaf
 sorts, charges and arm/disarm out of line); `budget_allowance_gzip` goes from 3,072 to
 4,096, the ceiling to 500,429.
+
+## D3880: The host's interrupt: the module's one import, polled in the leaves and the run loop
+date: 2026-11-29 · by: pstop · issue: 0320
+pi's case: an abort must stop a run inside one long builtin call too, on hosts whose
+thread is busy in wasm (Bun's `worker.terminate()` waits for it; Cloudflare and browsers
+have no terminate).
+- **The poll.** djs-wasm's first import, `env.djs_interrupt() -> i32` (ABI 18; nonzero:
+  stop). In wasm32 builds with djs-core's `host-interrupt` feature (djs-wasm turns it on)
+  djs-core calls the import straight from `Heap::interrupt_requested`: no hook to store,
+  set or move in the shipped module (that plumbing was 285 B gz). This is djs-core's
+  second `unsafe` (the extern block and its call in heap/work.rs, `#[allow(unsafe_code)]`
+  under `deny`). Elsewhere (native, djs-embed) `Vm::set_interrupt(Option<fn() -> bool>)`:
+  a plain function that reads the host's own flag (a static `AtomicBool`), not a boxed
+  closure (drop glue and vtables in wasm). Not sticky in the VM: the host's poll stays
+  true until it has seen the run end.
+- **Where.** `Heap::charge16`, the 0319 stop check, every 64K units of a leaf's work
+  (when the counter crosses a multiple of 2^16 units); the run loop and native
+  back-edges every 64K units of fuel (`Exec::next_poll`: one compare per iteration, the
+  tier-0 loop returns at least every `HOT_FUEL`); before a collection
+  (`safepoint_collect`). Leaves whose long loops were charged before them now charge
+  ahead in chunks (the sorts' read and write back, `new_array_with`), so every loop has
+  a poll point.
+- **The stop.** `HeapError::Interrupted` takes 0319's path (`Exec::end_run`, `end` 2):
+  no handler runs, the call is abandoned (`Vm::interrupted`, status `OutOfFuel` in
+  Rust); wasm returns INTERRUPTED (9); the Sandbox fails `aborted` ("the run was
+  interrupted"), and also polls before every slice; djs-embed fails
+  `Error::Interrupted` (`Limits::interrupt`), polled before each slice too. Where it
+  stops is not deterministic; nothing of the run is kept.
+- **A collection is not broken.** Marking sets mark bits in the cells and rewrites
+  slots, so abandoning one halfway needs a cleanup walk as long as a sweep; the poll
+  before it skips a collection for an interrupted run instead.
+Measured (wasm, node, the flag set 20 ms into the op, stop latency): `for(;;){}` 0.09 ms,
+a closure-calling loop 0.14 ms, sort of 3e6 0.19 ms, split of 100 MB 0.16 ms,
+JSON.parse of 50 MB 0.07 ms, indexOf over 2e8 0.27 ms, an allocating loop on a 3e7-element
+heap 0.16 ms; from a worker through a SharedArrayBuffer likewise (js test). Speed
+(slope.py, n = 2M, one run, main → branch): empty -1.3%, tight +0.4%, call -0.3%, method
+-0.4%, prop 0, push -1.9%, strm +2.0%, indexOf +1.1%, split -0.5%, JSON.parse +0.2%: noise.
+Size: 500,417 → 500,824 B gz (+407): D3881.

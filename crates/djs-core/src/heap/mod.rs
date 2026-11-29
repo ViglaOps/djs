@@ -98,6 +98,9 @@ pub enum HeapError {
     /// A leaf call's work passed the end of the run's fuel budget (0319): not
     /// catchable, the run ends out of fuel.
     OutOfFuel,
+    /// The host's interrupt poll said stop (0320): not catchable, the run ends and the
+    /// call is abandoned.
+    Interrupted,
 }
 
 impl HeapError {
@@ -109,6 +112,7 @@ impl HeapError {
             HeapError::StringTooLong => "invalid string length",
             HeapError::InvalidArrayLength => "invalid array length",
             HeapError::OutOfFuel => "out of fuel",
+            HeapError::Interrupted => "interrupted",
         }
     }
 }
@@ -209,9 +213,10 @@ pub struct Heap {
     #[cfg(feature = "unicode-normalization")]
     pub(crate) norm: Option<&'static [u8]>,
     pub(crate) tables_need: u8,
-    /// The last run ended at its fuel budget inside a leaf call and abandoned the call
-    /// (0319, `Vm::ended_at_budget`).
-    pub(crate) budget_ended: bool,
+    /// How the last run ended where it abandoned the call: 1 at its fuel budget inside a
+    /// leaf call (0319, `Vm::ended_at_budget`), 2 on the host's interrupt (0320,
+    /// `Vm::interrupted`), else 0.
+    pub(crate) ended: u8,
     /// Fuel owed for the work of leaf primitives, which the interpreter takes into its
     /// fuel (`work.rs`, 0289): a little-endian u64, saturating. Zero between runs: not
     /// part of the image. A `Cell`, so that the primitives that only read the heap
@@ -221,6 +226,11 @@ pub struct Heap {
     /// The counter's limit while a leaf call runs under a budget (0319,
     /// [`Heap::arm_budget`]); all ones otherwise.
     work_limit: core::cell::Cell<[u8; 8]>,
+    /// The host's interrupt poll (`Vm::set_interrupt`, 0320): asked every [`work::POLL`]
+    /// units of a leaf's work and every [`work::POLL`] units of a run's fuel. (Not
+    /// sticky here: the host's poll stays true until it has seen the run end.)
+    #[cfg(not(import_interrupt))]
+    pub(crate) interrupt: Option<fn() -> bool>,
     /// Test hook: make the next collection fail to reserve its to-space.
     #[cfg(test)]
     pub(crate) fail_next_gc_reserve: bool,
@@ -340,9 +350,11 @@ impl Heap {
             #[cfg(feature = "unicode-normalization")]
             norm: crate::unicode::builtin_norm(),
             tables_need: 0,
-            budget_ended: false,
+            ended: 0,
             work: core::cell::Cell::new([0; 8]),
             work_limit: core::cell::Cell::new([0xFF; 8]),
+            #[cfg(not(import_interrupt))]
+            interrupt: None,
             #[cfg(test)]
             fail_next_gc_reserve: false,
             #[cfg(test)]

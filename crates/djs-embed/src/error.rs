@@ -20,6 +20,8 @@ pub enum Error {
     OutOfFuel { budget: u64 },
     /// The call ran past its wall-clock deadline ([`crate::Limits::deadline`])
     Deadline,
+    /// The host's interrupt said stop ([`crate::Limits::interrupt`])
+    Interrupted,
     /// The heap reached its cap ([`crate::Limits::memory`]), or the host refused memory
     /// below it. Scripts cannot catch it.
     OutOfMemory,
@@ -57,6 +59,7 @@ impl fmt::Display for Error {
             Error::Exception(e) => write!(f, "uncaught {}", e.message),
             Error::OutOfFuel { budget } => write!(f, "out of fuel (budget {budget})"),
             Error::Deadline => f.write_str("deadline exceeded"),
+            Error::Interrupted => f.write_str("interrupted"),
             Error::OutOfMemory => f.write_str("out of memory"),
             Error::NeverSettles => f.write_str("the call's promise never settles"),
             Error::Data(m) => write!(f, "not plain data: {m}"),

@@ -326,9 +326,13 @@ pub(crate) struct Exec<'h> {
     /// site (D3260), from the `RetryCall` return to `own_call`.
     pub(super) own_shadow: Option<crate::builtins::fast::Shadow>,
     /// The run stops at the next instruction boundary: the host refused memory (D1690),
-    /// or (`budget_end`) a leaf call's work passed the end of the fuel budget (0319).
+    /// or (`end`) where it cannot resume and the VM abandons the call: 1, a leaf call's
+    /// work passed the end of the fuel budget (0319); 2, the host's interrupt said stop
+    /// (0320).
     halt: bool,
-    budget_end: bool,
+    end: u8,
+    /// The fuel at or below which the run loop polls the host's interrupt next (0320).
+    next_poll: i64,
     /// `floor` when the budget ended (`budget_stop`): the run's fuel used is up to it.
     budget_floor: i64,
     /// Where the run's fuel budget ends, in `fuel`'s terms (`run`'s `left`, 0319):
@@ -353,6 +357,11 @@ pub(crate) struct Exec<'h> {
     /// loop returns at its first exit.
     pub(super) hot_bias: i64,
 }
+
+/// `Exec::end`: the run ended at its fuel budget inside a leaf call (0319) ...
+pub(crate) const END_BUDGET: u8 = 1;
+/// ... or on the host's interrupt (0320).
+pub(crate) const END_INTERRUPT: u8 = 2;
 
 /// `Exec::retry_len` when the current instruction is not retried.
 const NO_RETRY: u32 = u32::MAX;
@@ -394,7 +403,8 @@ impl<'h> Exec<'h> {
             native_callee: None,
             own_shadow: None,
             halt: false,
-            budget_end: false,
+            end: 0,
+            next_poll: i64::MIN,
             budget_floor: 0,
             floor: i64::MIN,
             retry_len: NO_RETRY,
@@ -423,8 +433,16 @@ impl<'h> Exec<'h> {
     #[cold]
     #[inline(never)]
     pub(super) fn budget_stop(&mut self) {
-        if !self.budget_end {
-            self.budget_end = true;
+        self.end_run(END_BUDGET);
+    }
+
+    /// Stops the run where it cannot resume (`end`): at the budget's end or on the host's
+    /// interrupt.
+    #[cold]
+    #[inline(never)]
+    fn end_run(&mut self, end: u8) {
+        if self.end == 0 {
+            self.end = end;
             self.budget_floor = self.floor;
             // (Until the run stops, a leaf call gets no fuel at all.)
             self.floor = i64::MAX / 2;
@@ -434,11 +452,12 @@ impl<'h> Exec<'h> {
 
     /// Stops the run for a heap error that ends it (`HostOutOfMemory`, `OutOfFuel`);
     /// whether it was one.
-    #[inline(always)]
+    #[inline(never)]
     pub(super) fn halt_for(&mut self, e: HeapError) -> bool {
         match e {
             HeapError::HostOutOfMemory => self.host_out_of_memory(),
-            HeapError::OutOfFuel => self.budget_stop(),
+            HeapError::OutOfFuel => self.end_run(END_BUDGET),
+            HeapError::Interrupted => self.end_run(END_INTERRUPT),
             _ => return false,
         }
         true
@@ -452,8 +471,28 @@ impl<'h> Exec<'h> {
 
     /// Whether the run ended at its budget inside a leaf call (`budget_stop`): the VM
     /// abandons the call.
-    pub(crate) fn budget_ended(&self) -> bool {
-        self.budget_end
+    /// How the run ended where it cannot resume ([`END_BUDGET`], [`END_INTERRUPT`]),
+    /// or 0: the VM abandons the call.
+    pub(crate) fn ended(&self) -> u8 {
+        self.end
+    }
+
+    /// Polls the host's interrupt every [`work::POLL`] units of fuel (0320): true, with
+    /// the run stopped at the next instruction boundary, when it said stop.
+    #[inline(always)]
+    pub(super) fn interrupt_due(&mut self) -> bool {
+        self.fuel <= self.next_poll && self.poll_interrupt()
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn poll_interrupt(&mut self) -> bool {
+        self.next_poll = self.fuel - crate::heap::work::POLL;
+        if !self.heap.interrupt_requested() {
+            return false;
+        }
+        self.halt_for(HeapError::Interrupted);
+        true
     }
 
     /// Arms the budget's end for a leaf call when the run has a budget (0319): its work
@@ -1094,7 +1133,9 @@ impl<'h> Exec<'h> {
             FaultKind::Throw(v) => return v,
             FaultKind::Error(k, m) => (k, m),
             FaultKind::Heap(HeapError::OutOfMemory) => return self.out_of_memory(),
-            FaultKind::Heap(e @ (HeapError::HostOutOfMemory | HeapError::OutOfFuel)) => {
+            FaultKind::Heap(
+                e @ (HeapError::HostOutOfMemory | HeapError::OutOfFuel | HeapError::Interrupted),
+            ) => {
                 // Not catchable: the run stops before a handler can run (D1690, 0319).
                 self.halt_for(e);
                 return intrinsic(self.heap, Intrinsic::OutOfMemoryError);
@@ -1149,6 +1190,12 @@ impl<'h> Exec<'h> {
     #[cold]
     #[inline(never)]
     fn safepoint_collect(&mut self) {
+        // No collection for a run the host interrupted (0320): one cannot stop halfway,
+        // and on a large heap it takes tens of milliseconds.
+        if self.heap.interrupt_requested() {
+            self.halt_for(HeapError::Interrupted);
+            return;
+        }
         self.flush();
         // Popped values above `sp` must not keep garbage alive.
         let cap = self.heap.value_array_capacity(self.stack);
@@ -1186,14 +1233,18 @@ impl<'h> Exec<'h> {
     /// included (`u64::MAX`: no budget). Instructions stop at the end of `fuel` and
     /// carry their overshoot as debt (D1740); a leaf call stops where its work would
     /// pass `left` (0319): then the run ends out of fuel, its fuel used is `left`, and
-    /// the call cannot resume ([`Exec::budget_ended`]).
+    /// the call cannot resume ([`Exec::ended`]). The host's interrupt ends it likewise
+    /// (0320).
     pub fn run(&mut self, fuel: u64, left: u64) -> Status {
         let st = self.run_loop(fuel, left);
-        if self.budget_end {
-            // All of the budget used, nothing owed: the VM abandons the call.
+        if self.end != 0 {
+            // Stopped where it cannot resume, nothing owed: the VM abandons the call. At
+            // the budget's end all of the budget is used (an interrupt stops anywhere).
             self.flush();
             self.heap.take_fraction();
-            self.fuel = self.budget_floor;
+            if self.end == END_BUDGET {
+                self.fuel = self.budget_floor;
+            }
             state::set_fuel_debt(self.heap, 0, 0);
             return Status::OutOfFuel;
         }
@@ -1266,11 +1317,14 @@ impl<'h> Exec<'h> {
         // the fuel, the run stops at once and the rest of the debt carries on.
         self.fuel = self.fuel.saturating_sub(debt);
         self.fuel_start = Some(self.fuel);
+        self.next_poll = self.fuel - crate::heap::work::POLL;
         // (A budget beyond 2^62 is none: no leaf works that long.)
         if left < 1 << 62 {
             self.floor = self.fuel - left as i64;
         }
         loop {
+            // The host's interrupt, every POLL units (0320): it stops the run below.
+            self.interrupt_due();
             // Out of fuel: the run stops, unless a safepoint is wanted (a collection, or
             // fuel the leaves owe, which it takes, 0289): then it goes on to that one, so
             // that it stops where its fuel is exact, whatever the slicing. (Not under GC

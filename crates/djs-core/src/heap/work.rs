@@ -49,6 +49,10 @@ pub(crate) const FREE_COMPARE: u32 = 256;
 pub(crate) const FREE_UNITS: usize = 64;
 /// ... and a loop over up to this many elements.
 pub(crate) const FREE_ELEMENTS: usize = 16;
+/// The host's interrupt is polled every `1 << POLL_SHIFT` units of a leaf's work and of
+/// a run's fuel (0320: 64K units, about 0.1 ms).
+pub(crate) const POLL_SHIFT: u32 = 16;
+pub(crate) const POLL: i64 = 1 << POLL_SHIFT;
 /// The steps a long loop pays for at once ([`Heap::charge_ahead`]).
 pub(crate) const CHUNK: usize = 4096;
 /// An element's sixteenths at [`ELEMENTS`].
@@ -93,6 +97,22 @@ pub(crate) mod per {
     pub(crate) const FILL: u64 = 16 * 4;
 }
 
+// The wasm host's interrupt poll, the module's one import (0320, D3880): nonzero to stop
+// the run.
+#[cfg(import_interrupt)]
+#[allow(unsafe_code)]
+#[link(wasm_import_module = "env")]
+unsafe extern "C" {
+    fn djs_interrupt() -> i32;
+}
+
+#[cfg(import_interrupt)]
+#[allow(unsafe_code)]
+fn host_interrupt() -> bool {
+    // SAFETY: the import takes no arguments and returns an integer.
+    unsafe { djs_interrupt() != 0 }
+}
+
 /// The sixteenths an allocation of `size` bytes costs, past [`ALLOC_FREE`].
 #[inline(always)]
 fn alloc16(size: u32) -> u64 {
@@ -111,12 +131,31 @@ impl Heap {
     #[inline(never)]
     fn charge16(&self, n: u64) -> Result<(), HeapError> {
         // (Saturating: 2^60 units of fuel is beyond any budget.)
-        let w = u64::from_le_bytes(self.work.get()).saturating_add(n);
+        let old = u64::from_le_bytes(self.work.get());
+        let w = old.saturating_add(n);
         self.work.set(w.to_le_bytes());
         if w > u64::from_le_bytes(self.work_limit.get()) {
             return Err(HeapError::OutOfFuel);
         }
+        // Every POLL units of work, the host's interrupt poll (0320).
+        if (old ^ w) >> (POLL_SHIFT + SHIFT) != 0 && self.interrupt_requested() {
+            return Err(HeapError::Interrupted);
+        }
         Ok(())
+    }
+
+    /// Whether the host's interrupt poll says stop.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn interrupt_requested(&self) -> bool {
+        #[cfg(import_interrupt)]
+        {
+            host_interrupt()
+        }
+        #[cfg(not(import_interrupt))]
+        {
+            self.interrupt.is_some_and(|f| f())
+        }
     }
 
     /// Charges a scan, comparison or copy of `n` code units.
@@ -163,9 +202,14 @@ impl Heap {
     #[inline(always)]
     pub(crate) fn charge_ahead(&self, i: usize, n: usize, cost: u64) -> Result<(), HeapError> {
         if n > FREE_ELEMENTS && i.is_multiple_of(CHUNK) {
-            return self.charge16((n - i).min(CHUNK) as u64 * cost);
+            return self.charge_chunk(n - i, cost);
         }
         Ok(())
+    }
+
+    #[inline(never)]
+    fn charge_chunk(&self, rest: usize, cost: u64) -> Result<(), HeapError> {
+        self.charge16(rest.min(CHUNK) as u64 * cost)
     }
 
     /// Charges `n` steps of `cost` sixteenths, the first [`FREE_ELEMENTS`] free.

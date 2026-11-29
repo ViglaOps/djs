@@ -193,6 +193,7 @@
 //! | the function throws, or its promise rejects | [`Error::Exception`] |
 //! | the call's fuel is used up | [`Error::OutOfFuel`] |
 //! | the deadline passed (checked before each slice) | [`Error::Deadline`] |
+//! | the host's interrupt said stop (polled inside slices too) | [`Error::Interrupted`] |
 //! | the heap reached [`Limits::memory`] | [`Error::OutOfMemory`] |
 //! | nothing left to run, no host call pending, the promise still pending | [`Error::NeverSettles`] |
 //! | a result that is not plain data, corrupt wire bytes | [`Error::Data`] |

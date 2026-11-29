@@ -448,6 +448,38 @@ test("a long builtin stops at the budget's end, wherever the slices end (0319)",
   assert.equal(stops.size, 1, [...stops].join(", "));
 });
 
+test("the host's interrupt stops a run, inside a long builtin too (0320)", async () => {
+  let deadline = Infinity;
+  const sb = await Sandbox.create({ fuelSlice: 1e9, interrupt: () => Date.now() > deadline });
+  sb.run("globalThis.a = []; for (let i = 0; i < 300000; i++) a.push((i * 7919) % 300007); globalThis.s = 'abc,'.repeat(2e6); s.indexOf('!')");
+  for (const src of ["for (;;) {}", "for (;;) a.sort()", "for (;;) s.split(',')", "for (;;) JSON.parse('[' + '1,'.repeat(1e6) + '1]')"]) {
+    deadline = Date.now() + 20;
+    assert.throws(() => sb.run(src), (e: unknown) => e instanceof SandboxError && e.kind === "aborted", src);
+    const late = Date.now() - deadline;
+    assert.ok(late < 100, `${src}: stopped ${late} ms late`);
+    deadline = Infinity;
+    // The call was abandoned; the sandbox goes on.
+    assert.equal(sb.run("return a.length"), 300000);
+  }
+  sb.dispose();
+});
+
+test("an interrupt from another thread (a SharedArrayBuffer) stops a run (0320)", async () => {
+  const { Worker } = await import("node:worker_threads");
+  const flag = new Int32Array(new SharedArrayBuffer(4));
+  const sb = await Sandbox.create({ fuelSlice: 1e9, interrupt: () => Atomics.load(flag, 0) !== 0 });
+  const w = new Worker("const { workerData } = require('node:worker_threads'); setTimeout(() => Atomics.store(workerData, 0, 1), 30);", { eval: true, workerData: flag });
+  await new Promise((r) => w.once("online", r));
+  const t = Date.now();
+  // The main thread is busy in the sandbox; only the worker can say stop.
+  assert.throws(() => sb.run("const a = []; for (let i = 0; i < 300000; i++) a.push(i % 1009); for (;;) a.toSorted()"), (e: unknown) => e instanceof SandboxError && e.kind === "aborted");
+  assert.ok(Date.now() - t < 2000);
+  await w.terminate();
+  Atomics.store(flag, 0, 0);
+  assert.equal(sb.run("return 1 + 1"), 2);
+  sb.dispose();
+});
+
 test("an abandoned async run leaves the sandbox usable", async () => {
   const sb = await Sandbox.create({
     fuelSlice: 10_000,

@@ -820,12 +820,13 @@ impl Heap {
     ) -> Result<Obj, E> {
         // (Callers make at most a string's length or the heap's room of elements.)
         debug_assert!(n <= atom_int_max());
-        // (As `new_array_from_values` charges for values made one by one.)
-        self.charge_elements(2 * n as usize)?;
         let o = self.new_array(proto, n)?;
         if n > 0 {
             let el = self.elements(o);
             for i in 0..n {
+                // (As `new_array_from_values` charges for values made one by one; paid
+                // ahead in chunks, 0319.)
+                self.charge_ahead(i as usize, n as usize, 2 * super::work::ELEMENT)?;
                 let v = f(self, i)?;
                 self.value_array_set(el, i, v);
             }

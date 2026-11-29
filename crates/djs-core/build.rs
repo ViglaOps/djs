@@ -69,6 +69,7 @@ fn features() -> Vec<String> {
                 && f != "cold-unicode"
                 && f != "strip-types"
                 && f != "inspect"
+                && f != "host-interrupt"
         })
         .collect()
 }
@@ -104,6 +105,13 @@ fn main() {
         || std::env::var_os("CARGO_FEATURE_INTRINSIC_NAMES").is_some()
     {
         println!("cargo::rustc-cfg=djs_intrinsic_names");
+    }
+    // `import_interrupt` (0320, D3880): the host's interrupt poll is the wasm import
+    // `env.djs_interrupt` (the `host-interrupt` feature in wasm32 builds); elsewhere
+    // `Vm::set_interrupt` sets a function.
+    println!("cargo::rustc-check-cfg=cfg(import_interrupt)");
+    if wasm && std::env::var_os("CARGO_FEATURE_HOST_INTERRUPT").is_some() {
+        println!("cargo::rustc-cfg=import_interrupt");
     }
     let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let mut files = Vec::new();

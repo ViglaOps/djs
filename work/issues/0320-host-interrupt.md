@@ -1,6 +1,6 @@
 # 0320: A host interrupt callback that stops a run, inside builtins too
 
-status: open
+status: in-progress
 agent: pstop
 branch: issue/0320-host-interrupt
 depends-on: 0319
@@ -39,7 +39,32 @@ browsers has no terminate at all.
 Lower priority than 0318/0319; start after 0319 merges (same check points).
 
 ## Log
+- 2026-11-29 (pstop). Built as agreed (D3880 has the design and numbers): the import
+  `env.djs_interrupt`, polled in charge16 every 64K units of work, at the run loop and
+  native back-edges every 64K fuel, and before a collection; terminal (`aborted`); the
+  Sandbox option `interrupt?: () => boolean` (default: no import answer, 0), djs-embed
+  `Limits::interrupt: Option<fn() -> bool>` / `Error::Interrupted`.
+- GC: a running collection cannot be broken (marking writes mark bits and rewrites
+  slots: abandoning needs a cleanup walk as long as a sweep); the poll before a
+  collection skips it for an interrupted run.
+- Found: the 0319 sorts and `new_array_with` charged their loops up front, so a 3e6 sort
+  had no poll point for 5 ms; they charge ahead in chunks now (also tighter budget stops).
+- Slimming (692 → 407 B gz): the import called from djs-core in wasm (no stored hook:
+  -285), the halt through 0319's `end_run`, `halt_for` and the chunk charge out of line.
+- Tests: `djs-prelude/tests/interrupt.rs` (loop, sort, split, a native map; another
+  thread; the VM usable after), djs-embed `the_interrupt_stops_a_call_inside_a_slice`,
+  js `sandbox.test.ts` (same-thread deadline over four ops; a worker through a
+  SharedArrayBuffer).
+- Guide: host.md (the import, status 9), limits.md (Time: the interrupt), js-api.md
+  (option), rust-api.md (Limits, Interrupted), goals.md, js/README.md.
+- Size (owner decision pending): 500,417 → 500,824 B gz (+407), 395 over the ceiling.
+  Draft:
+  > D3881: The size budget gets 512 B more for the host interrupt (owner). D3880 makes
+  > the shipped module 407 B gz bigger (500,417 → 500,824) after slimming; the ceiling
+  > goes to 500,824 and `budget_allowance_gzip` from 4,096 to 4,608.
 
 ## Follow-ups
+- An interruptible (abortable) marking phase, if a collection's 50-170 ms on a large heap
+  matters to pi.
 
 ## Result

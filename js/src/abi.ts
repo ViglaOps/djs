@@ -5,6 +5,15 @@
 // export of every instance, and 75 of them were a quarter of `new WebAssembly.Instance`.
 // `djsExports` turns an instance into the functions by name that the hosts call.
 
+/**
+ * The module's imports: its one import, `env.djs_interrupt`, the host's interrupt poll
+ * (0320), which the VM asks about every 64K units of fuel and of a builtin's work. Nonzero
+ * stops the run (status INTERRUPTED); it should stay so until `vm_run` returned.
+ */
+export function djsImports(interrupt?: () => boolean): WebAssembly.Imports {
+  return { env: { djs_interrupt: interrupt ? () => (interrupt() ? 1 : 0) : () => 0 } };
+}
+
 /** The operations of `djs`, by number. */
 export const OPS = [
   "djs_abi_version", "djs_build_hash", "djs_base_ptr", "djs_base_inject_ptr",
@@ -50,7 +59,7 @@ const available = new WeakMap<WebAssembly.Module, [Op, number, number | undefine
  * per operation the build has, by its name, plus `memory` and `__stack_pointer`. The functions
  * need no `this`. Throws for a module without the one export (another ABI).
  */
-export function djsExports(module: WebAssembly.Module, instance = new WebAssembly.Instance(module, {})): Record<string, unknown> {
+export function djsExports(module: WebAssembly.Module, instance = new WebAssembly.Instance(module, djsImports())): Record<string, unknown> {
   const e = instance.exports as { djs?: Djs; memory: WebAssembly.Memory; __stack_pointer?: WebAssembly.Global };
   const djs = e.djs;
   if (typeof djs !== "function") throw new Error("not a djs-wasm module of this ABI (it has no `djs` export)");

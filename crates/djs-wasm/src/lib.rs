@@ -40,7 +40,7 @@ use djs_core::vm::{Status, Vm, VmOptions};
 use djs_core::wire::{self, DecodeOptions};
 
 /// The ABI version, bumped on any incompatible change to the exports.
-pub const ABI_VERSION: u32 = 17;
+pub const ABI_VERSION: u32 = 18;
 
 /// `vm_run` results.
 pub mod status {
@@ -68,7 +68,15 @@ pub mod status {
     /// `vm_fuel_used`, a u32, may not hold), and the call is abandoned: the VM is idle.
     /// Out of fuel, as far as the host's budget goes.
     pub const OUT_OF_BUDGET: u32 = 8;
+    /// The host's `env.djs_interrupt` said stop (0320): the run ended where it was,
+    /// inside a builtin too, and the call is abandoned: the VM is idle.
+    pub const INTERRUPTED: u32 = 9;
 }
+
+// The module's one import, `env.djs_interrupt() -> i32`, the host's interrupt poll (0320,
+// D3880), is declared and called in djs-core (its `host-interrupt` feature): nonzero stops
+// the run. The VM asks it about every 64K units of fuel and of a builtin's work, and before
+// a collection; it should stay nonzero until `vm_run` has returned INTERRUPTED.
 
 /// What `vm_compile_file` returns for a compile that needs a larger stack (D3280): compile
 /// again on one.
@@ -1218,6 +1226,9 @@ pub extern "C" fn vm_run(vm: u32, fuel: u32, left: f64) -> u32 {
         slot.fuel_used = used;
         if slot.vm.ended_at_budget() {
             return status::OUT_OF_BUDGET;
+        }
+        if slot.vm.interrupted() {
+            return status::INTERRUPTED;
         }
         if st == Status::OutOfFuel && slot.vm.needs_tables() != 0 {
             return status::NEED_TABLES;
