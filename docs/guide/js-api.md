@@ -497,10 +497,12 @@ it again from its script and the results it had, and it is back where it was
 const options = { deterministic: { startedAt: Date.now(), seed: 42n }, ...rest };
 const sandbox = await Sandbox.create(options);
 const run = sandbox.begin(code, params);
-// ... the host settles calls and advances; with each snapshot it also keeps:
-save({ snapshot: run.snapshot(), deliveries: run.deliveries });
+// ... the host settles calls and advances; with each snapshot it also keeps the
+// deliveries recorded since the last save:
+save({ snapshot: run.snapshot(), deliveries: run.takeDeliveries() });
 
-// Later, when `loadSnapshot` refuses the snapshot: the same script, parameters and options.
+// Later, when `loadSnapshot` refuses the snapshot: the same script, parameters and options,
+// and every save's deliveries, concatenated in order.
 const again = await Sandbox.create(options);
 const rerun = again.begin(code, params, { deliveries });   // idle where the run was, or `diverged`
 ```
@@ -511,7 +513,12 @@ result is applied, to the time of `now` when it was settled
 ([deterministic mode](determinism.md#deterministic-mode)). Without it, a sandbox takes
 the clock, the time zone and the seed from the host. `run.deliveries` lists the
 results the run applied, in order, each with its call (`id`, `fn`, `args`), its outcome
-and its clock. `begin` with `deliveries` (and without `start: false`) applies them
+and its clock, since `begin` or `loadSnapshot` and except those already taken.
+`run.takeDeliveries()` returns the deliveries recorded since the last take and drops
+them, so that the run does not hold every result in memory while the host persists them
+as it goes. The takes concatenated are the run's deliveries. A snapshot does not carry
+them: the host keeps those of earlier processes, and after a re-run the first take holds
+the re-run's deliveries too. `begin` with `deliveries` (and without `start: false`) applies them
 again, each once its call is open, and returns the run idle where the earlier one was.
 A call that differs is a `diverged` error naming the first difference. No async host
 function runs during a re-run; sync ones run as the script calls them, so the host stubs

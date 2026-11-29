@@ -117,7 +117,10 @@ is deterministic too.
 ## When a snapshot is refused
 
 A host that keeps a deterministic run's snapshots keeps its deliveries beside them: per
-result, the call (id, function, arguments), the outcome and the clock. When a newer
+result, the call (id, function, arguments), the outcome and the clock. It can take them
+from the run as it saves (`run.takeDeliveries()`, which drops them from the run), so that
+a long run does not hold every result in memory; all the takes, in order, are the
+deliveries of the whole run. When a newer
 build refuses a snapshot, the host makes a sandbox with the same options and passes
 those deliveries to `begin` (`deliveries`). The sandbox applies each one once its call
 is open, checks that the call is the one recorded, and hands the run back idle where the

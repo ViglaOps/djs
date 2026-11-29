@@ -54,8 +54,8 @@ named in the snapshot and are the resuming sandbox's own, and the fuel used trav
 it. djs's tests move every harvested script of pi's through a snapshot at each of its
 idle points in this setup ([`js/test/pi-setup.ts`](../../js/test/pi-setup.ts)).
 
-Every run is deterministic from its start, and each save keeps the run's deliveries
-beside the snapshot. A newer djs that compiles a waiting function differently refuses
+Every run is deterministic from its start, and each save stores the deliveries the run
+recorded since the previous save (`takeDeliveries`) beside the snapshot. A newer djs that compiles a waiting function differently refuses
 the snapshot ([later builds](snapshots.md#later-builds)); pi then begins the script
 again from its code and deliveries, and the run is back where it was
 ([determinism](determinism.md#when-a-snapshot-is-refused)). If that diverges too, the

@@ -58,7 +58,9 @@ await again.advance();                      // to the next idle point, or the en
 
 With `deterministic`, `run.deliveries` lists the results the run applied, and
 `begin(code, params, { deliveries })` runs the script again to where it was, for when a
-newer djs no longer loads a snapshot.
+newer djs no longer loads a snapshot. `run.takeDeliveries()` returns the ones recorded
+since the last take and drops them from the run, for a host that persists them as it
+goes; the takes concatenated are the run's deliveries.
 
 ## Loading the module
 

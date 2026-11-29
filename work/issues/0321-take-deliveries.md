@@ -1,6 +1,6 @@
 # 0321: `run.takeDeliveries()`: drain a deterministic run's recorded deliveries
 
-status: in-progress
+status: done
 agent: pdeliv
 branch: issue/0321-take-deliveries
 depends-on: -
@@ -24,12 +24,33 @@ has persisted.
 - Non-deterministic sandboxes record nothing (as today); check.
 
 ## Acceptance criteria
-- [ ] API + types + README/guide docs
-- [ ] Tests: takes between steps and across a snapshot/loadSnapshot; re-run from the
+- [x] API + types + README/guide docs
+- [x] Tests: takes between steps and across a snapshot/loadSnapshot; re-run from the
       concatenated takes reproduces the run; memory released (no reference kept)
 
 ## Log
+- `Run.takeDeliveries()` in js/src/sandbox.ts: returns `RunCore.deliveries` and replaces it
+  with a fresh array, so the run keeps no reference. `run.deliveries` keeps its meaning,
+  narrowed to "recorded and not yet taken" (doc comment). Snapshots never carried
+  deliveries (a loaded run starts empty), so takes compose across snapshot/loadSnapshot
+  without changes; a re-run's first take holds the re-run's deliveries (they are recorded
+  as applied), documented. Non-deterministic sandboxes: `deliver` records only when the
+  clock is defined, so takes are empty; tested.
+- Tests (js/test/determinism.test.ts): takes between steps and around a snapshot moved to
+  a new sandbox, concatenation equals the uninterrupted run's deliveries, re-runs from
+  every prefix of the concatenation finish with the same value; a WeakRef on a settled
+  value is cleared after the take and a gc (`v8.setFlagsFromString('--expose-gc')`).
+  Checked that both fail when take returns a copy instead of dropping.
+- Guide: js-api.md (Deterministic runs: example saves `takeDeliveries()`, prose),
+  determinism.md (When a snapshot is refused), pi.md (each save stores the deliveries since
+  the previous one); js/README.md.
 
 ## Follow-ups
 
 ## Result
+`run.takeDeliveries(): Delivery[]` drains the deliveries recorded since the last take (or
+`begin`/`loadSnapshot`) and drops them from the run. `run.deliveries` is what is recorded
+and not yet taken. Concatenate all takes (across processes: snapshots do not carry them)
+for `BeginOptions.deliveries`. After a re-run the first take returns the re-run's
+deliveries too; a host that already has them can take once right after `begin` and drop
+the result. No known gaps.

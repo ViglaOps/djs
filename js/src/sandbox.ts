@@ -718,8 +718,8 @@ export class Run {
 
   /**
    * In a deterministic sandbox: the results this run applied since `begin` (re-run ones
-   * included) or `loadSnapshot`, in order, with their clocks, but those `takeDeliveries`
-   * took. With the deliveries before a snapshot, the host can re-run the run from its
+   * included) or `loadSnapshot`, in order, with their clocks, except those
+   * `takeDeliveries` took. With the deliveries before a snapshot, the host can re-run the run from its
    * script (`BeginOptions.deliveries`) when the snapshot no longer loads. Empty otherwise.
    */
   get deliveries(): readonly Delivery[] {
