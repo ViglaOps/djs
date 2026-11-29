@@ -338,6 +338,10 @@ function AdvanceAfterEmptyMatch(rx: Obj, s: Str, fullUnicode: boolean): void {
 function RegExpPrototypeMatch(this: Value, string: Value): Value {
   const rx: Obj = ThisRegExpObject(this);
   const s: Str = ToString(string);
+  // An unmodified global RegExp: every match in the leaf (0326).
+  if (IsPristineRegExp(rx) && RegExpHasFlag(rx, "g")) {
+    return RegExpMatchesRaw(rx, s, false, undefined);
+  }
   const flags: Str = ToString(Get(rx, "flags"));
   if (!FlagsInclude(flags, "g")) {
     return RegExpExec(rx, s);
@@ -441,8 +445,16 @@ function RegExpPrototypeReplace(this: Value, string: Value, replaceValue: Value)
     replaceStr = ToString(replaceValue);
   }
   // An unmodified global RegExp and a string replacement: the leaf (D1503).
-  if (!functionalReplace && IsPristineRegExp(rx) && RegExpHasFlag(rx, "g")) {
-    return RegExpReplaceRaw(rx, s, replaceStr, undefined);
+  if (IsPristineRegExp(rx) && RegExpHasFlag(rx, "g")) {
+    if (!functionalReplace) {
+      return RegExpReplaceRaw(rx, s, replaceStr, undefined);
+    }
+    // A function: the matches found by the leaf, then the calls (0326; not with named
+    // groups, whose objects the general steps make).
+    const spans: Value = RegExpMatchesRaw(rx, s, true, undefined);
+    if (spans !== undefined) {
+      return ReplaceSpans(AsObj(spans), s, replaceValue);
+    }
   }
   const flags: Str = ToString(Get(rx, "flags"));
   const global: boolean = FlagsInclude(flags, "g");
@@ -518,6 +530,47 @@ function RegExpPrototypeReplace(this: Value, string: Value, replaceValue: Value)
     return accumulatedResult;
   }
   return accumulatedResult + StrSubstring(s, nextSourcePosition, lengthS);
+}
+
+/**
+ * RegExp.prototype[@@replace]'s steps after its matches, for a function and the matches
+ * `%RegExpMatchesRaw` found (`spans`: the captures' count m, then 2m + 2 positions per
+ * match).
+ */
+function ReplaceSpans(spans: Obj, s: Str, replaceValue: Value): Str {
+  const m: f64 = AsNumber(Get(spans, 0));
+  const end: f64 = LengthOfArrayLike(spans);
+  let acc: Str = "";
+  let nextPos: f64 = 0;
+  for (let k: f64 = 1; k < end; k += 2 * m + 2) {
+    const position: f64 = AsNumber(Get(spans, k));
+    const matchEnd: f64 = AsNumber(Get(spans, k + 1));
+    const matched: Str = StrSubstring(s, position, matchEnd);
+    let replacement: Str = "";
+    if (m === 0) {
+      replacement = ToString(Call(replaceValue, undefined, matched, position, s));
+    } else {
+      const args: Obj = ArrayCreate(0);
+      CreateDataPropertyOrThrow(args, 0, matched);
+      for (let n: f64 = 1; n <= m; n++) {
+        const at: f64 = AsNumber(Get(spans, k + 2 * n));
+        let capture: Value = undefined;
+        if (at >= 0) {
+          capture = StrSubstring(s, at, AsNumber(Get(spans, k + 2 * n + 1)));
+        }
+        CreateDataPropertyOrThrow(args, n, capture);
+      }
+      CreateDataPropertyOrThrow(args, m + 1, position);
+      CreateDataPropertyOrThrow(args, m + 2, s);
+      replacement = ToString(CallWithArray(replaceValue, undefined, args));
+    }
+    acc += StrSubstring(s, nextPos, position) + replacement;
+    nextPos = matchEnd;
+  }
+  if (nextPos >= StrLen(s)) {
+    return acc;
+  }
+  return acc + StrSubstring(s, nextPos, StrLen(s));
 }
 
 /**

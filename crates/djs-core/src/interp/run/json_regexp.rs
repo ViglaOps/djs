@@ -36,6 +36,7 @@ const REGEXP_EXEC_OWN: u16 = id("RegExpExecOwn");
 const IS_ORIGINAL_REGEXP_EXEC: u16 = id("IsOriginalRegExpExec");
 const REGEXP_SPLIT_RAW: u16 = id("RegExpSplitRaw");
 const REGEXP_REPLACE_RAW: u16 = id("RegExpReplaceRaw");
+const REGEXP_MATCHES_RAW: u16 = id("RegExpMatchesRaw");
 const REGEXP_PROTOTYPE_EXEC: u16 = id("RegExpPrototypeExec");
 const REGEXP_PROTOTYPE_MATCH: u16 = id("RegExpPrototypeMatch");
 const REGEXP_SPECIES: u16 = id("RegExpSpecies");
@@ -185,6 +186,7 @@ impl Exec<'_> {
             }
             REGEXP_SPLIT_RAW if argc == 4 => return self.regexp_split_raw(id, base, next),
             REGEXP_REPLACE_RAW if argc == 4 => return self.regexp_replace_raw(id, base, next),
+            REGEXP_MATCHES_RAW if argc == 4 => return self.regexp_matches_raw(id, base, next),
             IS_PRISTINE_REGEXP => Value::bool(self.regexp_pristine(a0)?),
             // Bulk fast paths for builtins (D1561): apply, fromCodePoint, Math.max.
             IS_DENSE_ARRAY => Value::bool(
@@ -667,6 +669,115 @@ impl Exec<'_> {
         }
         self.sp = base;
         self.push(Value::object(a));
+        self.pc = next;
+        Ok(None)
+    }
+
+    /// `%RegExpMatchesRaw(r, s, spans, state)`: every match of a pristine global RegExp
+    /// from lastIndex 0, lastIndex 0 at the end (0326): RegExp.prototype[@@match]'s array
+    /// of the matched strings (null for none), or with `spans` the positions @@replace's
+    /// function calls need: the number of captures m, then per match its start and end and
+    /// each capture's (-1 for one that did not participate); undefined (nothing done)
+    /// when the RegExp has named groups. Suspendable like `RegExpSplitRaw`: the array so
+    /// far, lastIndex and the matcher state are kept in the state slot.
+    fn regexp_matches_raw(&mut self, id: u16, base: u32, next: u32) -> Step {
+        let state_slot = base + 3;
+        let (Some(r), Some(s)) = (
+            re::as_regexp(self.heap, self.get(base)),
+            self.get(base + 1).as_string(),
+        ) else {
+            return bad_argument(id);
+        };
+        let spans = self.get(base + 2) == Value::TRUE;
+        let flat = self.heap.contiguous(s)?;
+        let size = self.heap.str_len(flat) as usize;
+        let (unicode, sticky, groups, names) = {
+            let prog = re::program(self.heap, r);
+            let f = prog.flags();
+            (
+                f.unicode_mode(),
+                f.contains(Flags::STICKY),
+                prog.capture_count(),
+                prog.has_group_names(),
+            )
+        };
+        let state = self.get(state_slot);
+        let mut st = ExecState::new();
+        let (a, mut last, mut pending) = match state.as_internal() {
+            Some(_) => (
+                self.progress(state, 0).as_object().expect("matches array"),
+                self.progress(state, 1).as_int().unwrap_or(0) as usize,
+                self.load_exec_state(self.progress(state, 2), &mut st),
+            ),
+            None if spans && names => {
+                self.sp = base;
+                self.push(Value::UNDEFINED);
+                self.pc = next;
+                return Ok(None);
+            }
+            None => {
+                let proto = intrinsic_obj(self.heap, Intrinsic::ArrayProto);
+                let a = self.heap.new_array(Some(proto), 0)?;
+                if spans {
+                    self.heap
+                        .set_element_fast(a, 0, Value::int(groups as i32 - 1))?;
+                }
+                (a, 0, false)
+            }
+        };
+        self.release_progress(state_slot, self.progress(state, 2));
+        let mut len = self.heap.array_length(a);
+        let push = |ex: &mut Self, len: &mut u32, v: Value| -> Result<(), Fault> {
+            if !ex.heap.set_element_fast(a, *len, v)? {
+                let key = ex.heap.atom_from_index(*len)?;
+                ex.heap.create_data_property(a, key, v)?;
+            }
+            *len += 1;
+            Ok(())
+        };
+        while last <= size {
+            let resume = core::mem::take(&mut pending);
+            match self.run_matcher(r, flat, last, sticky, resume, &mut st) {
+                Outcome::OutOfFuel => {
+                    let rec = self.unbudgeted(|ex| {
+                        let saved = ex.save_exec_state(&st)?;
+                        ex.save_progress(&[Value::object(a), Value::int(last as i32), saved])
+                    })?;
+                    return self.suspend_in(state_slot, rec);
+                }
+                Outcome::StackOverflow => return regexp_overflow(),
+                Outcome::NoMatch => break,
+                Outcome::Match => {
+                    let caps = st.captures(re::program(self.heap, r));
+                    let (m0, m1) = caps.get(0).expect("group 0 matched");
+                    if spans {
+                        for g in 0..caps.len() {
+                            let (x, y) =
+                                caps.get(g).map_or((-1, -1), |(x, y)| (x as i32, y as i32));
+                            push(self, &mut len, Value::int(x))?;
+                            push(self, &mut len, Value::int(y))?;
+                        }
+                    } else {
+                        let v = re::substring_value(self.heap, flat, m0, m1)?;
+                        push(self, &mut len, v)?;
+                    }
+                    last = if m1 == m0 {
+                        let view = self.heap.str_view(flat).expect("flat string");
+                        re::advance(view, m1, unicode)
+                    } else {
+                        m1
+                    };
+                }
+            }
+        }
+        re::set_last_index(self.heap, r, Value::int(0))?;
+        let v = if len == 0 {
+            Value::NULL
+        } else {
+            Value::object(a)
+        };
+        self.sp = base;
+        self.push(v);
         self.pc = next;
         Ok(None)
     }

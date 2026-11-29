@@ -1187,6 +1187,14 @@ declare function RegExpSplitRaw(r: Obj, s: Str, lim: f64, state: Value): Obj;
  * template: the result, and lastIndex 0. Suspendable like RegExpExecRaw. @leaf
  */
 declare function RegExpReplaceRaw(r: Obj, s: Str, template: Str, state: Value): Str;
+/**
+ * Every match of a pristine global RegExp from lastIndex 0, then lastIndex 0: without
+ * spans, RegExp.prototype[Symbol.match]'s array of the matched strings (null for none);
+ * with spans, the number of captures m and then per match the start and end of the match
+ * and of each capture (-1 for one that did not participate), or undefined (nothing done)
+ * for a RegExp with named groups. Suspendable like RegExpExecRaw. @leaf
+ */
+declare function RegExpMatchesRaw(r: Obj, s: Str, spans: boolean, state: Value): Value;
 
 // ---- Bulk fast paths (0056, D1561) ------------------------------------------------------
 

@@ -8668,6 +8668,9 @@ function AdvanceAfterEmptyMatch(rx, s, fullUnicode) {
 function RegExpPrototypeMatch(string) {
   const rx = ThisRegExpObject(this);
   const s = ToString(string);
+  if (%IsPristineRegExp(rx) && %RegExpHasFlag(rx, "g")) {
+    return %RegExpMatchesRaw(rx, s, false, undefined);
+  }
   const flags = ToString(%Get(rx, "flags"));
   if (!(%StrIndexOf(flags, "g", 0) >= 0)) {
     return RegExpExec(rx, s);
@@ -8693,7 +8696,7 @@ function RegExpPrototypeMatch(string) {
   }
 }
 
-// builtins/regexp.ts:370 RegExp.prototype[Symbol.matchAll]
+// builtins/regexp.ts:374 RegExp.prototype[Symbol.matchAll]
 function RegExpPrototypeMatchAll(string) {
   const r = ThisRegExpObject(this);
   const s = ToString(string);
@@ -8713,7 +8716,7 @@ function RegExpPrototypeMatchAll(string) {
   return %CreateRegExpStringIterator(matcher, s, global, fullUnicode);
 }
 
-// builtins/regexp.ts:400 %RegExpStringIteratorPrototype%.next
+// builtins/regexp.ts:404 %RegExpStringIteratorPrototype%.next
 function RegExpStringIteratorNext() {
   if (%AsBool(%RegExpStringIteratorSlot(this, 4))) {
     return %CreateIterResultObject(undefined, true);
@@ -8735,12 +8738,12 @@ function RegExpStringIteratorNext() {
   return %CreateIterResultObject(match, false);
 }
 
-// builtins/regexp.ts:426 value %RegExpStringIteratorPrototype%[Symbol.toStringTag]
+// builtins/regexp.ts:430 value %RegExpStringIteratorPrototype%[Symbol.toStringTag]
 function RegExpStringIteratorToStringTag() {
   return "RegExp String Iterator";
 }
 
-// builtins/regexp.ts:434 RegExp.prototype[Symbol.replace]
+// builtins/regexp.ts:438 RegExp.prototype[Symbol.replace]
 function RegExpPrototypeReplace(string, replaceValue) {
   const rx = ThisRegExpObject(this);
   const s = ToString(string);
@@ -8750,8 +8753,14 @@ function RegExpPrototypeReplace(string, replaceValue) {
   if (!functionalReplace) {
     replaceStr = ToString(replaceValue);
   }
-  if (!functionalReplace && %IsPristineRegExp(rx) && %RegExpHasFlag(rx, "g")) {
-    return %RegExpReplaceRaw(rx, s, replaceStr, undefined);
+  if (%IsPristineRegExp(rx) && %RegExpHasFlag(rx, "g")) {
+    if (!functionalReplace) {
+      return %RegExpReplaceRaw(rx, s, replaceStr, undefined);
+    }
+    const spans = %RegExpMatchesRaw(rx, s, true, undefined);
+    if (spans !== undefined) {
+      return ReplaceSpans(%AsObj(spans), s, replaceValue);
+    }
   }
   const flags = ToString(%Get(rx, "flags"));
   const global = (%StrIndexOf(flags, "g", 0) >= 0);
@@ -8829,7 +8838,44 @@ function RegExpPrototypeReplace(string, replaceValue) {
   return accumulatedResult + %StrSubstring(s, nextSourcePosition, lengthS);
 }
 
-// builtins/regexp.ts:527
+// builtins/regexp.ts:540
+function ReplaceSpans(spans, s, replaceValue) {
+  const m = %AsNumber(%Get(spans, 0));
+  const end = LengthOfArrayLike(spans);
+  let acc = "";
+  let nextPos = 0;
+  for (let k = 1; k < end; k += 2 * m + 2) {
+    const position = %AsNumber(%Get(spans, k));
+    const matchEnd = %AsNumber(%Get(spans, k + 1));
+    const matched = %StrSubstring(s, position, matchEnd);
+    let replacement = "";
+    if (m === 0) {
+      replacement = ToString(%Call(replaceValue, undefined, matched, position, s));
+    } else {
+      const args = %ArrayCreate(0);
+      %CreateDataPropertyOrThrow(args, 0, matched);
+      for (let n = 1; n <= m; n++) {
+        const at = %AsNumber(%Get(spans, k + 2 * n));
+        let capture = undefined;
+        if (at >= 0) {
+          capture = %StrSubstring(s, at, %AsNumber(%Get(spans, k + 2 * n + 1)));
+        }
+        %CreateDataPropertyOrThrow(args, n, capture);
+      }
+      %CreateDataPropertyOrThrow(args, m + 1, position);
+      %CreateDataPropertyOrThrow(args, m + 2, s);
+      replacement = ToString(%CallWithArray(replaceValue, undefined, args));
+    }
+    acc += %StrSubstring(s, nextPos, position) + replacement;
+    nextPos = matchEnd;
+  }
+  if (nextPos >= (%StrLength(s))) {
+    return acc;
+  }
+  return acc + %StrSubstring(s, nextPos, (%StrLength(s)));
+}
+
+// builtins/regexp.ts:580
 function GetSubstitution(matched, str, position, captures, m, namedCaptures, template) {
   let i = %StrIndexOf(template, "$", 0);
   if (i < 0) {
@@ -8909,7 +8955,7 @@ function GetSubstitution(matched, str, position, captures, m, namedCaptures, tem
   return result;
 }
 
-// builtins/regexp.ts:619 RegExp.prototype[Symbol.search]
+// builtins/regexp.ts:672 RegExp.prototype[Symbol.search]
 function RegExpPrototypeSearch(string) {
   const rx = ThisRegExpObject(this);
   const s = ToString(string);
@@ -8928,7 +8974,7 @@ function RegExpPrototypeSearch(string) {
   return %Get(%AsObj(result), "index");
 }
 
-// builtins/regexp.ts:641 RegExp.prototype[Symbol.split]
+// builtins/regexp.ts:694 RegExp.prototype[Symbol.split]
 function RegExpPrototypeSplit(string, limit) {
   const rx = ThisRegExpObject(this);
   const s = ToString(string);
@@ -9432,7 +9478,10 @@ function RegExpFromPattern(pattern, flags) {
 // builtins/string-regexp.ts:42 String.prototype.match
 function StringPrototypeMatch(regexp) {
   RequireThisCoercible(this);
-  if (%IsString(this) && %IsPristineRegExp(regexp) && !%RegExpHasFlag(%AsObj(regexp), "g")) {
+  if (%IsString(this) && %IsPristineRegExp(regexp)) {
+    if (%RegExpHasFlag(%AsObj(regexp), "g")) {
+      return %RegExpMatchesRaw(%AsObj(regexp), %AsStr(this), false, undefined);
+    }
     return %RegExpExecOwn(regexp, %AsStr(this), false, undefined);
   }
   if (%IsObject(regexp)) {
@@ -9445,7 +9494,7 @@ function StringPrototypeMatch(regexp) {
   return InvokeSymbol(RegExpFromPattern(regexp, ""), "match", s);
 }
 
-// builtins/string-regexp.ts:63 String.prototype.matchAll
+// builtins/string-regexp.ts:66 String.prototype.matchAll
 function StringPrototypeMatchAll(regexp) {
   RequireThisCoercible(this);
   if (%IsObject(regexp)) {
@@ -9459,7 +9508,7 @@ function StringPrototypeMatchAll(regexp) {
   return InvokeSymbol(RegExpFromPattern(regexp, "g"), "matchAll", s);
 }
 
-// builtins/string-regexp.ts:80 String.prototype.search
+// builtins/string-regexp.ts:83 String.prototype.search
 function StringPrototypeSearch(regexp) {
   RequireThisCoercible(this);
   if (%IsObject(regexp)) {
@@ -9472,7 +9521,7 @@ function StringPrototypeSearch(regexp) {
   return InvokeSymbol(RegExpFromPattern(regexp, ""), "search", s);
 }
 
-// builtins/string-regexp.ts:93
+// builtins/string-regexp.ts:96
 function StringReplacement(functionalReplace, replaceValue, replaceStr, searchString, position, string) {
   if (functionalReplace) {
     return ToString(%Call(replaceValue, undefined, searchString, position, string));
@@ -9480,7 +9529,7 @@ function StringReplacement(functionalReplace, replaceValue, replaceStr, searchSt
   return GetSubstitution(searchString, string, position, %ArrayCreate(0), 0, undefined, replaceStr);
 }
 
-// builtins/string-regexp.ts:112 String.prototype.replace
+// builtins/string-regexp.ts:115 String.prototype.replace
 function StringPrototypeReplace(searchValue, replaceValue) {
   RequireThisCoercible(this);
   if (%IsString(this) && %IsString(replaceValue) && %IsPristineRegExp(searchValue) && %RegExpHasFlag(%AsObj(searchValue), "g")) {
@@ -9508,7 +9557,7 @@ function StringPrototypeReplace(searchValue, replaceValue) {
   return %StrSubstring(string, 0, position) + replacement + %StrSubstring(string, following, (%StrLength(string)));
 }
 
-// builtins/string-regexp.ts:157 String.prototype.replaceAll
+// builtins/string-regexp.ts:160 String.prototype.replaceAll
 function StringPrototypeReplaceAll(searchValue, replaceValue) {
   RequireThisCoercible(this);
   if (%IsObject(searchValue)) {
@@ -9550,7 +9599,7 @@ function StringPrototypeReplaceAll(searchValue, replaceValue) {
   return result;
 }
 
-// builtins/string-regexp.ts:210 String.prototype.split
+// builtins/string-regexp.ts:213 String.prototype.split
 function StringPrototypeSplit(separator, limit) {
   RequireThisCoercible(this);
   if (%IsObject(separator)) {

@@ -327,159 +327,160 @@ result completes it) and JS builtins tagged `@intrinsic`. The id is the immediat
 | 314 | `IsPristineRegExp` | leaf | 1 | Whether v is a RegExp whose protocol lookups (exec, flags and the flag getters, constructor, Symbol.species, Symbol.match, lastIndex) are all original data, so that skipping them is unobservable. |
 | 315 | `RegExpSplitRaw` | leaf | 4 | RegExp.prototype[Symbol.split] of a pristine RegExp on a non-empty string with 0 < lim: the result array. Suspendable like RegExpExecRaw (pass undefined as state). |
 | 316 | `RegExpReplaceRaw` | leaf | 4 | RegExp.prototype[Symbol.replace] of a pristine global RegExp with a string replacement template: the result, and lastIndex 0. Suspendable like RegExpExecRaw. |
-| 317 | `IsDenseArray` | leaf | 1 | Whether v is an Array whose elements 0 .. length-1 are all present in its dense store (no holes): reading them with Get then runs no user code. |
-| 318 | `AllNumbers` | leaf | 1 | Whether every element of a dense array (no holes) is a Number. |
-| 319 | `AllCodePoints` | leaf | 1 | Whether every element of a dense array is an integral Number in [0, 0x10FFFF]. |
-| 320 | `InstallMethod` | leaf | 4 | Defines f as a method of the object at the dotted path `target` (from the global object): writable, configurable, not enumerable, with `name` = key and `length`. The key is a string or a symbol (`[Symbol.iterator]` paths). |
-| 321 | `InstallConstructor` | leaf | 5 | `@constructor`: defines f as the global constructor `key` (writable, configurable, not enumerable) and sets its `name` and `length`; with a parent (a dotted path), f's [[Prototype]] is the parent constructor. Its statics follow, then InstallPrototype. |
-| 322 | `InstallPrototype` | leaf | 3 | The `prototype` of the constructor `key`, installed after its statics (qjs's order): the realm's intrinsic prototype for that name if there is one, else a new object inheriting from the parent's prototype (or Object.prototype). Sets `f.prototype`. |
-| 323 | `InstallPrototypeConstructor` | leaf | 1 | `prototype.constructor` of the constructor `key`, installed among the prototype's methods where qjs's order puts it. |
-| 324 | `InstallAccessor` | leaf | 4 | `@getter`/`@setter`: one half of an accessor (configurable, not enumerable). |
-| 325 | `InstallValue` | leaf | 4 | `@value`: a data property with `attrs` (writable 1, enumerable 2, configurable 4). |
-| 326 | `InstallIntrinsic` | leaf | 2 | Registers f so that privileged code can call it as %name(...). |
-| 327 | `MarkNative` | leaf | 2 | Makes the builtin f native builtin `index` of the generated table: with native builtins on, its calls run the Rust state machine. |
-| 328 | `MarkFast` | leaf | 1 | Gives the builtin f its leaf fast path (`@fast`): with native builtins on, a call first tries the Rust function of the same name in builtins/fast.rs. |
-| 329 | `NsOp` | leaf | 4 | Internal method op (builtins/module.ts ModuleOp) of the module namespace whose proxy target is target, on key: 0 [[Get]] (a symbol key: the target's; ReferenceError in a binding's TDZ), 1 [[GetOwnProperty]] as a descriptor object or undefined, 2 [[DefineOwnProperty]] with descriptor object desc (its own fields), 3 [[OwnPropertyKeys]] as a new array. For import(): 4 the VM's async host function for imports or undefined, 5 the linked module record of key target (an Error if none), 6 the namespace of module record target, 7 the reaction that finishes an import. |
-| 330 | `ArraySpeciesCreate` | builtin (JS) | 2 |  |
-| 331 | `ArrayConstructor` | builtin (JS) | 0 + rest |  |
-| 332 | `ArraySpecies` | builtin (JS) | 0 |  |
-| 333 | `FindViaPredicate` | builtin (JS) | 6 |  |
-| 334 | `EveryOrSome` | builtin (JS) | 4 |  |
-| 335 | `SortList` | builtin (JS) | 2 |  |
-| 336 | `CollectPresent` | builtin (JS) | 3 |  |
-| 337 | `ArraySetLength` | builtin (JS) | 3 |  |
-| 338 | `AsyncGeneratorStep` | builtin (JS) | 3 |  |
-| 339 | `AsyncGeneratorAwaitReturnFulfilled` | builtin (JS) | 1 |  |
-| 340 | `AsyncGeneratorAwaitReturnRejected` | builtin (JS) | 1 |  |
-| 341 | `GetAsyncIterator` | builtin (JS) | 1 |  |
-| 342 | `AsyncIteratorReturnMethod` | builtin (JS) | 1 |  |
-| 343 | `AsyncIteratorCloseThrow` | builtin (JS) | 1 |  |
-| 344 | `AsyncFromSyncIteratorUnwrap` | builtin (JS) | 1 |  |
-| 345 | `AsyncFromSyncIteratorCloseThrow` | builtin (JS) | 1 |  |
-| 346 | `ToBigInt` | builtin (JS) | 1 |  |
-| 347 | `GetSite` | builtin (JS) | 2 |  |
-| 348 | `ToPrimitive` | builtin (JS) | 2 |  |
-| 349 | `ToNumber` | builtin (JS) | 1 |  |
-| 350 | `ToString` | builtin (JS) | 1 |  |
-| 351 | `LengthOfArrayLike` | builtin (JS) | 1 |  |
-| 352 | `ToPropertyKey` | builtin (JS) | 1 |  |
-| 353 | `GetPrototypeFromConstructorSlow` | builtin (JS) | 2 |  |
-| 354 | `ToNumeric` | builtin (JS) | 1 |  |
-| 355 | `DatePrototypeValueOf` | builtin (JS) | 0 |  |
-| 356 | `DatePrototypeToISOString` | builtin (JS) | 0 |  |
-| 357 | `DatePrototypeToJSON` | builtin (JS) | 1 |  |
-| 358 | `DatePrototypeToPrimitive` | builtin (JS) | 1 |  |
-| 359 | `DecoratorStart` | builtin (JS) | 2 |  |
-| 360 | `ApplyDecorators` | builtin (JS) | 6 |  |
-| 361 | `DecoratorRunInits` | builtin (JS) | 3 |  |
-| 362 | `DecoratorRunExtras` | builtin (JS) | 3 |  |
-| 363 | `DecoratorAddInitializer` | builtin (JS) | 1 |  |
-| 364 | `DecoratorAccessGet` | builtin (JS) | 1 |  |
-| 365 | `DecoratorAccessSet` | builtin (JS) | 2 |  |
-| 366 | `DecoratorAccessHas` | builtin (JS) | 1 |  |
-| 367 | `AsyncDisposeFulfilled` | builtin (JS) | 1 |  |
-| 368 | `AsyncDisposeRejected` | builtin (JS) | 1 |  |
-| 369 | `UsingCreate` | builtin (JS) | 0 |  |
-| 370 | `UsingAdd` | builtin (JS) | 2 |  |
-| 371 | `AwaitUsingAdd` | builtin (JS) | 2 |  |
-| 372 | `UsingDisposeError` | builtin (JS) | 2 |  |
-| 373 | `UsingDispose` | builtin (JS) | 1 |  |
-| 374 | `UsingDisposeStep` | builtin (JS) | 1 |  |
-| 375 | `UsingAwaitValue` | builtin (JS) | 1 |  |
-| 376 | `CallPrepareStackTrace` | builtin (JS) | 4 |  |
-| 377 | `ThrowWithStack` | builtin (JS) | 1 |  |
-| 378 | `MicrotaskJob` | builtin (JS) | 1 |  |
-| 379 | `FromAsyncFulfilled` | builtin (JS) | 1 |  |
-| 380 | `FromAsyncRejected` | builtin (JS) | 1 |  |
-| 381 | `InstanceofOperator` | builtin (JS) | 2 |  |
-| 382 | `ClassHeritage` | builtin (JS) | 1 |  |
-| 383 | `ThrowTypeError` | builtin (JS) | 1 |  |
-| 384 | `FunctionPrototypeBehavior` | builtin (JS) | 0 |  |
-| 385 | `AsyncAwait` | builtin (JS) | 2 |  |
-| 386 | `AsyncFunctionReturn` | builtin (JS) | 2 |  |
-| 387 | `GeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
-| 388 | `AsyncGeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
-| 389 | `AsyncFunctionConstructor` | builtin (JS) | 0 + rest |  |
-| 390 | `DynamicImport` | builtin (JS) | 2 |  |
-| 391 | `GetIterator` | builtin (JS) | 1 |  |
-| 392 | `IteratorClose` | builtin (JS) | 1 |  |
-| 393 | `IteratorCloseThrow` | builtin (JS) | 1 |  |
-| 394 | `IteratorRest` | builtin (JS) | 2 |  |
-| 395 | `ArrayPrototypeValues` | builtin (JS) | 0 |  |
-| 396 | `ArrayIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 397 | `StringPrototypeIterator` | builtin (JS) | 0 |  |
-| 398 | `StringIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 399 | `SerializeJSONProperty` | builtin (JS) | 7 |  |
-| 400 | `JSONStackIncludes` | builtin (JS) | 2 |  |
-| 401 | `JSONJoin` | builtin (JS) | 7 |  |
-| 402 | `SerializeJSONObject` | builtin (JS) | 6 |  |
-| 403 | `SerializeJSONArray` | builtin (JS) | 6 |  |
-| 404 | `AddEntriesFromIterable` | builtin (JS) | 3 |  |
-| 405 | `MapPrototypeSet` | builtin (JS) | 2 |  |
-| 406 | `MapIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 407 | `ModuleOp` | builtin (JS) | 3 |  |
-| 408 | `ResolvePromise` | builtin (JS) | 2 |  |
-| 409 | `PromiseResolveFunction` | builtin (JS) | 1 |  |
-| 410 | `PromiseRejectFunction` | builtin (JS) | 1 |  |
-| 411 | `GetCapabilitiesExecutor` | builtin (JS) | 2 |  |
-| 412 | `PromiseReactionJob` | builtin (JS) | 4 |  |
-| 413 | `PromiseResolveThenableJob` | builtin (JS) | 3 |  |
-| 414 | `PromiseConstructor` | builtin (JS) | 1 |  |
-| 415 | `PromiseSpecies` | builtin (JS) | 0 |  |
-| 416 | `PromiseStaticResolve` | builtin (JS) | 1 |  |
-| 417 | `PromiseAllResolveElement` | builtin (JS) | 1 |  |
-| 418 | `PromiseAllSettledResolveElement` | builtin (JS) | 1 |  |
-| 419 | `PromiseAllSettledRejectElement` | builtin (JS) | 1 |  |
-| 420 | `PromiseAnyRejectElement` | builtin (JS) | 1 |  |
-| 421 | `PromisePrototypeThen` | builtin (JS) | 2 |  |
-| 422 | `PromiseThenFinally` | builtin (JS) | 1 |  |
-| 423 | `PromiseCatchFinally` | builtin (JS) | 1 |  |
-| 424 | `PromiseValueThunk` | builtin (JS) | 0 |  |
-| 425 | `PromiseThrower` | builtin (JS) | 0 |  |
-| 426 | `HostCallSettle` | builtin (JS) | 3 |  |
-| 427 | `ProxyRevokeFunction` | builtin (JS) | 0 |  |
-| 428 | `ProxyGetPrototypeOf` | builtin (JS) | 1 |  |
-| 429 | `ProxySetPrototypeOf` | builtin (JS) | 2 |  |
-| 430 | `ProxyIsExtensible` | builtin (JS) | 1 |  |
-| 431 | `ProxyPreventExtensions` | builtin (JS) | 1 |  |
-| 432 | `ProxyGetOwnPropertyDescriptorObject` | builtin (JS) | 2 |  |
-| 433 | `ProxyHasOwnProperty` | builtin (JS) | 2 |  |
-| 434 | `ProxyOwnPropertyAttributes` | builtin (JS) | 2 |  |
-| 435 | `ProxyDefineOwnPropertyFromRecord` | builtin (JS) | 3 |  |
-| 436 | `ProxyDefineDataPropertyOrThrow` | builtin (JS) | 4 |  |
-| 437 | `ProxyCreateDataProperty` | builtin (JS) | 3 |  |
-| 438 | `ProxyCreateDataPropertyOrThrow` | builtin (JS) | 3 |  |
-| 439 | `ProxyHas` | builtin (JS) | 2 |  |
-| 440 | `ProxyGet` | builtin (JS) | 3 |  |
-| 441 | `ProxySet` | builtin (JS) | 4 |  |
-| 442 | `ProxySetOrThrow` | builtin (JS) | 4 |  |
-| 443 | `ProxySetOnReceiver` | builtin (JS) | 3 |  |
-| 444 | `ProxyDeleteProperty` | builtin (JS) | 2 |  |
-| 445 | `ProxyDeletePropertyOrThrow` | builtin (JS) | 2 |  |
-| 446 | `ProxyOwnPropertyKeys` | builtin (JS) | 2 |  |
-| 447 | `ProxyCall` | builtin (JS) | 3 |  |
-| 448 | `ProxyConstruct` | builtin (JS) | 3 |  |
-| 449 | `OrdinaryConstructSlow` | builtin (JS) | 3 |  |
-| 450 | `ProxySetIntegrityLevel` | builtin (JS) | 2 |  |
-| 451 | `ProxyTestIntegrityLevel` | builtin (JS) | 2 |  |
-| 452 | `ForInStep` | builtin (JS) | 1 |  |
-| 453 | `RegExpSpecies` | builtin (JS) | 0 |  |
-| 454 | `RegExpPrototypeHasIndices` | builtin (JS) | 0 |  |
-| 455 | `RegExpPrototypeGlobal` | builtin (JS) | 0 |  |
-| 456 | `RegExpPrototypeIgnoreCase` | builtin (JS) | 0 |  |
-| 457 | `RegExpPrototypeMultiline` | builtin (JS) | 0 |  |
-| 458 | `RegExpPrototypeDotAll` | builtin (JS) | 0 |  |
-| 459 | `RegExpPrototypeUnicode` | builtin (JS) | 0 |  |
-| 460 | `RegExpPrototypeUnicodeSets` | builtin (JS) | 0 |  |
-| 461 | `RegExpPrototypeSticky` | builtin (JS) | 0 |  |
-| 462 | `RegExpPrototypeFlags` | builtin (JS) | 0 |  |
-| 463 | `RegExpPrototypeExec` | builtin (JS) | 1 |  |
-| 464 | `RegExpPrototypeMatch` | builtin (JS) | 1 |  |
-| 465 | `SetPrototypeAdd` | builtin (JS) | 1 |  |
-| 466 | `SetIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 467 | `ArraySpread` | builtin (JS) | 2 |  |
-| 468 | `CopyDataProperties` | builtin (JS) | 2 |  |
-| 469 | `CopyDataPropertiesExcluding` | builtin (JS) | 2 |  |
-| 470 | `TypedArraySetElementSlow` | builtin (JS) | 3 |  |
-| 471 | `FinalizationRegistryCleanupJob` | builtin (JS) | 1 |  |
+| 317 | `RegExpMatchesRaw` | leaf | 4 | Every match of a pristine global RegExp from lastIndex 0, then lastIndex 0: without spans, RegExp.prototype[Symbol.match]'s array of the matched strings (null for none); with spans, the number of captures m and then per match the start and end of the match and of each capture (-1 for one that did not participate), or undefined (nothing done) for a RegExp with named groups. Suspendable like RegExpExecRaw. |
+| 318 | `IsDenseArray` | leaf | 1 | Whether v is an Array whose elements 0 .. length-1 are all present in its dense store (no holes): reading them with Get then runs no user code. |
+| 319 | `AllNumbers` | leaf | 1 | Whether every element of a dense array (no holes) is a Number. |
+| 320 | `AllCodePoints` | leaf | 1 | Whether every element of a dense array is an integral Number in [0, 0x10FFFF]. |
+| 321 | `InstallMethod` | leaf | 4 | Defines f as a method of the object at the dotted path `target` (from the global object): writable, configurable, not enumerable, with `name` = key and `length`. The key is a string or a symbol (`[Symbol.iterator]` paths). |
+| 322 | `InstallConstructor` | leaf | 5 | `@constructor`: defines f as the global constructor `key` (writable, configurable, not enumerable) and sets its `name` and `length`; with a parent (a dotted path), f's [[Prototype]] is the parent constructor. Its statics follow, then InstallPrototype. |
+| 323 | `InstallPrototype` | leaf | 3 | The `prototype` of the constructor `key`, installed after its statics (qjs's order): the realm's intrinsic prototype for that name if there is one, else a new object inheriting from the parent's prototype (or Object.prototype). Sets `f.prototype`. |
+| 324 | `InstallPrototypeConstructor` | leaf | 1 | `prototype.constructor` of the constructor `key`, installed among the prototype's methods where qjs's order puts it. |
+| 325 | `InstallAccessor` | leaf | 4 | `@getter`/`@setter`: one half of an accessor (configurable, not enumerable). |
+| 326 | `InstallValue` | leaf | 4 | `@value`: a data property with `attrs` (writable 1, enumerable 2, configurable 4). |
+| 327 | `InstallIntrinsic` | leaf | 2 | Registers f so that privileged code can call it as %name(...). |
+| 328 | `MarkNative` | leaf | 2 | Makes the builtin f native builtin `index` of the generated table: with native builtins on, its calls run the Rust state machine. |
+| 329 | `MarkFast` | leaf | 1 | Gives the builtin f its leaf fast path (`@fast`): with native builtins on, a call first tries the Rust function of the same name in builtins/fast.rs. |
+| 330 | `NsOp` | leaf | 4 | Internal method op (builtins/module.ts ModuleOp) of the module namespace whose proxy target is target, on key: 0 [[Get]] (a symbol key: the target's; ReferenceError in a binding's TDZ), 1 [[GetOwnProperty]] as a descriptor object or undefined, 2 [[DefineOwnProperty]] with descriptor object desc (its own fields), 3 [[OwnPropertyKeys]] as a new array. For import(): 4 the VM's async host function for imports or undefined, 5 the linked module record of key target (an Error if none), 6 the namespace of module record target, 7 the reaction that finishes an import. |
+| 331 | `ArraySpeciesCreate` | builtin (JS) | 2 |  |
+| 332 | `ArrayConstructor` | builtin (JS) | 0 + rest |  |
+| 333 | `ArraySpecies` | builtin (JS) | 0 |  |
+| 334 | `FindViaPredicate` | builtin (JS) | 6 |  |
+| 335 | `EveryOrSome` | builtin (JS) | 4 |  |
+| 336 | `SortList` | builtin (JS) | 2 |  |
+| 337 | `CollectPresent` | builtin (JS) | 3 |  |
+| 338 | `ArraySetLength` | builtin (JS) | 3 |  |
+| 339 | `AsyncGeneratorStep` | builtin (JS) | 3 |  |
+| 340 | `AsyncGeneratorAwaitReturnFulfilled` | builtin (JS) | 1 |  |
+| 341 | `AsyncGeneratorAwaitReturnRejected` | builtin (JS) | 1 |  |
+| 342 | `GetAsyncIterator` | builtin (JS) | 1 |  |
+| 343 | `AsyncIteratorReturnMethod` | builtin (JS) | 1 |  |
+| 344 | `AsyncIteratorCloseThrow` | builtin (JS) | 1 |  |
+| 345 | `AsyncFromSyncIteratorUnwrap` | builtin (JS) | 1 |  |
+| 346 | `AsyncFromSyncIteratorCloseThrow` | builtin (JS) | 1 |  |
+| 347 | `ToBigInt` | builtin (JS) | 1 |  |
+| 348 | `GetSite` | builtin (JS) | 2 |  |
+| 349 | `ToPrimitive` | builtin (JS) | 2 |  |
+| 350 | `ToNumber` | builtin (JS) | 1 |  |
+| 351 | `ToString` | builtin (JS) | 1 |  |
+| 352 | `LengthOfArrayLike` | builtin (JS) | 1 |  |
+| 353 | `ToPropertyKey` | builtin (JS) | 1 |  |
+| 354 | `GetPrototypeFromConstructorSlow` | builtin (JS) | 2 |  |
+| 355 | `ToNumeric` | builtin (JS) | 1 |  |
+| 356 | `DatePrototypeValueOf` | builtin (JS) | 0 |  |
+| 357 | `DatePrototypeToISOString` | builtin (JS) | 0 |  |
+| 358 | `DatePrototypeToJSON` | builtin (JS) | 1 |  |
+| 359 | `DatePrototypeToPrimitive` | builtin (JS) | 1 |  |
+| 360 | `DecoratorStart` | builtin (JS) | 2 |  |
+| 361 | `ApplyDecorators` | builtin (JS) | 6 |  |
+| 362 | `DecoratorRunInits` | builtin (JS) | 3 |  |
+| 363 | `DecoratorRunExtras` | builtin (JS) | 3 |  |
+| 364 | `DecoratorAddInitializer` | builtin (JS) | 1 |  |
+| 365 | `DecoratorAccessGet` | builtin (JS) | 1 |  |
+| 366 | `DecoratorAccessSet` | builtin (JS) | 2 |  |
+| 367 | `DecoratorAccessHas` | builtin (JS) | 1 |  |
+| 368 | `AsyncDisposeFulfilled` | builtin (JS) | 1 |  |
+| 369 | `AsyncDisposeRejected` | builtin (JS) | 1 |  |
+| 370 | `UsingCreate` | builtin (JS) | 0 |  |
+| 371 | `UsingAdd` | builtin (JS) | 2 |  |
+| 372 | `AwaitUsingAdd` | builtin (JS) | 2 |  |
+| 373 | `UsingDisposeError` | builtin (JS) | 2 |  |
+| 374 | `UsingDispose` | builtin (JS) | 1 |  |
+| 375 | `UsingDisposeStep` | builtin (JS) | 1 |  |
+| 376 | `UsingAwaitValue` | builtin (JS) | 1 |  |
+| 377 | `CallPrepareStackTrace` | builtin (JS) | 4 |  |
+| 378 | `ThrowWithStack` | builtin (JS) | 1 |  |
+| 379 | `MicrotaskJob` | builtin (JS) | 1 |  |
+| 380 | `FromAsyncFulfilled` | builtin (JS) | 1 |  |
+| 381 | `FromAsyncRejected` | builtin (JS) | 1 |  |
+| 382 | `InstanceofOperator` | builtin (JS) | 2 |  |
+| 383 | `ClassHeritage` | builtin (JS) | 1 |  |
+| 384 | `ThrowTypeError` | builtin (JS) | 1 |  |
+| 385 | `FunctionPrototypeBehavior` | builtin (JS) | 0 |  |
+| 386 | `AsyncAwait` | builtin (JS) | 2 |  |
+| 387 | `AsyncFunctionReturn` | builtin (JS) | 2 |  |
+| 388 | `GeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
+| 389 | `AsyncGeneratorFunctionConstructor` | builtin (JS) | 0 + rest |  |
+| 390 | `AsyncFunctionConstructor` | builtin (JS) | 0 + rest |  |
+| 391 | `DynamicImport` | builtin (JS) | 2 |  |
+| 392 | `GetIterator` | builtin (JS) | 1 |  |
+| 393 | `IteratorClose` | builtin (JS) | 1 |  |
+| 394 | `IteratorCloseThrow` | builtin (JS) | 1 |  |
+| 395 | `IteratorRest` | builtin (JS) | 2 |  |
+| 396 | `ArrayPrototypeValues` | builtin (JS) | 0 |  |
+| 397 | `ArrayIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 398 | `StringPrototypeIterator` | builtin (JS) | 0 |  |
+| 399 | `StringIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 400 | `SerializeJSONProperty` | builtin (JS) | 7 |  |
+| 401 | `JSONStackIncludes` | builtin (JS) | 2 |  |
+| 402 | `JSONJoin` | builtin (JS) | 7 |  |
+| 403 | `SerializeJSONObject` | builtin (JS) | 6 |  |
+| 404 | `SerializeJSONArray` | builtin (JS) | 6 |  |
+| 405 | `AddEntriesFromIterable` | builtin (JS) | 3 |  |
+| 406 | `MapPrototypeSet` | builtin (JS) | 2 |  |
+| 407 | `MapIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 408 | `ModuleOp` | builtin (JS) | 3 |  |
+| 409 | `ResolvePromise` | builtin (JS) | 2 |  |
+| 410 | `PromiseResolveFunction` | builtin (JS) | 1 |  |
+| 411 | `PromiseRejectFunction` | builtin (JS) | 1 |  |
+| 412 | `GetCapabilitiesExecutor` | builtin (JS) | 2 |  |
+| 413 | `PromiseReactionJob` | builtin (JS) | 4 |  |
+| 414 | `PromiseResolveThenableJob` | builtin (JS) | 3 |  |
+| 415 | `PromiseConstructor` | builtin (JS) | 1 |  |
+| 416 | `PromiseSpecies` | builtin (JS) | 0 |  |
+| 417 | `PromiseStaticResolve` | builtin (JS) | 1 |  |
+| 418 | `PromiseAllResolveElement` | builtin (JS) | 1 |  |
+| 419 | `PromiseAllSettledResolveElement` | builtin (JS) | 1 |  |
+| 420 | `PromiseAllSettledRejectElement` | builtin (JS) | 1 |  |
+| 421 | `PromiseAnyRejectElement` | builtin (JS) | 1 |  |
+| 422 | `PromisePrototypeThen` | builtin (JS) | 2 |  |
+| 423 | `PromiseThenFinally` | builtin (JS) | 1 |  |
+| 424 | `PromiseCatchFinally` | builtin (JS) | 1 |  |
+| 425 | `PromiseValueThunk` | builtin (JS) | 0 |  |
+| 426 | `PromiseThrower` | builtin (JS) | 0 |  |
+| 427 | `HostCallSettle` | builtin (JS) | 3 |  |
+| 428 | `ProxyRevokeFunction` | builtin (JS) | 0 |  |
+| 429 | `ProxyGetPrototypeOf` | builtin (JS) | 1 |  |
+| 430 | `ProxySetPrototypeOf` | builtin (JS) | 2 |  |
+| 431 | `ProxyIsExtensible` | builtin (JS) | 1 |  |
+| 432 | `ProxyPreventExtensions` | builtin (JS) | 1 |  |
+| 433 | `ProxyGetOwnPropertyDescriptorObject` | builtin (JS) | 2 |  |
+| 434 | `ProxyHasOwnProperty` | builtin (JS) | 2 |  |
+| 435 | `ProxyOwnPropertyAttributes` | builtin (JS) | 2 |  |
+| 436 | `ProxyDefineOwnPropertyFromRecord` | builtin (JS) | 3 |  |
+| 437 | `ProxyDefineDataPropertyOrThrow` | builtin (JS) | 4 |  |
+| 438 | `ProxyCreateDataProperty` | builtin (JS) | 3 |  |
+| 439 | `ProxyCreateDataPropertyOrThrow` | builtin (JS) | 3 |  |
+| 440 | `ProxyHas` | builtin (JS) | 2 |  |
+| 441 | `ProxyGet` | builtin (JS) | 3 |  |
+| 442 | `ProxySet` | builtin (JS) | 4 |  |
+| 443 | `ProxySetOrThrow` | builtin (JS) | 4 |  |
+| 444 | `ProxySetOnReceiver` | builtin (JS) | 3 |  |
+| 445 | `ProxyDeleteProperty` | builtin (JS) | 2 |  |
+| 446 | `ProxyDeletePropertyOrThrow` | builtin (JS) | 2 |  |
+| 447 | `ProxyOwnPropertyKeys` | builtin (JS) | 2 |  |
+| 448 | `ProxyCall` | builtin (JS) | 3 |  |
+| 449 | `ProxyConstruct` | builtin (JS) | 3 |  |
+| 450 | `OrdinaryConstructSlow` | builtin (JS) | 3 |  |
+| 451 | `ProxySetIntegrityLevel` | builtin (JS) | 2 |  |
+| 452 | `ProxyTestIntegrityLevel` | builtin (JS) | 2 |  |
+| 453 | `ForInStep` | builtin (JS) | 1 |  |
+| 454 | `RegExpSpecies` | builtin (JS) | 0 |  |
+| 455 | `RegExpPrototypeHasIndices` | builtin (JS) | 0 |  |
+| 456 | `RegExpPrototypeGlobal` | builtin (JS) | 0 |  |
+| 457 | `RegExpPrototypeIgnoreCase` | builtin (JS) | 0 |  |
+| 458 | `RegExpPrototypeMultiline` | builtin (JS) | 0 |  |
+| 459 | `RegExpPrototypeDotAll` | builtin (JS) | 0 |  |
+| 460 | `RegExpPrototypeUnicode` | builtin (JS) | 0 |  |
+| 461 | `RegExpPrototypeUnicodeSets` | builtin (JS) | 0 |  |
+| 462 | `RegExpPrototypeSticky` | builtin (JS) | 0 |  |
+| 463 | `RegExpPrototypeFlags` | builtin (JS) | 0 |  |
+| 464 | `RegExpPrototypeExec` | builtin (JS) | 1 |  |
+| 465 | `RegExpPrototypeMatch` | builtin (JS) | 1 |  |
+| 466 | `SetPrototypeAdd` | builtin (JS) | 1 |  |
+| 467 | `SetIteratorPrototypeNext` | builtin (JS) | 0 |  |
+| 468 | `ArraySpread` | builtin (JS) | 2 |  |
+| 469 | `CopyDataProperties` | builtin (JS) | 2 |  |
+| 470 | `CopyDataPropertiesExcluding` | builtin (JS) | 2 |  |
+| 471 | `TypedArraySetElementSlow` | builtin (JS) | 3 |  |
+| 472 | `FinalizationRegistryCleanupJob` | builtin (JS) | 1 |  |
 <!-- /gen -->

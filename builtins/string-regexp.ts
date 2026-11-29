@@ -41,9 +41,12 @@ function RegExpFromPattern(pattern: Value, flags: Str): Obj {
  */
 function StringPrototypeMatch(this: Value, regexp: Value): Value {
   RequireThisCoercible(this);
-  // A string and a pristine non-global RegExp: @@match and what it reads are the
-  // originals, so it is RegExpExec (D3460).
-  if (IsString(this) && IsPristineRegExp(regexp) && !RegExpHasFlag(AsObj(regexp), "g")) {
+  // A string and a pristine RegExp: @@match and what it reads are the originals, so it
+  // is RegExpExec (D3460), or every match in the leaf (global, 0326).
+  if (IsString(this) && IsPristineRegExp(regexp)) {
+    if (RegExpHasFlag(AsObj(regexp), "g")) {
+      return RegExpMatchesRaw(AsObj(regexp), AsStr(this), false, undefined);
+    }
     return RegExpExecOwn(regexp, AsStr(this), false, undefined);
   }
   if (IsObject(regexp)) {

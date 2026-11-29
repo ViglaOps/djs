@@ -367,6 +367,7 @@ pub const INTRINSICS: &[IntrinsicInfo] = &[
     i("IsPristineRegExp", L, 1, false),
     i("RegExpSplitRaw", L, 4, false),
     i("RegExpReplaceRaw", L, 4, false),
+    i("RegExpMatchesRaw", L, 4, false),
     i("IsDenseArray", L, 1, false),
     i("AllNumbers", L, 1, false),
     i("AllCodePoints", L, 1, false),

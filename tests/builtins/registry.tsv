@@ -1448,3 +1448,5 @@ value	performance.now
 value	get performance.timeOrigin
 intrinsic	PerformanceNow
 intrinsic	PerformanceTimeOrigin
+value	%prelude:ReplaceSpans%
+intrinsic	RegExpMatchesRaw
