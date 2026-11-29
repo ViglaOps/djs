@@ -673,9 +673,11 @@ impl Exec<'_> {
 
     /// `%RegExpReplaceRaw(r, s, template, state)`: RegExp.prototype[@@replace] for a
     /// pristine global RegExp and a string replacement (D1503): every match from
-    /// lastIndex 0, GetSubstitution in Rust, lastIndex 0 at the end. Suspendable: the
-    /// output so far (as a string), the next source position, lastIndex and the matcher
-    /// state are kept in the state slot.
+    /// lastIndex 0, GetSubstitution in Rust, lastIndex 0 at the end. The output goes into
+    /// the heap in pieces of [`REPLACE_SPILL`] units, at points set by its length alone
+    /// (0326): a slice's end changes nothing in the heap, and a resume copies back at
+    /// most a piece. Suspendable: the output moved so far, the units not yet moved, the
+    /// next source position, lastIndex and the matcher state are kept in the state slot.
     fn regexp_replace_raw(&mut self, id: u16, base: u32, next: u32) -> Step {
         let state_slot = base + 3;
         let (Some(r), Some(s), Some(t)) = (
@@ -694,83 +696,103 @@ impl Exec<'_> {
             && template.iter().all(|&u| u <= 0xFF);
         let state = self.get(state_slot);
         let mut st = ExecState::new();
-        let (acc, mut next_pos, mut last, mut resume) = match state.as_internal() {
+        let (mut done, pending, mut next_pos, mut last, mut resume) = match state.as_internal() {
             Some(_) => (
-                self.progress(state, 0)
+                self.progress(state, 0).as_string(),
+                self.progress(state, 1)
                     .as_string()
                     .map(|a| self.heap.str_to_utf16(a))
                     .transpose()?
                     .unwrap_or_default(),
-                self.progress(state, 1).as_int().unwrap_or(0) as usize,
                 self.progress(state, 2).as_int().unwrap_or(0) as usize,
-                self.load_exec_state(self.progress(state, 3), &mut st),
+                self.progress(state, 3).as_int().unwrap_or(0) as usize,
+                self.load_exec_state(self.progress(state, 4), &mut st),
             ),
-            None => (alloc::vec::Vec::new(), 0, 0, false),
+            None => (None, alloc::vec::Vec::new(), 0, 0, false),
         };
-        self.release_progress(state_slot, self.progress(state, 3));
-        // Room for an output as long as the input: most replacements are about as long
-        // as what they replace.
-        let mut out = if narrow {
-            let mut v = crate::buf::vec_with_capacity(size.max(acc.len()));
-            v.extend(acc.iter().map(|&u| u as u8));
-            re::Units::Narrow(v)
-        } else {
-            let mut v = crate::buf::vec_with_capacity(size.max(acc.len()));
-            v.extend_from_slice(&acc);
-            re::Units::Wide(v)
-        };
-        // Every match in one borrow of the program and the string: nothing in the loop
-        // allocates on the heap.
-        self.fuel -= self.heap.take_work();
-        let budget = (self.fuel - self.hot_bias).max(1);
-        let mut fuel = budget;
-        // The result is made in the heap: past its room, out of memory (0322).
-        let room = self.heap.room();
-        let outcome = {
-            let prog = re::program(self.heap, r);
-            let view = self.heap.str_view(flat).expect("flat string");
-            let input = re::input(view);
-            let unicode = prog.flags().unicode_mode();
-            let sticky = prog.flags().contains(Flags::STICKY);
-            let limits = ExecLimits::default();
-            loop {
-                if last > size {
-                    break Outcome::NoMatch;
-                }
-                let o = if core::mem::take(&mut resume) {
-                    crate::regexp::resume_in(prog, input, &mut fuel, limits, &mut st)
-                } else {
-                    crate::regexp::exec_in(prog, input, last, sticky, &mut fuel, limits, &mut st)
-                };
-                if o != Outcome::Match {
-                    break o;
-                }
-                let caps = st.captures(prog);
-                let (m0, m1) = caps.get(0).expect("group 0 matched");
-                out.range(view, next_pos, m0);
-                re::substitute(&mut out, &template, view, caps, prog);
-                if out.len() > room {
-                    return Err(crate::heap::HeapError::OutOfMemory.into());
-                }
-                next_pos = m1;
-                last = if m1 == m0 {
-                    re::advance(view, m1, unicode)
-                } else {
-                    m1
-                };
+        self.release_progress(state_slot, self.progress(state, 4));
+        let empty = |n: usize| {
+            if narrow {
+                re::Units::Narrow(crate::buf::vec_with_capacity(n))
+            } else {
+                re::Units::Wide(crate::buf::vec_with_capacity(n))
             }
         };
-        // A backreference can overdraw (D1711), as in `run_matcher`.
-        self.fuel -= budget - fuel;
+        let mut out = empty(REPLACE_SPILL.min(size) + pending.len());
+        for &u in &pending {
+            out.push(u);
+        }
+        let outcome = loop {
+            // Matches until the output is a piece long, the fuel runs out or there are
+            // no more: one borrow of the program and the string, no heap allocation.
+            self.fuel -= self.heap.take_work();
+            let budget = (self.fuel - self.hot_bias).max(1);
+            let mut fuel = budget;
+            // The result is made in the heap: past its room, out of memory (0322).
+            let room = self.heap.room();
+            let o = {
+                let prog = re::program(self.heap, r);
+                let view = self.heap.str_view(flat).expect("flat string");
+                let input = re::input(view);
+                let unicode = prog.flags().unicode_mode();
+                let sticky = prog.flags().contains(Flags::STICKY);
+                let limits = ExecLimits::default();
+                loop {
+                    if last > size {
+                        break Outcome::NoMatch;
+                    }
+                    let o = if core::mem::take(&mut resume) {
+                        crate::regexp::resume_in(prog, input, &mut fuel, limits, &mut st)
+                    } else {
+                        crate::regexp::exec_in(
+                            prog, input, last, sticky, &mut fuel, limits, &mut st,
+                        )
+                    };
+                    if o != Outcome::Match {
+                        break o;
+                    }
+                    let caps = st.captures(prog);
+                    let (m0, m1) = caps.get(0).expect("group 0 matched");
+                    out.range(view, next_pos, m0);
+                    re::substitute(&mut out, &template, view, caps, prog);
+                    if out.len() > room {
+                        return Err(crate::heap::HeapError::OutOfMemory.into());
+                    }
+                    next_pos = m1;
+                    last = if m1 == m0 {
+                        re::advance(view, m1, unicode)
+                    } else {
+                        m1
+                    };
+                    if out.len() >= REPLACE_SPILL {
+                        // (`Match`: a piece to move, then on.)
+                        break Outcome::Match;
+                    }
+                }
+            };
+            // A backreference can overdraw (D1711), as in `run_matcher`.
+            self.fuel -= budget - fuel;
+            if o != Outcome::Match {
+                break o;
+            }
+            let piece =
+                core::mem::replace(&mut out, empty(REPLACE_SPILL)).into_string(self.heap)?;
+            self.fuel -= length_fuel(self.heap.str_len(piece));
+            done = Some(match done {
+                Some(d) => self.heap.concat(d, piece)?,
+                None => piece,
+            });
+        };
         match outcome {
             Outcome::OutOfFuel => {
                 let rec = self.unbudgeted(|ex| {
                     let saved = ex.save_exec_state(&st)?;
                     // A fresh cell (never a shared one-character string): it is freed
                     // with the record.
-                    let acc = ex.heap.alloc_utf16(&out.to_utf16())?;
+                    let pending = ex.heap.alloc_utf16(&out.to_utf16())?;
                     ex.save_progress(&[
-                        Value::string(acc),
+                        done.map_or(Value::UNDEFINED, Value::string),
+                        Value::string(pending),
                         Value::int(next_pos as i32),
                         Value::int(last as i32),
                         saved,
@@ -787,13 +809,20 @@ impl Exec<'_> {
         }
         re::set_last_index(self.heap, r, Value::int(0))?;
         self.fuel -= length_fuel(out.len() as u32);
-        let result = out.into_string(self.heap)?;
+        let tail = out.into_string(self.heap)?;
+        let result = match done {
+            Some(d) => self.heap.concat(d, tail)?,
+            None => tail,
+        };
         self.sp = base;
         self.push(Value::string(result));
         self.pc = next;
         Ok(None)
     }
 }
+
+/// The output units `%RegExpReplaceRaw` gathers before it moves them into the heap.
+const REPLACE_SPILL: usize = 4096;
 
 fn regexp_overflow<T>() -> Result<T, Fault> {
     Err(Fault::error(
