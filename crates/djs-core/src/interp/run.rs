@@ -1307,7 +1307,18 @@ impl<'h> Exec<'h> {
             state::set_state(self.heap, RunState::Running);
             let exc = state::pending_throw(self.heap);
             state::set_pending_throw(self.heap, Value::UNDEFINED);
-            if let Some(st) = self.throw_value(exc, self.call_site_key(self.pc)) {
+            let key = self.call_site_key(self.pc);
+            // An Error the host made for a sync call's failure has no stack yet: it gets
+            // the call site's, as the Error constructor records it, so the script and the
+            // host see the line that failed (D3960). (An async call's rejection does not
+            // come through here and stays without one.)
+            if let Some(o) = exc.as_object()
+                && self.is_class(o, ObjectClass::Error)
+                && realm::error_stack_raw(self.heap, exc).is_undefined()
+            {
+                let _ = self.set_stack(exc, key);
+            }
+            if let Some(st) = self.throw_finishing_stack(exc, key) {
                 return st;
             }
         }

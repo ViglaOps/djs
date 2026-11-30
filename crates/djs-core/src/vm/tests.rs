@@ -1022,6 +1022,125 @@ fn iterator_helpers_follow_the_spec_where_qjs_differs() {
     assert_eq!(out.log, ["next,empty iterator", "0 next,next"]);
 }
 
+/// Runs `src` with a sync host function `fail(kind)` that throws an Error the host made
+/// (`Vm::new_error`, no stack), `fail('str')` a string; `console.log` as in `finish`.
+/// Fuel slices and suspension as `run_main`'s modes. The outcome's result of an uncaught
+/// error is its stack as the host reads it.
+fn run_failing_host(src: &str, fuel: u64, suspend: bool, gc_stress: bool) -> Outcome {
+    const FAIL: u32 = 2;
+    let mut vm = vm_with(VmOptions {
+        exec: ExecOptions {
+            gc_stress,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let fail = vm.new_host_function(FAIL, "fail").unwrap();
+    vm.define_global("fail", fail).unwrap();
+    let f = vm
+        .compile(
+            src.as_bytes(),
+            &crate::compiler::CompileOptions::script("t.js"),
+        )
+        .unwrap();
+    let this = Value::object(vm.global());
+    vm.call(f, this, &[]).unwrap();
+    let mut log = Vec::new();
+    loop {
+        let status = vm.run(fuel);
+        if suspend && !matches!(status, Status::Done(_) | Status::Threw(_)) {
+            let opts = vm.options();
+            vm = Vm::from_bytes(vm.image().to_vec(), opts).unwrap();
+        }
+        match status {
+            Status::Done(v) => {
+                vm.heap().verify().unwrap();
+                return Outcome {
+                    result: vm.display(v),
+                    log,
+                };
+            }
+            Status::Threw(e) => {
+                vm.heap().verify().unwrap();
+                let stack = vm.error_stack(e).unwrap_or_default();
+                return Outcome {
+                    result: format!("throw {}\n{stack}", vm.display(e)),
+                    log,
+                };
+            }
+            Status::OutOfFuel => {}
+            Status::HostCall { call_id, fn_id } => {
+                let info = vm.host_call(call_id).unwrap();
+                let args: Vec<String> = info.args.iter().map(|&a| vm.display(a)).collect();
+                let r = if fn_id == LOG {
+                    log.push(args.join(" "));
+                    Ok(Value::UNDEFINED)
+                } else if args.first().map(String::as_str) == Some("str") {
+                    Err(Value::string(vm.heap_mut().alloc_str("plain").unwrap()))
+                } else {
+                    let kind = match args.first().map(String::as_str) {
+                        Some("range") => ErrorKind::RangeError,
+                        Some("error") => ErrorKind::Error,
+                        _ => ErrorKind::TypeError,
+                    };
+                    Err(vm.new_error(kind, "host check failed").unwrap())
+                };
+                vm.resolve_host_call(call_id, r).unwrap();
+            }
+            Status::Idle => panic!("idle"),
+            Status::HostOutOfMemory => panic!("out of host memory"),
+        }
+    }
+}
+
+fn failing_host_outcome(src: &str) -> Outcome {
+    let plain = run_failing_host(src, 1 << 40, false, false);
+    assert_eq!(
+        plain,
+        run_failing_host(src, 1, true, false),
+        "suspension changed it"
+    );
+    assert_eq!(
+        plain,
+        run_failing_host(src, 7, false, true),
+        "gc stress changed it"
+    );
+    plain
+}
+
+/// 0331: the error of a sync host call gets the stack of its call site (positions at the
+/// call, as for any callee's error), `Error.prepareStackTrace` included; its kind stays.
+/// A thrown non-Error stays as it is.
+#[test]
+fn sync_host_errors_get_the_call_sites_stack() {
+    let out = failing_host_outcome(
+        "function f(k) {\n  fail(k);\n}\n\
+         try { f(); } catch (e) { console.log(e.name, e instanceof TypeError, e.message); console.log(e.stack); }\n\
+         try { f('range'); } catch (e) { console.log(e.name, e.stack); }\n\
+         try { [1].map(fail); } catch (e) { console.log(e.stack); }\n\
+         try { f('str'); } catch (e) { console.log(typeof e, e); }\n\
+         Error.prepareStackTrace = (e, sites) => sites.map(s => s.getFunctionName() + ':' + s.getLineNumber()).join(' < ');\n\
+         try { f('error'); } catch (e) { console.log(e.name, e.stack); }\n\
+         Error.prepareStackTrace = undefined;\n\
+         f();\n",
+    );
+    assert_eq!(
+        out.log,
+        [
+            "TypeError true host check failed",
+            "    at f (t.js:2:7)\n    at <eval> (t.js:4:8)\n",
+            "RangeError     at f (t.js:2:7)\n    at <eval> (t.js:5:8)\n",
+            "    at map (native)\n    at <eval> (t.js:6:14)\n",
+            "string plain",
+            "Error f:2 < <eval>:9",
+        ]
+    );
+    assert_eq!(
+        out.result,
+        "throw TypeError: host check failed\n    at f (t.js:2:7)\n    at <eval> (t.js:11:2)\n"
+    );
+}
+
 /// Compiles and runs one more Script in `vm` (globals persist between scripts).
 fn run_script(vm: Vm, src: &str) -> (Vm, Outcome) {
     finish_script(vm, src, 1 << 40, false)
