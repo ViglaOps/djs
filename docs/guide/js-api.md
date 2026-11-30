@@ -220,7 +220,7 @@ await sandbox.runAsync(`
 Each export names a host function, namespace or value of the sandbox, such as
 `"@mcp/github#search_issues"` or `"tools.read"`; the function keeps that name in calls
 and snapshots. An unknown module or export is a `syntax` error with its position:
-`SyntaxError: Cannot find module '@mcp/nope' at 1:19`. The imported names are the body's
+`SyntaxError: Cannot find module '@mcp/nope'`, `line` 1, `column` 19. The imported names are the body's
 parameters after `params`, so a name cannot be both. A namespace import
 (`import * as linear from "@mcp/linear"`) gives one frozen object per specifier with
 every export as a member; a specifier that is also the name of a namespace such as
@@ -346,9 +346,10 @@ for an exception, the thrown `value`:
 | kind | when | the sandbox afterwards |
 | --- | --- | --- |
 | `threw` | the script threw, or its promise rejected; `message` is the error's display text (`TypeError: bad`), `value` the thrown value as a host value | usable |
-| `syntax` | the code did not compile, or imports an unknown module or export; `message` gives the position (`SyntaxError: ... at 1:11`) | usable |
+| `syntax` | the code did not compile, or imports an unknown module or export; `message` says why (`SyntaxError: ...`), `line` and `column` (from 1) say where | usable |
 | `fuel` | the run used up `maxFuel` (`out of fuel after N units`), or a step its own budget | usable |
-| `aborted` | a step's `signal` was aborted ([runs the host drives](#runs-the-host-drives)) | usable |
+| `aborted` | a step's `signal` was aborted ([runs the host drives](#runs-the-host-drives)), or the `interrupt` callback asked to stop | usable |
+| `stalled` | the run's result is a promise that nothing left can settle: no job, no open host call | usable |
 | `memory` | the host could not provide memory below the cap, or a host-side allocation failed | usable |
 | `trap` | the engine trapped: a bug, never something a script can cause | unusable |
 | `misuse` | the API was used wrongly: a run already in progress, a snapshot of a run that holds what snapshots refuse, a snapshot that does not load | depends |

@@ -106,8 +106,8 @@ test("imports bind host functions and namespaces; the resolver is asked once, la
 test("an unknown module or export, a duplicate name or a misplaced import is a syntax error", async () => {
   const sb = new Sandbox({ module: await loadModule(), console: quiet, ...host() });
   const syntax = (re: RegExp) => (e: unknown) => e instanceof SandboxError && e.kind === "syntax" && re.test(e.message);
-  assert.throws(() => sb.begin(`import { a } from "@mcp/nope";`), syntax(/^SyntaxError: Cannot find module '@mcp\/nope' at 1:19$/));
-  assert.throws(() => sb.begin(`\nimport { nope } from "@mcp/github";`), syntax(/does not provide an export named 'nope' at 2:10/));
+  assert.throws(() => sb.begin(`import { a } from "@mcp/nope";`), (e: unknown) => e instanceof SandboxError && e.kind === "syntax" && e.message === "SyntaxError: Cannot find module '@mcp/nope'" && e.line === 1 && e.column === 19);
+  assert.throws(() => sb.begin(`\nimport { nope } from "@mcp/github";`), (e: unknown) => e instanceof SandboxError && /does not provide an export named 'nope'$/.test(e.message) && e.line === 2 && e.column === 10);
   assert.throws(() => sb.begin(`import { list } from "@mcp/linear"; import { list } from "@mcp/linear";`), syntax(/'list' has already been declared/));
   assert.throws(() => sb.begin(`import { list } from "@mcp/linear";`, { list: 1 }), syntax(/'list' has already been declared/));
   assert.throws(() => sb.begin(`const a = 1;\nimport { list } from "@mcp/linear";`), syntax(/SyntaxError/));

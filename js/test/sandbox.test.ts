@@ -186,7 +186,8 @@ test("async host functions run concurrently", async () => {
   await assert.rejects(sb.runAsync("return tool('bad', 1)"), (e: unknown) => e instanceof SandboxError && e.kind === "threw" && /bad tool/.test(e.message));
   assert.equal(sb.run("return now().then((n) => n + 1)"), 8);
   assert.throws(() => sb.run("return tool('a', 1)"), /returned a promise; use runAsync/);
-  assert.throws(() => sb.run("return new Promise(() => {})"), /never settles/);
+  assert.throws(() => sb.run("return new Promise(() => {})"), (e: unknown) => e instanceof SandboxError && e.kind === "stalled" && /never settles/.test(e.message));
+  await assert.rejects(sb.runAsync("await new Promise(() => {})"), (e: unknown) => e instanceof SandboxError && e.kind === "stalled");
   sb.dispose();
 });
 
@@ -378,6 +379,15 @@ test("unhandled rejections", async () => {
 test("syntax errors", async () => {
   const sb = await Sandbox.create();
   assert.throws(() => sb.run("return )"), (e: unknown) => e instanceof SandboxError && e.kind === "syntax");
+  // The position as fields, the message without it.
+  assert.throws(
+    () => sb.run("let a = 1;\n  let b = ;"),
+    (e: unknown) =>
+      e instanceof SandboxError && e.kind === "syntax" && e.message === "SyntaxError: unexpected token in expression: ';'" && e.line === 2 && e.column === 11,
+  );
+  const ts = await Sandbox.create({ typescript: true });
+  assert.throws(() => ts.run("const x: = 1"), (e: unknown) => e instanceof SandboxError && e.kind === "syntax" && e.line === 1 && !/ at \d+:\d+$/.test(e.message));
+  ts.dispose();
   assert.equal(sb.run("return 'still fine'"), "still fine");
   sb.dispose();
 });

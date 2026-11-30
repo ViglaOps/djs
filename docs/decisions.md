@@ -15266,3 +15266,15 @@ date: 2026-11-29 · by: pbuild · issue: 0326 (extends D1503, keeps D3890)
   was ~880 B gz over its eight callers. Object.keys of 50 unordered index keys +4%
   instructions, a `Function` compile −2%.
 Size 501,066 → 500,868 B gz; the ceiling lowered to 500,900.
+
+## D3920: SandboxError: a `stalled` kind; syntax errors carry `line` and `column`
+date: 2026-11-29 · by: coordinator · issue: 0327
+pi recognized two errors by their wording (`/never settles/`, and `at line:col` parsed out
+of a syntax error's message), which breaks silently when the text changes. (1) A run whose
+result is a promise nothing left can settle (no job, no open host call) fails with kind
+`stalled` (it was `threw`); the message stays. (2) A `syntax` SandboxError has `line` and
+`column` (from 1) and a message without the position (`SyntaxError: why`). The engine's
+compile error text keeps its `why at line:col` form; the Sandbox splits it in one place
+(`syntaxError`), and the js tests pin both the fields and the message, so a change of the
+engine's format fails a test rather than a host. No compatibility: the old message form
+is gone (D3640).

@@ -204,7 +204,7 @@ export interface SandboxOptions {
   debugger?: HostFunction | boolean;
 }
 
-export type SandboxErrorKind = "threw" | "syntax" | "fuel" | "trap" | "memory" | "misuse" | "diverged" | "aborted";
+export type SandboxErrorKind = "threw" | "syntax" | "fuel" | "trap" | "memory" | "misuse" | "diverged" | "aborted" | "stalled";
 
 /**
  * One entry of a run's journal (D1730, docs/guide/determinism.md): everything a
@@ -423,12 +423,29 @@ export class RunExit extends Error {
 export class SandboxError extends Error {
   readonly kind: SandboxErrorKind;
   readonly value?: unknown;
-  constructor(kind: SandboxErrorKind, message: string, value?: unknown) {
+  /** A `syntax` error's position in the code: line and column, both from 1. */
+  readonly line?: number;
+  readonly column?: number;
+  constructor(kind: SandboxErrorKind, message: string, value?: unknown, at?: { line: number; column: number }) {
     super(message);
     this.name = "SandboxError";
     this.kind = kind;
     this.value = value;
+    if (at !== undefined) {
+      this.line = at.line;
+      this.column = at.column;
+    }
   }
+}
+
+/**
+ * A compile error's text (`SyntaxError: why at line:col`, the engine's format) as a
+ * `syntax` SandboxError with the position as fields and the message without it.
+ */
+function syntaxError(text: string): SandboxError {
+  const m = / at (\d+):(\d+)$/.exec(text);
+  if (m === null) return new SandboxError("syntax", text);
+  return new SandboxError("syntax", text.slice(0, m.index), undefined, { line: Number(m[1]), column: Number(m[2]) });
 }
 
 const STATUS_DONE = 0;
@@ -1160,7 +1177,7 @@ export class Sandbox {
     if (!code.includes("import")) return [];
     const fail = (why: string, at: number) => {
       const [line, col] = lineColumn(code, at);
-      return new SandboxError("syntax", `SyntaxError: ${why} at ${line}:${col}`);
+      return new SandboxError("syntax", `SyntaxError: ${why}`, undefined, { line, column: col });
     };
     let decls;
     try {
@@ -1950,7 +1967,7 @@ export class Sandbox {
       if (f === 0) {
         const msg = outText(x);
         for (const h of handles) if (h !== 0) x.vm_handle_free(vm, h);
-        throw new SandboxError(msg.startsWith("SyntaxError") ? "syntax" : "memory", msg);
+        throw msg.startsWith("SyntaxError") ? syntaxError(msg) : new SandboxError("memory", msg);
       }
       const argv = [...handles, ...imported.map(([, h]) => h)];
       const args = new Uint8Array(4 * argv.length);
@@ -2027,7 +2044,8 @@ export class Sandbox {
           const ps = x.vm_promise_state(vm, h);
           if (ps === 1) {
             x.vm_handle_free(vm, h);
-            throw new SandboxError("threw", "the result is a promise that never settles");
+            // Nothing is left that could settle it: no job, no open call (D3920).
+            throw new SandboxError("stalled", "the result is a promise that never settles");
           }
           if (ps >= 2) {
             const r = outWords(x, 1)[0];
