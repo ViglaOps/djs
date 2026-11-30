@@ -1,6 +1,6 @@
 {
   "name": "@earendil-works/djs",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A small, sandboxed JavaScript and TypeScript engine in WebAssembly: runs untrusted scripts with fuel and memory limits, and suspends runs into snapshots that continue later.",
   "keywords": ["javascript", "typescript", "sandbox", "interpreter", "webassembly", "wasm", "codemode"],
   "type": "module",
