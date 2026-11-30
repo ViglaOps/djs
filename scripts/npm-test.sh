@@ -40,13 +40,17 @@ for what in "$@"; do
     # `$DJS_WASM` stays unread without a prompt.
     deno) deno run --allow-read=. main.js ;;
     js-tests)
-      rm -rf js examples tests && mkdir -p js/test examples
+      rm -rf js examples tests && mkdir -p js/test examples tests/corpus
       cp -R "$repo/examples/sleep-snapshot" examples/
+      # (determinism.test.ts re-runs the harvest.)
+      cp -R "$repo/tests/corpus/codemode-harvest" tests/corpus/
       rm -rf examples/sleep-snapshot/out
       for f in "$repo"/js/test/*.test.ts; do
         # (imports.test.ts and nesting.test.ts test internal helpers beside the Sandbox.)
         case "$(basename "$f")" in
           base.test.ts | trap.test.ts | wire.test.ts | imports.test.ts | nesting.test.ts | pi-vm.test.ts | pi-pool.test.ts) continue ;;
+          # (They read internal modules too: the heap layout, the ABI.)
+          docs-live.test.ts | huge.test.ts) continue ;;
           # (The harvest corpus is the repository's.)
           snapshot-harvest.test.ts) continue ;;
         esac
@@ -64,7 +68,7 @@ for what in "$@"; do
           fs.writeFileSync(f, s);
         }
       ' js/test/*.ts examples/sleep-snapshot/*.ts
-      DJS_WASM=$pkg/wasm/djs.wasm node --test js/test/*.test.ts
+      node --test js/test/*.test.ts
       ;;
     browser)
       npm install --no-audit --no-fund --no-save --loglevel=error playwright@1 vite@8 webpack@5 webpack-cli@6 "$tarball"
