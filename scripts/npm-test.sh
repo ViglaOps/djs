@@ -7,11 +7,21 @@
 #                       they are TypeScript), on its module; the tests of internal modules
 #                       (base, trap, wire, imports, nesting) and of pi's adapter stay out: the
 #                       package does not export them;
+#   esbuild             main.js bundled by esbuild for node and for browsers, each bundle run by
+#                       node from an empty directory: the package bundles with no host setup
+#                       (D3930). esbuild is js/package-lock.json's (scripts/npm-pack.sh installs
+#                       it), so this needs no network;
+#   bundlers            the same for Bun's bundler (run by bun, and as one executable), rolldown
+#                       and Vite (a server-side bundle), and in workerd: Wrangler bundles
+#                       js/pkg-test/workerd with the package's `workerd` module (djs.wasm a
+#                       module of the bundle, no base64) and `wrangler dev` runs the smoke test
+#                       (needs bun; installs rolldown, vite and wrangler, so it needs the network);
 #   browser             smoke.js in headless Chromium, the package as native modules (an import
-#                       map), bundled by Vite and by webpack (installs playwright, its Chromium,
-#                       vite and webpack, so it needs the network; on Linux, `npx playwright
-#                       install-deps chromium` first).
-#   scripts/npm-test.sh TARBALL [--dir DIR] [node|bun|deno|js-tests|browser]...   (default: node)
+#                       map), bundled by esbuild, Vite and webpack (installs playwright, its
+#                       Chromium, vite and webpack, so it needs the network; on Linux, `npx
+#                       playwright install-deps chromium` first).
+#   scripts/npm-test.sh TARBALL [--dir DIR] [node|bun|deno|js-tests|esbuild|bundlers|browser]...
+#   (default: node)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=$PWD
@@ -30,6 +40,22 @@ echo '{ "name": "djs-npm-test", "private": true, "type": "module" }' > package.j
 npm install --no-audit --no-fund --no-save --prefer-offline --loglevel=error "$tarball"
 cp "$repo"/js/pkg-test/*.js "$repo"/js/pkg-test/index.html .
 pkg=$dir/node_modules/@earendil-works/djs
+# esbuild as js/package-lock.json pins it (installed by scripts/npm-pack.sh, else here).
+esbuild=$repo/js/node_modules/.bin/esbuild
+need_esbuild() {
+  [ -x "$esbuild" ] || (cd "$repo/js" && npm ci --prefer-offline --no-audit --no-fund --loglevel=error)
+}
+
+# Runs a bundle where nothing of the package is around: a copy in an empty directory.
+#   run_bundle FILE [RUNTIME]     (no runtime: FILE is an executable)
+run_bundle() {
+  local r rc=0
+  r=$(mktemp -d)
+  cp "$1" "$r/"
+  (cd "$r" && ${2:+"$2"} "./$(basename "$1")") || rc=$?
+  rm -rf "$r"
+  return $rc
+}
 
 for what in "$@"; do
   echo "--- $what"
@@ -70,10 +96,43 @@ for what in "$@"; do
       ' js/test/*.ts examples/sleep-snapshot/*.ts
       node --test js/test/*.test.ts
       ;;
+    esbuild)
+      need_esbuild
+      for platform in node browser; do
+        "$esbuild" main.js --bundle --platform=$platform --format=esm --log-level=warning --outfile=bundles/esbuild-$platform.mjs
+        echo "esbuild ($platform):"
+        run_bundle bundles/esbuild-$platform.mjs node
+      done
+      ;;
+    bundlers)
+      npm install --no-audit --no-fund --no-save --loglevel=error rolldown@1 vite@8 wrangler@4 "$tarball"
+      bun build main.js --target=bun --outfile=bundles/bun.mjs
+      echo "bun build:"
+      run_bundle bundles/bun.mjs bun
+      bun build main.js --compile --outfile=bundles/bun-smoke
+      echo "bun build --compile:"
+      run_bundle bundles/bun-smoke
+      npx rolldown main.js --platform node --format esm --file bundles/rolldown.mjs --log-level warn
+      echo "rolldown:"
+      run_bundle bundles/rolldown.mjs node
+      npx vite build -c vite-ssr.config.js
+      echo "vite (ssr):"
+      run_bundle bundles/vite-ssr.mjs node
+      rm -rf workerd && cp -R "$repo/js/pkg-test/workerd" .
+      (cd workerd && WRANGLER_SEND_METRICS=false WRANGLER_LOG=warn npx wrangler deploy --dry-run --outdir dist)
+      # The `workerd` module: djs.wasm beside the bundle, not inside it as base64.
+      ls workerd/dist/*.wasm > /dev/null
+      if grep -q GZIP_BASE64 workerd/dist/worker.js; then echo "npm-test: Wrangler bundled the embedded module" >&2; exit 1; fi
+      node workerd-dev.js workerd
+      ;;
     browser)
       npm install --no-audit --no-fund --no-save --loglevel=error playwright@1 vite@8 webpack@5 webpack-cli@6 "$tarball"
       npx playwright install chromium # once per playwright version
       node browser.js . index.html
+      need_esbuild
+      mkdir -p esbuild-dist && cp "$repo/js/pkg-test/esbuild.html" esbuild-dist/index.html
+      "$esbuild" page.js --bundle --platform=browser --format=esm --log-level=warning --outfile=esbuild-dist/page.js
+      node browser.js esbuild-dist index.html
       mkdir -p vite && cp "$repo/js/pkg-test/vite/index.html" vite/
       npx vite build vite --outDir ../vite-dist --emptyOutDir --logLevel warn
       node browser.js vite-dist index.html

@@ -1,0 +1,4 @@
+# The smoke test's Worker (js/pkg-test/workerd/worker.js); never deployed.
+name = "djs-smoke"
+main = "worker.js"
+compatibility_date = "2025-06-01"

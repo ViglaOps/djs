@@ -30,10 +30,14 @@ if [ -z "$module" ]; then
   module=target/wasm32-unknown-unknown/wasm/djs_wasm.wasm
 fi
 
-# TypeScript as js/package-lock.json pins it; installed again only when that changed.
-want=$(node -p 'require("./js/package-lock.json").packages["node_modules/typescript"].version')
-have=$(node -p 'try { require("./js/node_modules/typescript/package.json").version } catch { "" }')
-if [ "$want" != "$have" ]; then
+# TypeScript (and esbuild, for scripts/npm-test.sh) as js/package-lock.json pins them;
+# installed again only when that changed.
+stale=$(node -p '
+  const lock = require("./js/package-lock.json").packages;
+  Object.keys(lock[""].devDependencies).some((n) => {
+    try { return require(`./js/node_modules/${n}/package.json`).version !== lock[`node_modules/${n}`].version; } catch { return true; }
+  })')
+if [ "$stale" = true ]; then
   (cd js && npm ci --prefer-offline --no-audit --no-fund --loglevel=error) >&2
 fi
 

@@ -67,16 +67,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: node 20, node: 20, tests: node }
+          - { name: node 20, node: 20, tests: node esbuild }
           - { name: node 22, node: 22, tests: node js-tests }
-          - { name: node 24, node: 24, tests: node js-tests }
-          - { name: bun, node: 24, tests: bun }
+          - { name: node 24, node: 24, tests: node js-tests esbuild }
+          - { name: bun, node: 24, tests: bun bundlers }
           - { name: deno, node: 24, tests: deno }
           - { name: chromium, node: 24, tests: browser }
     name: test (${{ matrix.name }})
     steps:
       # The tests (js/pkg-test, js/test, examples) and scripts/npm-test.sh; the package
-      # itself comes from the build job.
+      # itself comes from the build job. `bundlers` bundles it with Bun, rolldown, Vite and
+      # Wrangler (and runs workerd locally, `wrangler dev`).
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

@@ -287,10 +287,12 @@ def jobs():
           f" && DJS_WASM=$PWD/{wasm} node js/bench/engines/bridge.ts --quick --engines djs",
           cls="nodocs", needs=["build:wasm"]),
         # 0228: the npm package stays publishable (D3109): it builds (tsc, with the
-        # declarations), packs, and the packed tarball's smoke test runs in node, on the gate's
-        # build of the shipped module (D3600).
+        # declarations), packs, and the packed tarball's smoke test runs in node, and bundled
+        # by esbuild for node and browsers (0328: it bundles with no host setup, D3930), on
+        # the gate's build of the shipped module (D3600). The other bundlers need the
+        # network: publish.yml runs them (npm-test.sh bundlers, browser).
         J("npm package", f'd=$(mktemp -d); t=$(scripts/npm-pack.sh --module {size_mod}'
-          ' --out "$d") && scripts/npm-test.sh "$t" node; rc=$?; rm -rf "$d"; exit $rc',
+          ' --out "$d") && scripts/npm-test.sh "$t" node esbuild; rc=$?; rm -rf "$d"; exit $rc',
           cls="nodocs", ext=("base", "npm"), needs=["build:size"]),
         # 0072: native and wasm builds leave byte-identical heap images and spend the same fuel.
         J("native vs wasm images", f"DJS_ABIDRIVE={G}/bin/djs-abidrive"
