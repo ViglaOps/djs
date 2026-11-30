@@ -54,6 +54,28 @@ test("a rejected call and a script exception end the run as threw", async () => 
   assert.equal(sb.begin("return 7").value, 7);
 });
 
+test("a sync host function's rejected promise throws at the call, as a sync throw does", async () => {
+  const sb = new Sandbox({
+    module: await loadModule(),
+    functions: {
+      later: (n: number) => (n < 0 ? Promise.reject(new RangeError(`bad ${n}`)) : Promise.resolve(n * 2)),
+    },
+  });
+  // Caught by the script: the run goes on.
+  const run = sb.begin("let e; try { later(-1) } catch (x) { e = x.name + ': ' + x.message } return [later(2), e]", {}, { start: false });
+  await run.advance();
+  assert.equal(run.state, "done");
+  assert.deepEqual(run.value, [4, "RangeError: bad -1"]);
+  // Not caught: the run throws it, as the script's own exception, and the sandbox stays usable.
+  const uncaught = sb.begin("later(-2); return 1", {}, { start: false });
+  await uncaught.advance();
+  assert.equal(uncaught.state, "threw");
+  assert.equal(uncaught.error?.message, "RangeError: bad -2");
+  // runAsync takes the same path.
+  assert.equal(await sb.runAsync("try { later(-3) } catch (x) { return x.message }"), "bad -3");
+  assert.equal(sb.run("return 'usable'"), "usable");
+});
+
 test("a snapshotted run loads with the same open calls", async () => {
   const module = await loadModule();
   const first = new Sandbox({ module, console: capture().console, asyncFunctions: { sleep: () => 0 } });

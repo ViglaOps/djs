@@ -138,8 +138,9 @@ await sandbox.runAsync("return (await tools.read('a.txt')).length");
 ```
 
 A **sync host function** (`functions`) runs while the script waits at the call, and its
-return value is the call's result. Under `runAsync` it may return a promise; under `run`
-that is an error. An **async host function** (`asyncFunctions`) returns a promise in the
+return value is the call's result. Under `runAsync` (and `advance`) it may return a
+promise: the script still waits at the call, for the promise's value, and a rejection
+throws at the call as a throw of the function would. Under `run` a promise is an error. An **async host function** (`asyncFunctions`) returns a promise in the
 VM at once and the script goes on, so several calls can be open together, as in
 `Promise.all(paths.map(tools.read))`. Their results are applied one at a time in the
 order they settle, each when the script has nothing else to run

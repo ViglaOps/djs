@@ -15329,3 +15329,12 @@ imports `#module`; the main entry stays core plus the default module. In core,
 `Sandbox.create()` without `module` has no default (outside the repository it fails unless
 `$DJS_WASM` names one). npm-test's esbuild leg bundles a core script and fails if the
 bundle passes 400 KB (it is ~145 KB).
+
+## D3950: A sync host function's rejected promise throws at the call
+date: 2026-11-30 · by: coordinator · issue: 0330
+In an async step (`advance`, `runAsync`) a sync host function may return a promise, which
+the step awaits before the call returns. `advanceRun` awaited it outside the run loop's
+generator (`it.next(await r.value)`), so a rejection escaped the step and ended the run as a
+host failure. It now resumes the generator with `it.throw(e)`, which lands in the loop's
+catch around the call: the script gets the error at the call, as for a sync throw, and can
+catch it. (pi-codemode lets hosts answer `text`/`image`/`store` asynchronously.)

@@ -1427,7 +1427,18 @@ export class Sandbox {
     try {
       const it = this.step(core, true);
       let r = it.next();
-      while (!r.done) r = it.next(await r.value);
+      while (!r.done) {
+        // A sync host function's promise that rejects throws at the call (in `drive`'s
+        // catch), as a sync throw does: the script can catch it (D3950).
+        let v: unknown;
+        try {
+          v = await r.value;
+        } catch (e) {
+          r = it.throw(e);
+          continue;
+        }
+        r = it.next(v);
+      }
       if (r.value.state !== "idle") this.endRun();
       return r.value;
     } catch (e) {
