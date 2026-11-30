@@ -45,8 +45,15 @@ works unchanged in every bundler, for every target: esbuild, Bun (also
 plugin, no asset to copy and no path to set. Cloudflare Workers cannot compile wasm from
 bytes at run time; there the package's `workerd` export condition, which Wrangler picks,
 imports the package's `wasm/djs.wasm` instead, and Wrangler uploads it as a module of the
-Worker. The embedded module makes a bundle about 650 KB larger; a page that would rather
-fetch the `.wasm` file still has to bundle that code, as the entry point imports it.
+Worker. The embedded module makes a bundle about 650 KB larger.
+
+`@earendil-works/djs/core` is the same API without the package's module: nothing it
+imports carries the module, so its bundles stay small, and in a Worker Wrangler uploads no
+`.wasm` for it. It is for code that gets a compiled module from elsewhere: a worker thread
+the host hands the `WebAssembly.Module` it compiled once, a page that fetches the `.wasm`
+file, a Worker that only talks to sandboxes running somewhere else. There every sandbox
+needs its module: `Sandbox.create({ module })`, `new Sandbox({ module })`, with the module
+from `loadModule(location)` or from the host.
 
 `loadModule(location)` loads another module, or the package's `wasm/djs.wasm` from a place
 the host chooses, and caches it by location. A location is a path or a URL. node, Bun

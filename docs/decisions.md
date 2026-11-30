@@ -15317,3 +15317,15 @@ and browser bundles run by node from an empty directory; esbuild pinned in
 js/package-lock.json, so offline: the gate's npm leg runs it), `bundlers` (Bun, Bun
 --compile, rolldown, Vite SSR, Wrangler dry run plus the smoke test in `wrangler dev`;
 network, publish.yml), and `browser` gains an esbuild bundle in Chromium.
+
+## D3940: `@earendil-works/djs/core`: the API without the package's module
+date: 2026-11-30 · by: coordinator · issue: 0329
+D3930's entry point imports `#module` statically, so every bundle that imports djs carries
+the embedded module (~650 KB; pi's worker bundle 120 KB → 773 KB, +3.5 ms per worker start
+to parse it) and Wrangler uploads wasm/djs.wasm for any Worker that reaches the package,
+used or not (it collects the wasm when it resolves the import; `sideEffects: false` does
+not help). The export `./core` (js/src/core.ts) re-exports sandbox.ts and nothing that
+imports `#module`; the main entry stays core plus the default module. In core,
+`Sandbox.create()` without `module` has no default (outside the repository it fails unless
+`$DJS_WASM` names one). npm-test's esbuild leg bundles a core script and fails if the
+bundle passes 400 KB (it is ~145 KB).

@@ -78,6 +78,11 @@ path is read from disk (Deno needs `--allow-read`); elsewhere it is fetched. Loa
 package's files in a browser without a bundler, through an import map, map `#module` to
 the package's `dist/module-embedded.js` as well.
 
+`@earendil-works/djs/core` exports the same API without the embedded module, for code that
+gets its compiled module elsewhere (a worker thread handed the host's `WebAssembly.Module`,
+a page that fetches the `.wasm`): its bundles carry no module, and every sandbox needs
+`module` passed in.
+
 ## Documentation
 
 The guide, with the whole API, the language djs runs, limits, determinism and snapshots:

@@ -14,6 +14,7 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./core": { "types": "./dist/core.d.ts", "default": "./dist/core.js" },
     "./wasm/*.wasm": "./wasm/*.wasm",
     "./package.json": "./package.json"
   },

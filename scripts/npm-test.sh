@@ -9,8 +9,9 @@
 #                       package does not export them;
 #   esbuild             main.js bundled by esbuild for node and for browsers, each bundle run by
 #                       node from an empty directory: the package bundles with no host setup
-#                       (D3930). esbuild is js/package-lock.json's (scripts/npm-pack.sh installs
-#                       it), so this needs no network;
+#                       (D3930); and core.js, the `/core` entry point, whose bundle must not carry
+#                       the module (D3940). esbuild is js/package-lock.json's (scripts/npm-pack.sh
+#                       installs it), so this needs no network;
 #   bundlers            the same for Bun's bundler (run by bun, and as one executable), rolldown
 #                       and Vite (a server-side bundle), and in workerd: Wrangler bundles
 #                       js/pkg-test/workerd with the package's `workerd` module (djs.wasm a
@@ -102,6 +103,13 @@ for what in "$@"; do
         echo "esbuild ($platform):"
         run_bundle bundles/esbuild-$platform.mjs node
       done
+      # The core entry point carries no module (D3940): its bundle stays far below the
+      # embedded module's ~650 KB and runs with the module the host passes.
+      "$esbuild" core.js --bundle --platform=node --format=esm --log-level=warning --outfile=bundles/esbuild-core.mjs
+      size=$(wc -c < bundles/esbuild-core.mjs)
+      if [ "$size" -gt 400000 ]; then echo "esbuild (core): the bundle is $size bytes: it carries the module" >&2; exit 1; fi
+      echo "esbuild (core, $size bytes):"
+      node bundles/esbuild-core.mjs "$pkg/wasm/djs.wasm"
       ;;
     bundlers)
       npm install --no-audit --no-fund --no-save --loglevel=error rolldown@1 vite@8 wrangler@4 "$tarball"
