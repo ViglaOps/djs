@@ -116,7 +116,7 @@ fn typed_results() {
 fn host_errors_are_thrown_at_the_call() {
     let img = image(
         "function f() {\n\
-           try { fail(); } catch (e) { return [e instanceof RangeError, e.message]; }\n\
+           try { fail(); } catch (e) { return [e instanceof RangeError, e.message, e.stack]; }\n\
          }\n\
          function g() { fail(); }",
     );
@@ -126,12 +126,23 @@ fn host_errors_are_thrown_at_the_call() {
             c.reply(Err(Throw::new(ErrorKind::RangeError, "too far")))
         })
         .unwrap();
-    assert_eq!(out, Data::Array(vec![true.into(), "too far".into()]));
+    // The error has the stack of the call site (0331), caught and uncaught.
+    assert_eq!(
+        out,
+        Data::Array(vec![
+            true.into(),
+            "too far".into(),
+            "    at f (t.js:2:11)\n".into()
+        ])
+    );
     let e = i
         .call("g", &[], |c| c.reply(Err(Throw::type_error("bad"))))
         .unwrap_err();
     match e {
-        Error::Exception(e) => assert_eq!(e.message, "TypeError: bad"),
+        Error::Exception(e) => {
+            assert_eq!(e.message, "TypeError: bad");
+            assert_eq!(e.stack.as_deref(), Some("    at g (t.js:4:20)\n"));
+        }
         e => panic!("{e:?}"),
     }
 }

@@ -15338,3 +15338,18 @@ generator (`it.next(await r.value)`), so a rejection escaped the step and ended 
 host failure. It now resumes the generator with `it.throw(e)`, which lands in the loop's
 catch around the call: the script gets the error at the call, as for a sync throw, and can
 catch it. (pi-codemode lets hosts answer `text`/`image`/`store` asynchronously.)
+
+## D3960: A sync host call's error gets the call site's stack
+date: 2026-11-30 · by: coordinator · issue: 0331
+Amends D3184's "Host-thrown errors carry no stack" for sync calls. When the VM throws the
+exception a host gave a parked (sync) call (`RunState::ThrowPending`, any embedder: the
+Sandbox's `functions`, djs-embed's `HostCall` replies, `vm_resolve_host_call` with `ok` 0)
+and that exception is an Error whose stack slot is empty (one `Vm::new_error` made), the run
+loop records the stack there with `Exec::set_stack` at the call's handler key, as the Error
+constructor would at that call; a pending stack (`Error.prepareStackTrace`, D2050) is finished
+by `%ThrowWithStack` as for a VM fault (`throw_finishing_stack`, split out of `throw_fault`).
+So the script's `e.stack` and the uncaught run's error name the failing line, as they did when
+pi's checks ran in JS on QuickJS. An Error that already has a stack keeps it; other values are
+thrown as they are; the kind and the own properties the Sandbox defines (D3592) are untouched.
+Async calls' rejections are applied later from the inbox, when the frames that made the call
+may be gone, and stay without a stack (pi: fine). Cost: only on that throw path.

@@ -208,7 +208,8 @@ object afterwards (bit 1) or make the property read-only and non-configurable (b
   collection, which moves cells, so the host reads the arguments right away. It sends
   its result in through the wire format and answers with
   `vm_resolve_host_call(vm, call id, ok, value)`: `ok` 1 returns the value from the call,
-  `ok` 0 throws it there.
+  `ok` 0 throws it there. An `Error` thrown there that has no stack yet, such as one
+  made with `vm_new_error`, gets the call site's, as the script's own errors do.
 - An **async host function** returns a promise at once, and the script goes on. After
   every `vm_run`, `vm_new_host_calls` lists the ids of the calls made since the last
   check, and `vm_host_call_info(id)` gives each one's record. Several can be open at

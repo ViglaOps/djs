@@ -85,7 +85,9 @@ let decision = loop {
   The value stays readable until the next call starts. Async host calls nothing awaits
   any more are dropped with the rest of the call.
 - `HostCall`: a sync host function was called, and the script waits at the call for the
-  answer. Use these for short, bounded work such as parsing or logging.
+  answer. Use these for short, bounded work such as parsing or logging. A `Throw` answer
+  is thrown at the call with the call site's stack, so the script and the `Exception`
+  show the line that failed; an async call's rejection has none.
 - `Wait`: the script waits on async host functions. The step lists the calls made since
   the last wait; the host starts their work and answers them in any order, at any time.
   Each answer settles its promise as a separate task, in the order the host delivered

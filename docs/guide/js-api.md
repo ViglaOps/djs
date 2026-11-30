@@ -173,6 +173,11 @@ reaches the script as an `Error` of the same kind (`TypeError`, `RangeError`, el
 `Error`) with its message and with the host error's own enumerable properties other than
 `name`, `message` and `stack`. A tool's `{ code, structuredOutput }` is there in the
 script's `catch`. A property the wire cannot carry, such as a function, is left out.
+A sync function's error gets the stack of the call that failed, recorded as `new Error`
+there would record it (`Error.prepareStackTrace` included): the script's `e.stack`, and
+the run's error when nothing catches it, read `at f (codemode.js:2:8)` down to the
+script's top level. An async function's rejection has no stack: by the time it is
+applied, the frames that made the call may be gone.
 
 **Ending the run.** A host function that throws `new RunExit(value)` ends the run where
 it is: the script cannot catch it and no `finally` runs. `run` and `runAsync` return

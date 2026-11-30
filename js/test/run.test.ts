@@ -165,3 +165,62 @@ test("snapshotting a recorded run leaves its state alone: the journal still repl
   await again.advance();
   assert.equal(again.value, 3);
 });
+
+// ---- 0331: a sync host function's error carries the call site's stack -----------------
+
+test("a sync host function's error has the stack of its call: caught, uncaught, in every kind of run", async () => {
+  const module = await loadModule();
+  const sb = new Sandbox({
+    module,
+    functions: {
+      image: (url: string) => {
+        if (url.startsWith("https:")) throw new TypeError("remote image URLs are not supported");
+        if (url === "big") throw Object.assign(new RangeError("too big"), { code: "E_SIZE", limit: 10 });
+        return 1;
+      },
+    },
+    asyncFunctions: { fetchIt: (u: string) => Promise.reject(new TypeError(`no ${u}`)) },
+  });
+  const opts = { filename: "codemode.js" };
+  const stack = (line: number, col: number) => `    at f (codemode.js:2:8)\n    at <eval> (codemode.js:${line}:${col})\n`;
+  const caught = 'function f(u) {\n  image(u);\n}\ntry { f("https://x/y.png") } catch (e) { return [e.name, e.message, e.stack] }';
+  const uncaught = 'function f(u) {\n  image(u);\n}\nf("https://x/y.png");';
+  const want = ["TypeError", "remote image URLs are not supported", stack(4, 8)];
+  const threw = (e: unknown) => {
+    assert.ok(e instanceof SandboxError && e.kind === "threw", String(e));
+    const v = e.value as Error;
+    assert.deepEqual([v.name, v.message, v.stack], ["TypeError", "remote image URLs are not supported", stack(4, 2)]);
+    return true;
+  };
+  // run
+  assert.deepEqual(sb.run(caught, {}, opts), want);
+  assert.throws(() => sb.run(uncaught, {}, opts), threw);
+  // runAsync
+  assert.deepEqual(await sb.runAsync(caught, {}, opts), want);
+  await assert.rejects(sb.runAsync(uncaught, {}, opts), threw);
+  // A host-driven run: begin and advance.
+  const r1 = sb.begin(caught, {}, { ...opts, start: false });
+  await r1.advance();
+  assert.deepEqual([r1.state, r1.value], ["done", want]);
+  const r2 = sb.begin(uncaught, {}, { ...opts, start: false });
+  await r2.advance();
+  assert.equal(r2.state, "threw");
+  assert.equal(r2.error?.message, "TypeError: remote image URLs are not supported");
+  assert.equal((r2.error!.value as Error).stack, stack(4, 2));
+  const r3 = sb.begin(uncaught, {}, opts);
+  assert.equal(r3.state, "threw");
+  assert.equal((r3.error!.value as Error).stack, stack(4, 2));
+  // The kind and the host error's own properties stay (D3592).
+  assert.deepEqual(
+    sb.run('function f(u) {\n  image(u);\n}\ntry { f("big") } catch (e) { return [e instanceof RangeError, e.code, e.limit, Object.keys(e), e.stack] }', {}, opts),
+    [true, "E_SIZE", 10, ["code", "limit"], stack(4, 8)],
+  );
+  // Error.prepareStackTrace applies, as to the script's own errors.
+  assert.equal(
+    sb.run('Error.prepareStackTrace = (e, s) => s.map((c) => c.getFunctionName() + ":" + c.getLineNumber()).join();\nfunction f(u) {\n  image(u);\n}\ntry { f("https://x") } catch (e) { return e.stack } finally { Error.prepareStackTrace = undefined }', {}, opts),
+    "f:3,<eval>:5",
+  );
+  // An async function's rejection stays without a stack.
+  assert.deepEqual(await sb.runAsync('try { await fetchIt("a") } catch (e) { return [e.message, e.stack] }'), ["no a", undefined]);
+  sb.dispose();
+});
