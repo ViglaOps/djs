@@ -23,6 +23,17 @@ export async function compileGzipped(base64: string): Promise<WebAssembly.Module
     gz = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) gz[i] = s.charCodeAt(i);
   }
-  const bytes = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  return WebAssembly.compile(bytes);
+  return WebAssembly.compile(await gunzip(gz));
+}
+
+/**
+ * Inflates gzipped bytes: with node's zlib where node has it (4 ms for the module, where
+ * a fresh process takes 15 ms through the web streams; asked for at run time, so no
+ * bundler sees an import), else with a `DecompressionStream` (Bun's is the faster one).
+ */
+async function gunzip(gz: Uint8Array<ArrayBuffer>): Promise<BufferSource> {
+  const g = globalThis as { Bun?: unknown; process?: { getBuiltinModule?(id: string): unknown } };
+  const zlib = g.Bun === undefined ? (g.process?.getBuiltinModule?.("node:zlib") as { gunzipSync(b: Uint8Array): Uint8Array<ArrayBuffer> } | undefined) : undefined;
+  if (zlib !== undefined) return zlib.gunzipSync(gz);
+  return new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
