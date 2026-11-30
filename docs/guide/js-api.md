@@ -32,21 +32,31 @@ const module = await loadModule();                       // compiled once, cache
 const sandbox = await Sandbox.create({ module });
 ```
 
-`loadModule(location?)` compiles djs-wasm once per location and caches the
-`WebAssembly.Module`; every sandbox gets its own instance of it. Without a location it
-loads the package's `wasm/djs.wasm`, or in node, Bun and Deno the module `$DJS_WASM`
-names. `Sandbox.create` loads the default module itself when no `module` is given. The
-constructor, `new Sandbox(options)`, is synchronous and needs a module that is already
-compiled.
+`loadModule(location?)` compiles djs-wasm once and caches the `WebAssembly.Module`; every
+sandbox gets its own instance of it. Without a location it compiles the package's own
+module, once per process. `Sandbox.create` loads that module itself when no `module` is
+given. The constructor, `new Sandbox(options)`, is synchronous and needs a module that is
+already compiled.
 
-A location is a path or a URL. node, Bun and Deno read a path or a `file:` URL from disk
-(Deno needs `--allow-read` for the package's directory); anything else is fetched. The
-entry point names its module as `new URL("../wasm/djs.wasm", import.meta.url)`, which
-webpack and Vite recognize: they copy the module into the build and rewrite the URL.
-Vite's development server pre-bundles dependencies away from their files, so exclude the
-package there with `optimizeDeps: { exclude: ["@earendil-works/djs"] }`. Without a
-bundler, serve the package's files as they are; with a bundler that does not know the
-pattern, serve the `.wasm` file yourself and pass its URL to `loadModule`.
+The package's module comes with its code: the JavaScript carries it, gzipped, as base64,
+and inflates and compiles it on first use (about 5 ms in node and Bun). So the package
+works unchanged in every bundler, for every target: esbuild, Bun (also
+`bun build --compile`), rolldown, Vite, webpack, for node and for browsers, with no
+plugin, no asset to copy and no path to set. Cloudflare Workers cannot compile wasm from
+bytes at run time; there the package's `workerd` export condition, which Wrangler picks,
+imports the package's `wasm/djs.wasm` instead, and Wrangler uploads it as a module of the
+Worker. The embedded module makes a bundle about 650 KB larger; a page that would rather
+fetch the `.wasm` file still has to bundle that code, as the entry point imports it.
+
+`loadModule(location)` loads another module, or the package's `wasm/djs.wasm` from a place
+the host chooses, and caches it by location. A location is a path or a URL. node, Bun
+and Deno read a path or a `file:` URL from disk (Deno needs `--allow-read`); anything else
+is fetched. Pass the module on: `Sandbox.create({ module: await loadModule(url) })`.
+
+The entry point finds its module through the package's import `#module`. Bundlers and
+node resolve it from the package manifest; a browser that loads the package's files
+as they are, with an import map, needs `#module` in the map as well, mapped to the
+package's `dist/module-embedded.js`.
 
 ## Creating a sandbox
 

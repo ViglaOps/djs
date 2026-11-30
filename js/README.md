@@ -64,22 +64,19 @@ goes; the takes concatenated are the run's deliveries.
 
 ## Loading the module
 
-`Sandbox.create` loads the package's module once per process and caches it;
-`loadModule(location)` loads another one and `new Sandbox({ module })` uses it. In node,
-Bun and Deno the module is read from the package's `wasm/` directory (`$DJS_WASM` names
-another module). In a browser it is fetched from the URL
-`new URL("../wasm/djs.wasm", import.meta.url)`, a pattern that webpack and Vite recognize
-and copy into the build. In Vite's dev server, exclude the package from dependency
-pre-bundling, which would move the code away from its modules:
+The package's module comes with its code, gzipped in the JavaScript, so it bundles out of
+the box: esbuild, Bun (also `bun build --compile`), rolldown, Vite and webpack, for node
+and for browsers, need no plugin, asset or path. `Sandbox.create` compiles it once per
+process (about 5 ms in node and Bun). In Cloudflare Workers, which cannot compile wasm from
+bytes, Wrangler picks the package's `workerd` condition, which imports `wasm/djs.wasm` as a
+module of the Worker instead.
 
-```js
-// vite.config.js
-export default { optimizeDeps: { exclude: ["@earendil-works/djs"] } };
-```
-
-In Deno, allow reading the package's directory (`--allow-read`). With a bundler that does
-not know the pattern, serve the `.wasm` file yourself and pass its URL:
-`Sandbox.create({ module: await loadModule("/assets/djs.wasm") })`.
+`loadModule(location)` loads a module from a path or URL of your choosing (the package
+ships `wasm/djs.wasm` too) and `new Sandbox({ module })` uses it:
+`Sandbox.create({ module: await loadModule("/assets/djs.wasm") })`. In node, Bun and Deno a
+path is read from disk (Deno needs `--allow-read`); elsewhere it is fetched. Loading the
+package's files in a browser without a bundler, through an import map, map `#module` to
+the package's `dist/module-embedded.js` as well.
 
 ## Documentation
 

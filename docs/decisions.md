@@ -15278,3 +15278,42 @@ compile error text keeps its `why at line:col` form; the Sandbox splits it in on
 (`syntaxError`), and the js tests pin both the fields and the message, so a change of the
 engine's format fails a test rather than a host. No compatibility: the old message form
 is gone (D3640).
+
+## D3930: The package's default module is embedded in its code; Wrangler gets the file
+date: 2026-11-30 · by: pbundle · issue: 0328 (supersedes D3106's and D3602's `new URL` default)
+The default `loadModule()` read `new URL("../wasm/djs.wasm", import.meta.url)`, which
+breaks once a host bundles its code: esbuild (node), Bun (`build` and `--compile`) and
+rolldown leave the URL pointing at a file that is not there; only Vite and webpack copy it.
+Now index.ts imports `compiledModule` from the package import `#module`:
+- `default`: dist/module-embedded.js, djs.wasm gzipped (-9) as base64 (653 KiB),
+  which scripts/npm-pack.sh writes into tsc's output in place of the source's empty
+  string. Decoded with `Uint8Array.fromBase64` or `atob`, inflated with node's zlib
+  (`process.getBuiltinModule`, so no bundler sees an import; 4 ms, where a fresh node
+  takes 15 ms through web streams) or else a `DecompressionStream` (Bun's is faster than
+  its zlib), then `WebAssembly.compile`. Every bundler carries it as plain code.
+- `workerd`: dist/module-workerd.js, `import module from "../wasm/djs.wasm"`: Workers
+  cannot compile from bytes, and Wrangler's CompiledWasm rule makes the import a compiled
+  module (the bundle has no base64). The base image, the Unicode table sections and the
+  elastic stack need only the compiled `WebAssembly.Module` (`customSections`), and
+  `new WebAssembly.Instance` works in workerd: the smoke test, snapshot included, passes
+  in `wrangler dev`.
+- No `node` condition: bundlers targeting node apply it too.
+The package's `loadModule()` and `Sandbox.create` compile it once per process;
+`loadModule(location)` stays for hosts that want a file or URL. `Sandbox.defaultModule()`
+now returns the promise of the module and `Sandbox.compiledDefaultModule()` the module once
+compiled (for the synchronous constructor), replacing the location hook. `$DJS_WASM` and
+`defaultWasmPath()` leave the package: an environment variable that swaps the engine under a
+bundled application is a surprise, and reading it needs the file system; hosts pass a
+location instead. They stay for the repository: `defaultWasmPath()` moved to js/src/env.ts
+(sandbox.ts's `loadModule()` default, the tests, benchmarks and size scripts), and in the
+repository js/package.json maps `#module` to the sources, where module-embedded.ts has no
+data and returns that `loadModule()` (the repository's build or `$DJS_WASM`), so index.ts
+runs from source too; npm-pack.sh rewrites the mapping to dist/. A browser loading the
+package unbundled through an import map must map `#module` as well.
+Cost: the tarball 569 → 1,065 KiB, unpacked 1,447 → 2,102 KiB (djs.wasm stays shipped for
+Wrangler and for hosts that place it); first use in a fresh process (import, compile, first
+run) node 26.7 → 30.0 ms, Bun 14.9 → 16.4 ms. Tests: scripts/npm-test.sh `esbuild` (node
+and browser bundles run by node from an empty directory; esbuild pinned in
+js/package-lock.json, so offline: the gate's npm leg runs it), `bundlers` (Bun, Bun
+--compile, rolldown, Vite SSR, Wrangler dry run plus the smoke test in `wrangler dev`;
+network, publish.yml), and `browser` gains an esbuild bundle in Chromium.

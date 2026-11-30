@@ -725,14 +725,18 @@ drivers") runs scripted three-way merges through the drivers in a throwaway repo
 `js/` is published as `@earendil-works/djs`. `scripts/npm-pack.sh` builds it (the one
 release module, with snapshots, D3600, tsc's JavaScript and declarations from js/src, with
 TypeScript pinned by js/package-lock.json) into target/npm/package and packs it;
-`scripts/npm-test.sh TARBALL node bun deno js-tests browser` installs the tarball in a clean
-directory and runs js/pkg-test/smoke.js (the package by its name: runs, a snapshot and a
-resume) in each runtime, js/test's
-tests and the sleep-snapshot example on the package, and smoke.js in headless Chromium as
-native modules and bundled by Vite and webpack. The gate's `npm package` leg packs with
-the gate's build of the module and runs the smoke test in node, so main stays publishable;
+`scripts/npm-test.sh TARBALL node bun deno js-tests esbuild bundlers browser` installs the
+tarball in a clean directory and runs js/pkg-test/smoke.js (the package by its name: runs,
+a snapshot and a resume) in each runtime, js/test's
+tests and the sleep-snapshot example on the package, smoke.js bundled (D3930: the package
+bundles with no host setup) by esbuild for node and browsers, by Bun (also
+`--compile`), rolldown and Vite (SSR), each bundle run from an empty directory, and by
+Wrangler for workerd, run in `wrangler dev`, and smoke.js in headless Chromium as native
+modules and bundled by esbuild, Vite and webpack. The gate's `npm package` leg packs with
+the gate's build of the module and runs the smoke test in node and the esbuild bundles
+(esbuild is pinned in js/package-lock.json: no network), so main stays publishable;
 .github/workflows/publish.yml runs everything on the release module (node 20, 22 and 24,
-Bun, Deno, Chromium) before it publishes.
+Bun with the other bundlers, Deno, Chromium) before it publishes.
 
 ### The engine comparison (D3110–D3114)
 
