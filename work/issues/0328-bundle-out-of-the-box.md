@@ -1,6 +1,6 @@
 # 0328: The default module bundles with no host setup (embedded, workerd)
 
-status: open
+status: in-progress
 agent: pbundle
 branch: issue/0328-bundle-out-of-the-box
 depends-on: -
