@@ -5,7 +5,8 @@
 // The capacity comes from djs_alloc_stats when the module has it (`--features
 // alloc-stats`): the largest Rust allocation of a fresh instance is the arena.
 import { readFileSync } from "node:fs";
-import { Sandbox, defaultWasmPath } from "../../js/src/sandbox.ts";
+import { Sandbox } from "../../js/src/sandbox.ts";
+import { defaultWasmPath } from "../../js/src/env.ts";
 import { djsExports } from "../../js/src/abi.ts";
 
 const path = process.argv[2] ?? defaultWasmPath();

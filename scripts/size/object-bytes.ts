@@ -4,7 +4,8 @@
 //   node scripts/size/object-bytes.ts [MODULE.wasm] [N]
 // Prints `name<TAB>bytes per object`; scripts/status.py heap records them.
 import { readFileSync } from "node:fs";
-import { Sandbox, defaultWasmPath } from "../../js/src/sandbox.ts";
+import { Sandbox } from "../../js/src/sandbox.ts";
+import { defaultWasmPath } from "../../js/src/env.ts";
 
 const path = process.argv[2] ?? defaultWasmPath();
 const n = Number(process.argv[3] ?? 100_000);

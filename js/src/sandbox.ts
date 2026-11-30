@@ -7,7 +7,7 @@ import { elasticStack, trapText } from "./trap.ts";
 import { djsExports, djsImports } from "./abi.ts";
 import { Opaque, readValue } from "./reader.ts";
 import { provideBase, rememberBase } from "./base.ts";
-import { envVar } from "./env.ts";
+import { defaultWasmPath } from "./env.ts";
 import { ImportSyntaxError, leadingImports, lineColumn } from "./imports.ts";
 
 /** A VM value with no host form (a function, a symbol, a WeakMap, ...), as values out carry it. */
@@ -596,21 +596,6 @@ const modules = new Map<string, Promise<WebAssembly.Module>>();
 const compiled = new Map<string, WebAssembly.Module>();
 
 /**
- * The default location of djs-wasm: `$DJS_WASM`, else, running from the repository's
- * sources (js/src/*.ts), the `wasm` profile build. The package's entry point has its own
- * default (`Sandbox.defaultModule`), the module shipped in the package (D3106, D3602).
- */
-export function defaultWasmPath(): string | URL {
-  const env = envVar("DJS_WASM");
-  if (env !== undefined) return env;
-  // Not `new URL("…", import.meta.url)` literally: bundlers take that for an asset of the
-  // package, and the built package has no repository around it.
-  const here = import.meta.url;
-  if (here.endsWith(".ts")) return new URL("../../target/wasm32-unknown-unknown/wasm/djs_wasm.wasm", here);
-  throw new SandboxError("misuse", "no default djs-wasm module: pass a location or set $DJS_WASM");
-}
-
-/**
  * Compiles djs-wasm once per location and caches the `WebAssembly.Module` (ARCH: the
  * module is compiled once; every sandbox gets its own instance). A `file:` URL, or a
  * string that is no URL in node, Bun or Deno, is read from the file system; anything else
@@ -889,17 +874,26 @@ export class Sandbox {
   };
 
   /**
-   * Where `create` and the constructor find the module when `opts.module` is not given:
-   * here `defaultWasmPath()`; the package's entry point overrides it with the package's
-   * module (D3106, D3602).
+   * The module `create` loads when `opts.module` is not given: here `loadModule()`'s, the
+   * repository's build; the package's entry point overrides it with the module embedded
+   * in the package (D3106, D3930).
    */
-  static defaultModule(): string | URL {
-    return defaultWasmPath();
+  static defaultModule(): Promise<WebAssembly.Module> {
+    return loadModule();
+  }
+
+  /** `defaultModule()`'s module once it is compiled, for the synchronous constructor. */
+  static compiledDefaultModule(): WebAssembly.Module | undefined {
+    try {
+      return compiled.get(String(defaultWasmPath()));
+    } catch {
+      return undefined; // no default location
+    }
   }
 
   /** A new sandbox; loads (and caches) the default module unless `opts.module` is given. */
   static async create(opts: SandboxOptions = {}): Promise<Sandbox> {
-    return new this({ ...opts, module: opts.module ?? (await loadModule(this.defaultModule())) });
+    return new this({ ...opts, module: opts.module ?? (await this.defaultModule()) });
   }
 
   /**
@@ -954,14 +948,7 @@ export class Sandbox {
    * defines comes from its options; its namespaces are frozen before any script runs.
    */
   constructor(opts: SandboxOptions = {}) {
-    let module = opts.module;
-    if (module === undefined) {
-      try {
-        module = compiled.get(String((new.target as typeof Sandbox).defaultModule()));
-      } catch {
-        // No default location: the error below.
-      }
-    }
+    const module = opts.module ?? (new.target as typeof Sandbox).compiledDefaultModule();
     if (module === undefined) {
       throw new SandboxError("misuse", "no compiled module: pass opts.module or await loadModule() first");
     }

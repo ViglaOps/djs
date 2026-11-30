@@ -5,7 +5,8 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Sandbox, defaultWasmPath, loadModule } from "../src/sandbox.ts";
+import { Sandbox, loadModule } from "../src/sandbox.ts";
+import { defaultWasmPath } from "../src/env.ts";
 import { provideBase, rememberBase } from "../src/base.ts";
 import { djsExports, djsImports } from "../src/abi.ts";
 

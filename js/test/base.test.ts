@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defaultWasmPath } from "../src/sandbox.ts";
+import { defaultWasmPath } from "../src/env.ts";
 import { provideCodedBase } from "../src/base.ts";
 import { djsExports } from "../src/abi.ts";
 

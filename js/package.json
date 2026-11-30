@@ -17,6 +17,9 @@
     "./wasm/*.wasm": "./wasm/*.wasm",
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#module": { "workerd": "./src/module-workerd.ts", "default": "./src/module-embedded.ts" }
+  },
   "files": ["dist", "wasm", "LICENSE-MIT", "LICENSE-APACHE"],
   "scripts": {
     "build": "../scripts/npm-pack.sh",

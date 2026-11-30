@@ -4,6 +4,7 @@
     "noEmit": false,
     "declaration": true,
     "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
     "outDir": "../target/npm/package/dist"
   },
   "include": ["src"]

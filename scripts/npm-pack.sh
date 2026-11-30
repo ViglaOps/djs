@@ -7,7 +7,8 @@
 # 2. the JavaScript and its declarations: tsc over js/src (js/tsconfig.build.json), with
 #    TypeScript from js/package-lock.json (npm ci, once);
 # 3. the package directory DIR/package (default target/npm/package): dist/, wasm/, js/README.md,
-#    the license files and js/package.json without its scripts and devDependencies;
+#    the license files and js/package.json without its scripts and devDependencies, its
+#    `imports` naming dist/; dist/module-embedded.js gets the module, gzipped (D3930);
 # 4. `npm pack` into DIR. The last line of the output is the tarball's path.
 # The package is tested by scripts/npm-test.sh; .github/workflows/publish.yml publishes it.
 set -euo pipefail
@@ -52,12 +53,27 @@ node -e '
   }
 ' "$pkg/dist"
 cp "$module" "$pkg/wasm/djs.wasm"
+# The module embedded in dist/module-embedded.js (`#module`'s default, D3930): gzipped, as
+# base64, in place of the source's empty string.
+node -e '
+  const fs = require("fs"), zlib = require("zlib");
+  const [file, wasm] = process.argv.slice(1);
+  const empty = "const GZIP_BASE64 = \"\";";
+  const code = fs.readFileSync(file, "utf8");
+  if (code.split(empty).length !== 2) { console.error(`npm-pack: ${file} has no single ${empty}`); process.exit(1); }
+  const data = zlib.gzipSync(fs.readFileSync(wasm), { level: 9 }).toString("base64");
+  fs.writeFileSync(file, code.replace(empty, () => `const GZIP_BASE64 = "${data}";`));
+' "$pkg/dist/module-embedded.js" "$pkg/wasm/djs.wasm"
 cp js/README.md LICENSE-MIT LICENSE-APACHE "$pkg/"
+# js/package.json without what only the repository needs; `imports` name the built files
+# (the repository's name the sources).
 node -e '
   const fs = require("fs");
   const p = JSON.parse(fs.readFileSync("js/package.json", "utf8"));
   delete p.scripts;
   delete p.devDependencies;
+  const built = (t) => typeof t === "string" ? t.replace(/^\.\/src\/(.*)\.ts$/, "./dist/$1.js") : Object.fromEntries(Object.entries(t).map(([k, v]) => [k, built(v)]));
+  p.imports = built(p.imports);
   fs.writeFileSync(process.argv[1], JSON.stringify(p, null, 2) + "\n");
 ' "$pkg/package.json"
 
@@ -74,6 +90,11 @@ node -e '
       const spec = m[1] ?? m[2];
       if (!fs.existsSync(path.join(dir, spec))) missing.push(`${f}: ${spec}`);
     }
+  }
+  // And every target of the package.json `imports`.
+  const targets = (t) => typeof t === "string" ? [t] : Object.values(t).flatMap(targets);
+  for (const t of targets(JSON.parse(fs.readFileSync(path.join(dir, "../package.json"), "utf8")).imports ?? {})) {
+    if (!fs.existsSync(path.join(dir, "..", t))) missing.push(`package.json imports: ${t}`);
   }
   if (missing.length) { console.error("npm-pack: relative specifiers that name no file:\n  " + missing.join("\n  ")); process.exit(1); }
 ' "$pkg/dist"

@@ -1,17 +1,10 @@
 // Sandbox tests against a djs-wasm build: $DJS_WASM, or the `wasm` profile build
-// (scripts/gate.sh builds a debug one and sets DJS_WASM).
+// (scripts/gate.sh builds a debug one and sets DJS_WASM; without one, loadModule() fails
+// with the path it read). scripts/npm-test.sh runs them on the package's module.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { Sandbox, SandboxError, defaultWasmPath, loadModule, type JournalEntry } from "../src/sandbox.ts";
-
-const path = defaultWasmPath();
-assert.ok(
-  existsSync(typeof path === "string" ? path : fileURLToPath(path)),
-  `djs-wasm not built at ${path}: run scripts/build-wasm.sh or set DJS_WASM`,
-);
+import { Sandbox, SandboxError, loadModule, type JournalEntry } from "../src/sandbox.ts";
 
 function collect() {
   const lines: string[] = [];

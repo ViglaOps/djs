@@ -17,7 +17,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode } from "../src/wire.ts";
 import { readValue } from "../src/reader.ts";
-import { Sandbox, defaultWasmPath } from "../src/sandbox.ts";
+import { Sandbox } from "../src/sandbox.ts";
+import { defaultWasmPath } from "../src/env.ts";
 import { provideBase, rememberBase } from "../src/base.ts";
 import { djsExports, djsImports } from "../src/abi.ts";
 
