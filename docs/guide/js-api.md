@@ -50,8 +50,8 @@ fetch the `.wasm` file still has to bundle that code, as the entry point imports
 
 `loadModule(location)` loads another module, or the package's `wasm/djs.wasm` from a place
 the host chooses, and caches it by location. A location is a path or a URL. node, Bun
-and Deno read a path or a `file:` URL from disk (Deno needs `--allow-read`); anything else
-is fetched. Pass the module on: `Sandbox.create({ module: await loadModule(url) })`.
+and Deno read a path or a `file:` URL from disk (Deno needs `--allow-read` for it);
+anything else is fetched. The package's own module needs no permission. Pass the module on: `Sandbox.create({ module: await loadModule(url) })`.
 
 The entry point finds its module through the package's import `#module`. Bundlers and
 node resolve it from the package manifest; a browser that loads the package's files

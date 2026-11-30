@@ -62,9 +62,8 @@ for what in "$@"; do
   case "$what" in
     node) node main.js ;;
     bun) bun main.js ;;
-    # Deno reads the package's files (its modules) and nothing else; no env access, so
-    # `$DJS_WASM` stays unread without a prompt.
-    deno) deno run --allow-read=. main.js ;;
+    # No permissions: the package's module is in its code (D3930).
+    deno) deno run --no-prompt main.js ;;
     js-tests)
       rm -rf js examples tests && mkdir -p js/test examples tests/corpus
       cp -R "$repo/examples/sleep-snapshot" examples/
