@@ -58,6 +58,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0327 | SandboxError kind `stalled`; syntax errors carry `line`/`column` (pi; D3920) | 62aa2a41 (coordinator) |
 | 0326 | Global regexp ops: replace linear under slicing (16.3 s -> 178 ms, 0.19x qjs), `%RegExpMatchesRaw` for match/replace(fn) (0.79x / 1.17x qjs); sort_by via try_sort_indexes -880 B; 500,868 B gz (D3910) | b6d502ed (pbuild) |
 | 0325 | 0322's size won back: 502,170 -> 501,066 B gz (-1,104; arena builder `heap::build`, normalize streaming, snapshot strings from the heap; join 15-58% faster) (D3900) | 188db41a (pbuild) |
 | 0322 | No builtin traps on a huge output (`buf::Grow` bounded by the heap's room; probe test; snapshot refuses cleanly) (D3890, owner D3891 +1,346 B) | 81901388 (ptrap) |
