@@ -446,12 +446,6 @@ impl Exec<'_> {
     /// handlers that apply are those of `pc`, as for a direct throw.
     pub(super) fn throw_fault(&mut self, f: Fault, pc: u32) -> Option<Status> {
         let exc = self.fault_value(f, Some(pc));
-        self.throw_finishing_stack(exc, pc)
-    }
-
-    /// Throws `exc` at `pc` of the current frame, through `%ThrowWithStack` if its stack is
-    /// pending ([`Exec::throw_fault`]).
-    pub(super) fn throw_finishing_stack(&mut self, exc: Value, pc: u32) -> Option<Status> {
         if is_pending_stack(self.heap, realm::error_stack_raw(self.heap, exc)) {
             let id = const { crate::bytecode::intrinsics::const_id("ThrowWithStack") };
             let throw = realm::installed_intrinsic(self.heap, id);

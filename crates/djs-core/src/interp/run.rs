@@ -1318,7 +1318,7 @@ impl<'h> Exec<'h> {
             {
                 let _ = self.set_stack(exc, key);
             }
-            if let Some(st) = self.throw_finishing_stack(exc, key) {
+            if let Some(st) = self.throw_fault(Fault::throw(exc), key) {
                 return st;
             }
         }

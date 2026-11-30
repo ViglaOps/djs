@@ -47,11 +47,12 @@
 # D3900: strings built at the arena's top, normalize streaming, snapshot strings from the heap,
 # 502,170 -> 501,066 B, the ceiling 501,100 (a few bytes for the build hash's noise); lowered by
 # 0326, D3910: one sort for every element type (the matches leaf and replace's pieces paid from
-# it), 501,066 -> 500,868 B, the ceiling 500,900.
+# it), 501,066 -> 500,868 B, the ceiling 500,900; raised by 0331, D3960: a sync host call's
+# error gets the call site's stack, 500,868 -> 500,904 B, the ceiling 500,940.
 # quickjs_wasi_gzip: quickjs-wasi 3.6.2 quickjs.wasm (pi's engine), gzip -9.
 # budget_allowance_gzip: added to 1.5x by the owner (D3510, 2026-11-21) to land the speedups
 # parked for size, raised by 1,024 for the fuel fix (D3591, 2026-11-22); the ceiling below
 # still rises only by recorded batches.
 quickjs_wasi_gzip	286655
 budget_allowance_gzip	5954
-ceiling_gzip	500900
+ceiling_gzip	500940

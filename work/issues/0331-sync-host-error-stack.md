@@ -36,6 +36,9 @@ QuickJS their errors pointed at the script line (`at f (codemode.js:2:3)`).
   a thrown string), djs-embed calls::host_errors_are_thrown_at_the_call (caught and
   `Exception.stack`), js/test/run.test.ts (run, runAsync, begin/advance, caught and uncaught,
   D3592 properties, prepareStackTrace, async rejection without a stack).
+- Gate: size budget failed, 500,923 > 500,900 (main 500,868). Tried a `throw_fault` split
+  (worse), a reordered condition, `set_stack_at` directly: 500,901-500,905, i.e. +33..37 B
+  either way. Raised the ceiling to 500,940 with D3960.
 - Guide: js-api.md (Errors with data), host.md (sync host function ABI), rust-api.md
   (`HostCall`). D3960.
 

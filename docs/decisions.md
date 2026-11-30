@@ -15347,9 +15347,12 @@ Sandbox's `functions`, djs-embed's `HostCall` replies, `vm_resolve_host_call` wi
 and that exception is an Error whose stack slot is empty (one `Vm::new_error` made), the run
 loop records the stack there with `Exec::set_stack` at the call's handler key, as the Error
 constructor would at that call; a pending stack (`Error.prepareStackTrace`, D2050) is finished
-by `%ThrowWithStack` as for a VM fault (`throw_finishing_stack`, split out of `throw_fault`).
+by `%ThrowWithStack`, as for a VM fault (the throw goes through `throw_fault`).
 So the script's `e.stack` and the uncaught run's error name the failing line, as they did when
 pi's checks ran in JS on QuickJS. An Error that already has a stack keeps it; other values are
 thrown as they are; the kind and the own properties the Sandbox defines (D3592) are untouched.
 Async calls' rejections are applied later from the inbox, when the frames that made the call
-may be gone, and stay without a stack (pi: fine). Cost: only on that throw path.
+may be gone, and stay without a stack (pi: fine). Cost: nothing unless a sync call throws;
+the shipped module 500,868 -> 500,904 B gzip (+36 B), so the size ceiling goes 500,900 ->
+500,940 (tests/scores/size.tsv). Outlining the check or splitting `throw_fault` did not
+make it smaller.
