@@ -59,6 +59,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0330 | A sync host function's rejected promise throws at the call (pi; D3950) | 6220e455 (coordinator) |
 | 0329 | `@earendil-works/djs/core`: the API without the embedded module (pi; D3940) | 74564bd5 (coordinator) |
 | 0328 | The default module bundles with no host setup: `#module` (embedded gz+base64; workerd CompiledWasm); bundler legs (esbuild in the gate; bun/rolldown/vite/wrangler in publish.yml) (D3930) | 3d054e7e (pbundle) |
 | 0327 | SandboxError kind `stalled`; syntax errors carry `line`/`column` (pi; D3920) | 62aa2a41 (coordinator) |
