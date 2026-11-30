@@ -59,6 +59,7 @@ Owned by the coordinator. Status of all issues; details are in `issues/`.
 
 | issue | title | merged |
 | --- | --- | --- |
+| 0329 | `@earendil-works/djs/core`: the API without the embedded module (pi; D3940) | 74564bd5 (coordinator) |
 | 0328 | The default module bundles with no host setup: `#module` (embedded gz+base64; workerd CompiledWasm); bundler legs (esbuild in the gate; bun/rolldown/vite/wrangler in publish.yml) (D3930) | 3d054e7e (pbundle) |
 | 0327 | SandboxError kind `stalled`; syntax errors carry `line`/`column` (pi; D3920) | 62aa2a41 (coordinator) |
 | 0326 | Global regexp ops: replace linear under slicing (16.3 s -> 178 ms, 0.19x qjs), `%RegExpMatchesRaw` for match/replace(fn) (0.79x / 1.17x qjs); sort_by via try_sort_indexes -880 B; 500,868 B gz (D3910) | b6d502ed (pbuild) |
