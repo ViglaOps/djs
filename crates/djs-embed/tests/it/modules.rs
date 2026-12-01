@@ -478,3 +478,169 @@ fn top_level_await() {
         .unwrap();
     assert!(matches!(e, Error::NeverSettles), "{e}");
 }
+
+/// A synthetic module the host limits to its own shim: the shim imports it, the code the
+/// shim serves cannot, by `import` or by `import()`, before or after the shim did.
+#[test]
+fn a_synthetic_module_can_be_private_to_its_importers() {
+    let build = |entry: &str, user: &str| {
+        Image::builder()
+            .module(sdk().importable_from(["@sdk/shim"]))
+            .loader(
+                ModuleMap::new()
+                    .module(
+                        "@sdk/shim",
+                        "import { allowHosts } from '@sdk/net';\n\
+                         export const allow = (h) => allowHosts(h);",
+                    )
+                    .module("user.js", user),
+            )
+            .source(Source::module("entry.js", entry))
+            .build()
+    };
+
+    // Through the shim: fine. `import()` in a call is refused.
+    let mut vm = build(
+        "import { allow } from '@sdk/shim';\n\
+         export const check = (h) => allow(h);\n\
+         export const reach = () => import('@sdk/net').then(() => 'in', () => 'out');",
+        "",
+    )
+    .unwrap()
+    .instantiate(Limits::default())
+    .unwrap();
+    let out = vm
+        .call_export("entry.js", "check", &[Value::Str("example.com")], host)
+        .unwrap();
+    assert_eq!(out, Data::Bool(true));
+    let out = vm.call_export("entry.js", "reach", &[], host).unwrap();
+    assert_eq!(out, Data::from("out"));
+
+    // Directly: the module does not exist for the entry, nor for a module the entry
+    // imports after the shim has loaded it.
+    for (entry, user) in [
+        ("import { allowHosts } from '@sdk/net';", ""),
+        (
+            "import '@sdk/shim';\nimport './user.js';",
+            "import { allowHosts } from '@sdk/net';",
+        ),
+    ] {
+        let e = build(entry, user).unwrap_err();
+        assert!(e.to_string().contains("@sdk/net"), "{e}");
+    }
+}
+
+#[test]
+fn private_modules_check_importers_after_alias_resolution() {
+    struct Aliases;
+    impl Loader for Aliases {
+        fn resolve(&self, specifier: &str, referrer: Option<&str>) -> Result<String, String> {
+            match specifier {
+                "alias" => Ok("private".into()),
+                "private" => Ok("other-target".into()),
+                _ => Err(self.not_found(specifier, referrer)),
+            }
+        }
+
+        fn not_found(&self, specifier: &str, referrer: Option<&str>) -> String {
+            format!("unknown {specifier} in {}", referrer.unwrap_or("setup"))
+        }
+
+        fn load(&self, key: &str) -> Result<ModuleSource, String> {
+            panic!("unexpected source load for {key}");
+        }
+    }
+
+    let builder = Image::builder().loader(Aliases).module(
+        SyntheticModule::new("private")
+            .importable_from(["shim"])
+            .data("value", 17.into()),
+    );
+    let source = "import { value } from 'alias';
+                  export const read = async () => [value, (await import('alias')).value];";
+    let mut allowed = builder
+        .clone()
+        .source(Source::module("shim", source))
+        .build()
+        .unwrap()
+        .instantiate(Limits::default())
+        .unwrap();
+    assert_eq!(
+        allowed.call_export("shim", "read", &[], host).unwrap(),
+        Data::Array(vec![17.into(), 17.into()])
+    );
+
+    // Denied by `import` and by `import()` with the loader's own missing-module words.
+    let mut denied = builder
+        .clone()
+        .source(Source::module(
+            "other",
+            "export const check = name => import(name).then(() => 'loaded', e => e.message);",
+        ))
+        .build()
+        .unwrap()
+        .instantiate(Limits::default())
+        .unwrap();
+    for name in ["private", "alias", "absent"] {
+        let message = Aliases.not_found(name, Some("other"));
+        let error = builder
+            .clone()
+            .source(Source::module("other", format!("import '{name}';")))
+            .build()
+            .unwrap_err();
+        assert_eq!(
+            error,
+            Error::Load {
+                module: "other".into(),
+                message: format!("Error: {message}"),
+            }
+        );
+        let out = denied
+            .call_export("other", "check", &[Value::Str(name)], host)
+            .unwrap();
+        assert_eq!(out, Data::from(message));
+    }
+}
+
+#[test]
+fn script_names_do_not_grant_module_access() {
+    let module = Source::module(
+        "<input>",
+        "export const trusted = async () => (await import('private')).value;",
+    );
+    let script = Source::script(
+        "<input>",
+        "function check() { return import('private').then(() => 'loaded', e => e.message); }
+         function evaluate() { return eval(\"import('private')\").then(() => 'loaded', e => e.message); }",
+    );
+    for with_loader in [false, true] {
+        let mut builder = Image::builder();
+        if with_loader {
+            builder = builder.loader(ModuleMap::new());
+        }
+        let mut absent = builder
+            .clone()
+            .source(script.clone())
+            .build()
+            .unwrap()
+            .instantiate(Limits::default())
+            .unwrap();
+        let missing = super::call(&mut absent, "check").unwrap();
+        let mut vm = builder
+            .module(
+                SyntheticModule::new("private")
+                    .importable_from(["<input>"])
+                    .data("value", 17.into()),
+            )
+            .source(module.clone())
+            .source(script.clone())
+            .build()
+            .unwrap()
+            .instantiate(Limits::default())
+            .unwrap();
+        let out = vm.call_export("<input>", "trusted", &[], host).unwrap();
+        assert_eq!(out, 17.into());
+        assert_eq!(super::call(&mut vm, "check").unwrap(), missing);
+        assert_eq!(super::call(&mut vm, "evaluate").unwrap(), missing);
+    }
+}

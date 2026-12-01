@@ -15356,3 +15356,21 @@ may be gone, and stay without a stack (pi: fine). Cost: nothing unless a sync ca
 the shipped module 500,868 -> 500,904 B gzip (+36 B), so the size ceiling goes 500,900 ->
 500,940 (tests/scores/size.tsv). Outlining the check or splitting `throw_fault` did not
 make it smaller.
+
+## D3980: Private synthetic modules: the resolved key and a module importer
+date: 2026-12-01 · by: ViglaOps · issue: -
+`SyntheticModule::importable_from(keys)` limits who may import a synthetic module to the
+modules with those keys, so a host can keep the code it loads from reaching the host
+functions its own shim wraps. A synthetic module resolves before the host's `Loader` is
+asked, so the check has to live in djs-embed's resolver, and it has to hold on every path:
+djs-embed checks the key the import resolves to, not the specifier, so a `Loader` that
+maps another specifier to the private key is denied too; and only module code counts as
+an importer. The compiler passes `%ModuleOp` a fourth argument, whether the `import()` is
+in module code, and the VM gives loaders a `ModuleReferrer` (`Entry`, `Module(key)` or
+`Script(name)`) instead of `Option<&str>`, since a Script (or eval code) can have a name
+equal to a module key. `Vm::import_request` becomes crate-private (its `ImportRequest`
+keeps that origin for `Vm::answer_import`): djs-embed now tells an `import()` from its
+other host calls by `answer_import` returning `UnknownHostCall`, so no host reads a
+pending import. A denied import gets the missing-module error the loader would give
+(`Loader::not_found`, which custom loaders can override), so a script cannot tell a
+private module from a missing one.

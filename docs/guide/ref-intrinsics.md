@@ -418,7 +418,7 @@ result completes it) and JS builtins tagged `@intrinsic`. The id is the immediat
 | 405 | `AddEntriesFromIterable` | builtin (JS) | 3 |  |
 | 406 | `MapPrototypeSet` | builtin (JS) | 2 |  |
 | 407 | `MapIteratorPrototypeNext` | builtin (JS) | 0 |  |
-| 408 | `ModuleOp` | builtin (JS) | 3 |  |
+| 408 | `ModuleOp` | builtin (JS) | 4 |  |
 | 409 | `ResolvePromise` | builtin (JS) | 2 |  |
 | 410 | `PromiseResolveFunction` | builtin (JS) | 1 |  |
 | 411 | `PromiseRejectFunction` | builtin (JS) | 1 |  |

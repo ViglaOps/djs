@@ -36,7 +36,7 @@ use crate::interp::{Continuation, state};
 pub use crate::interp::{ErrorKind, ExecOptions, RunState, Status};
 use crate::value::{Obj, Str, Value};
 pub use call_site::CallSite;
-pub use module::{IMPORT_FN_ID, ModuleKind, ModuleLoader, ModuleSource};
+pub use module::{IMPORT_FN_ID, ModuleKind, ModuleLoader, ModuleReferrer, ModuleSource};
 
 /// `HostCall::FLAGS`: returned by `Vm::new_host_calls` already.
 const HOST_CALL_REPORTED: u32 = 1;

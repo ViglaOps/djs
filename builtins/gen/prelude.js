@@ -6015,7 +6015,7 @@ function ModuleClosure(op, operand, length) {
 }
 
 // builtins/module.ts:190
-function ImportCall(specifier, options, referrer) {
+function ImportCall(specifier, options, referrer, fromModule) {
   const load = %NsOp(4, undefined, undefined, undefined);
   if (load === undefined) {
     return DynamicImport(specifier, options);
@@ -6054,7 +6054,7 @@ function ImportCall(specifier, options, referrer) {
         }
       }
     }
-    const loaded = %Call(load, undefined, name, referrer, type);
+    const loaded = %Call(load, undefined, name, referrer, type, fromModule);
     %PerformPromiseThen(%AsObj(loaded), ModuleClosure(13, promise, 1), ModuleClosure(14, promise, 1), undefined);
   } catch (e) {
     %RejectPromise(promise, e);
@@ -6255,10 +6255,10 @@ function AsyncModuleExecutionRejected(m, error) {
   }
 }
 
-// builtins/module.ts:469 %ModuleOp
-function ModuleOp(target, key, a) {
+// builtins/module.ts:470 %ModuleOp
+function ModuleOp(target, key, a, fromModule) {
   if (this === undefined) {
-    return ImportCall(target, key, a);
+    return ImportCall(target, key, a, fromModule);
   }
   if (%IsObject(this)) {
     const r = %AsObj(this);

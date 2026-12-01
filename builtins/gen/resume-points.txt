@@ -2195,11 +2195,11 @@ AsyncModuleExecutionRejected: reentrant
   builtins/module.ts:445:7  AsyncModuleExecutionRejected (builtin)
 
 ModuleOp: reentrant (%ModuleOp)
-  builtins/module.ts:471:12  ImportCall (builtin)
-  builtins/module.ts:479:7  AsyncModuleExecutionFulfilled (builtin)
-  builtins/module.ts:481:7  AsyncModuleExecutionRejected (builtin)
-  builtins/module.ts:485:7  FinishImport (builtin)
-  builtins/module.ts:493:12  ModuleEvaluate (builtin)
+  builtins/module.ts:472:12  ImportCall (builtin)
+  builtins/module.ts:480:7  AsyncModuleExecutionFulfilled (builtin)
+  builtins/module.ts:482:7  AsyncModuleExecutionRejected (builtin)
+  builtins/module.ts:486:7  FinishImport (builtin)
+  builtins/module.ts:494:12  ModuleEvaluate (builtin)
 
 NumberConstructor: reentrant (constructor Number)
   builtins/number.ts:11:7  LengthOfArrayLike (builtin)

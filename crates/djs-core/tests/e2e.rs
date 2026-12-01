@@ -239,7 +239,7 @@ impl djs_core::vm::ModuleLoader for CaseModules {
     fn resolve(
         &mut self,
         specifier: &str,
-        _: Option<&str>,
+        _: djs_core::vm::ModuleReferrer<'_>,
         _attributes: &[(&str, &str)],
     ) -> Result<String, String> {
         Ok(specifier

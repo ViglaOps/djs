@@ -462,10 +462,10 @@ impl ModuleLoader for Fixtures<'_> {
     fn resolve(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: djs_core::vm::ModuleReferrer<'_>,
         _attributes: &[(&str, &str)],
     ) -> Result<String, String> {
-        let Some(referrer) = referrer else {
+        let Some(referrer) = referrer.name() else {
             return Ok(specifier.into());
         };
         let mut parts: Vec<&str> = referrer.split('/').collect();

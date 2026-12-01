@@ -24,7 +24,7 @@ use crate::interp::{ErrorKind, realm};
 use crate::value::{Obj, Value};
 
 /// The fn id of the async host call an `import()` makes in a VM with
-/// [`Vm::set_dynamic_import`] on: arguments the specifier and the referrer (strings).
+/// [`Vm::set_dynamic_import`] on. Its arguments identify the request and its origin.
 /// Hosts answer it with [`Vm::answer_import`]; their own host functions must not use it.
 pub const IMPORT_FN_ID: u32 = u32::MAX;
 
@@ -46,19 +46,54 @@ pub struct ModuleSource {
     pub kind: ModuleKind,
 }
 
+/// The origin of a module request. A script name is used for relative resolution.
+/// Only a module has a key in the VM's module registry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModuleReferrer<'a> {
+    Entry,
+    Module(&'a str),
+    Script(&'a str),
+}
+
+impl<'a> ModuleReferrer<'a> {
+    pub fn name(self) -> Option<&'a str> {
+        match self {
+            Self::Entry => None,
+            Self::Module(key) | Self::Script(key) => Some(key),
+        }
+    }
+}
+
+/// A pending dynamic import, including its origin as recorded by the compiler.
+pub(crate) struct ImportRequest {
+    pub specifier: String,
+    pub module_type: Option<String>,
+    name: String,
+    from_module: bool,
+}
+
+impl ImportRequest {
+    pub fn referrer(&self) -> ModuleReferrer<'_> {
+        if self.from_module {
+            ModuleReferrer::Module(&self.name)
+        } else {
+            ModuleReferrer::Script(&self.name)
+        }
+    }
+}
+
 /// The host side of module loading. Specifiers and keys are opaque strings: the engine
 /// gives them no URL or path meaning. A key names one module: the VM loads each key once
 /// and keeps its record.
 pub trait ModuleLoader {
-    /// The key of the module that `specifier` names when module `referrer` (its key)
-    /// imports it; `None` for the graph's entry point. `attributes` are the import's
-    /// attributes as `(key, value)`: djs supports `type` alone (an import with any other
+    /// The key of the module that `specifier` names for this `referrer`. The import's
+    /// `attributes` are `(key, value)` pairs: djs supports `type` alone (an import with any other
     /// key fails before this is asked), so they are empty or `[("type", value)]`. An
     /// error becomes an `Error` with the message.
     fn resolve(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: ModuleReferrer<'_>,
         attributes: &[(&str, &str)],
     ) -> Result<String, String>;
     /// The source of module `key`. An error becomes an `Error` with the message.
@@ -77,7 +112,7 @@ impl Vm {
         specifier: &str,
         loader: &mut dyn ModuleLoader,
     ) -> Result<String, Value> {
-        self.load_module_from(specifier, None, loader)
+        self.load_module_from(specifier, ModuleReferrer::Entry, loader)
     }
 
     /// [`Vm::load_module`] of `specifier` as module (or script) `referrer` imports it: the
@@ -85,7 +120,7 @@ impl Vm {
     pub fn load_module_from(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: ModuleReferrer<'_>,
         loader: &mut dyn ModuleLoader,
     ) -> Result<String, Value> {
         self.load_request(specifier, referrer, None, loader)
@@ -96,7 +131,7 @@ impl Vm {
     fn load_request(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: ModuleReferrer<'_>,
         ty: Option<&str>,
         loader: &mut dyn ModuleLoader,
     ) -> Result<String, Value> {
@@ -122,7 +157,7 @@ impl Vm {
     fn load_graph(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: ModuleReferrer<'_>,
         ty: Option<&str>,
         loader: &mut dyn ModuleLoader,
         created: &mut Vec<String>,
@@ -159,7 +194,7 @@ impl Vm {
                 };
                 let s = self.heap.atom_name(req.specifier);
                 let k = loader
-                    .resolve(&s, Some(&referrer), attrs)
+                    .resolve(&s, ModuleReferrer::Module(&referrer), attrs)
                     .map_err(host_error)?;
                 records.push(self.module_record(&k, json, loader, created, &mut queue)?);
             }
@@ -303,9 +338,9 @@ impl Vm {
 
     /// Lets `import()` load modules through the host (`on`), in modules and scripts alike:
     /// a call becomes an async host call with fn id [`IMPORT_FN_ID`] and the arguments
-    /// specifier, referrer (the importing module's key or script's name) and the `type`
-    /// import attribute (a string, or undefined without one), which the host
-    /// answers with [`Vm::answer_import`]; the VM then evaluates the graph in a later run
+    /// specifier, referrer name, `type` import attribute (or undefined), and a boolean
+    /// indicating module code. The host answers with [`Vm::answer_import`]. The VM then
+    /// evaluates the graph in a later run
     /// and fulfills the promise with its namespace. Off (the default), `import()` rejects
     /// as in a build without modules. Kept in the heap: images carry it.
     pub fn set_dynamic_import(&mut self, on: bool) -> Result<(), VmError> {
@@ -321,40 +356,43 @@ impl Vm {
         Ok(())
     }
 
-    /// The specifier and referrer of pending host call `call_id` if it is an `import()`
+    /// The request of pending host call `call_id` if it is an `import()`
     /// ([`Vm::set_dynamic_import`]).
-    pub fn import_request(&self, call_id: u32) -> Option<(String, String)> {
+    pub(crate) fn import_request(&self, call_id: u32) -> Option<ImportRequest> {
         let c = self.host_call(call_id)?;
         if c.fn_id != IMPORT_FN_ID || !c.is_async {
             return None;
         }
-        let s = |v: Option<&Value>| {
-            v.and_then(|v| v.as_string())
-                .map(|s| self.heap.str_to_string(s))
-                .unwrap_or_default()
+        let [specifier, referrer, ty, from_module] = c.args.as_slice() else {
+            return None;
         };
-        Some((s(c.args.first()), s(c.args.get(1))))
+        Some(ImportRequest {
+            specifier: self.heap.str_to_string(specifier.as_string()?),
+            name: self.heap.str_to_string(referrer.as_string()?),
+            from_module: from_module.as_bool()?,
+            module_type: ty.as_string().map(|s| self.heap.str_to_string(s)),
+        })
     }
 
-    /// Answers `import()` call `call_id` (see [`Vm::import_request`]): loads and links the
-    /// graph of its specifier through `loader` ([`Vm::load_module_from`] with its referrer)
-    /// and resolves the call, so that the next run evaluates the graph and fulfills the
-    /// import's promise with the namespace; a load or link error rejects it. Runs no JS.
+    /// Answers `import()` call `call_id`: loads and links the graph of its specifier
+    /// through `loader` ([`Vm::load_module_from`] with its referrer) and resolves the call,
+    /// so that the next run evaluates the graph and fulfills the import's promise with the
+    /// namespace; a load or link error rejects it. Runs no JS. A call that is not a pending
+    /// `import()` is [`VmError::UnknownHostCall`].
     pub fn answer_import(
         &mut self,
         call_id: u32,
         loader: &mut dyn ModuleLoader,
     ) -> Result<(), VmError> {
-        let Some((specifier, referrer)) = self.import_request(call_id) else {
-            return Err(VmError::UnknownHostCall);
-        };
-        // The third argument: the `type` import attribute, if any.
-        let ty = self
-            .host_call(call_id)
-            .and_then(|c| c.args.get(2).copied())
-            .and_then(|v| v.as_string())
-            .map(|s| self.heap.str_to_string(s));
-        let result = match self.load_request(&specifier, Some(&referrer), ty.as_deref(), loader) {
+        let request = self
+            .import_request(call_id)
+            .ok_or(VmError::UnknownHostCall)?;
+        let result = match self.load_request(
+            &request.specifier,
+            request.referrer(),
+            request.module_type.as_deref(),
+            loader,
+        ) {
             Ok(key) => Ok(Value::string(self.heap.alloc_str(&key)?)),
             Err(e) => Err(e),
         };

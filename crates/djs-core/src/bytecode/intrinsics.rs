@@ -458,7 +458,7 @@ pub const INTRINSICS: &[IntrinsicInfo] = &[
     i("AddEntriesFromIterable", B, 3, false),
     i("MapPrototypeSet", B, 2, false),
     i("MapIteratorPrototypeNext", B, 0, false),
-    i("ModuleOp", B, 3, false),
+    i("ModuleOp", B, 4, false),
     i("ResolvePromise", B, 2, false),
     i("PromiseResolveFunction", B, 1, false),
     i("PromiseRejectFunction", B, 1, false),

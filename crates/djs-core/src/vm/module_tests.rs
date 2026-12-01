@@ -18,7 +18,7 @@ impl ModuleLoader for Map {
     fn resolve(
         &mut self,
         specifier: &str,
-        _referrer: Option<&str>,
+        _referrer: ModuleReferrer<'_>,
         _attributes: &[(&str, &str)],
     ) -> Result<String, String> {
         if specifier.starts_with("bad:") {
@@ -443,9 +443,10 @@ impl ModuleLoader for Rel {
     fn resolve(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: ModuleReferrer<'_>,
         _attributes: &[(&str, &str)],
     ) -> Result<String, String> {
+        let referrer = referrer.name();
         self.resolves
             .push(format!("{specifier}<{}", referrer.unwrap_or("-")));
         let key = match (specifier.strip_prefix("./"), referrer) {
@@ -649,10 +650,9 @@ fn dynamic_import_survives_images() {
     vm.call(f, this, &[]).unwrap();
     assert!(matches!(vm.run(1_000_000), Status::Idle));
     let calls = vm.new_host_calls();
-    assert_eq!(
-        vm.import_request(calls[0]),
-        Some(("./b.js".to_string(), "dir/script.js".to_string()))
-    );
+    let request = vm.import_request(calls[0]).unwrap();
+    assert_eq!(request.specifier, "./b.js");
+    assert_eq!(request.referrer(), ModuleReferrer::Script("dir/script.js"));
     // An image between the call and its answer.
     vm.collect().unwrap();
     let mut vm = Vm::from_bytes(vm.image().to_vec(), VmOptions::default()).unwrap();

@@ -1410,14 +1410,20 @@ impl Parser<'_, '_> {
         self.expect(TokenKind::RParen, ")")?;
         self.mark(pos);
         if crate::EMBED {
-            // `%ModuleOp(specifier, options, referrer)`: the import goes to the host's
-            // loader, which resolves the specifier against this unit's module key or
-            // script name (builtins/module.ts ImportCall).
+            // `%ModuleOp(specifier, options, referrer, fromModule)`: the import goes to
+            // the host's loader, which resolves the specifier against this unit's module
+            // key or script name (builtins/module.ts ImportCall). Only a module key
+            // identifies an importing module: a script can have the same name.
             let units: alloc::vec::Vec<u16> = self.opts.filename.encode_utf16().collect();
             let referrer = self.string_const(&units)?;
             self.code().push_const(referrer);
+            if self.module.is_some() {
+                self.code().push_true();
+            } else {
+                self.code().push_false();
+            }
             let id = crate::bytecode::intrinsics::intrinsic_id_of!("ModuleOp");
-            self.code().call_intrinsic(id, 3);
+            self.code().call_intrinsic(id, 4);
         } else {
             let id = crate::bytecode::intrinsics::intrinsic_id_of!("DynamicImport");
             self.code().call_intrinsic(id, 2);

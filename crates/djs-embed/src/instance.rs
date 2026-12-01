@@ -570,12 +570,11 @@ pub(crate) fn answer_imports(
 ) -> Result<Vec<u32>, Error> {
     let mut rest = Vec::new();
     for id in ids {
-        if vm.import_request(id).is_none() {
-            rest.push(id);
-            continue;
+        match vm.answer_import(id, loader) {
+            Ok(()) => {}
+            Err(VmError::UnknownHostCall) => rest.push(id),
+            Err(_) => return Err(Error::OutOfMemory),
         }
-        vm.answer_import(id, loader)
-            .map_err(|_| Error::OutOfMemory)?;
     }
     Ok(rest)
 }

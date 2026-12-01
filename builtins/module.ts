@@ -187,7 +187,7 @@ function ModuleClosure(op: i32, operand: Value, length: i32): Value {
  * (ContinueDynamicImport). A VM whose host does not answer imports rejects as without
  * modules.
  */
-function ImportCall(specifier: Value, options: Value, referrer: Value): Obj {
+function ImportCall(specifier: Value, options: Value, referrer: Value, fromModule: Value): Obj {
   const load: Value = NsOp(4, undefined, undefined, undefined);
   if (load === undefined) {
     return DynamicImport(specifier, options);
@@ -228,7 +228,7 @@ function ImportCall(specifier: Value, options: Value, referrer: Value): Obj {
         }
       }
     }
-    const loaded: Value = Call(load, undefined, name, referrer, type);
+    const loaded: Value = Call(load, undefined, name, referrer, type, fromModule);
     PerformPromiseThen(
       AsObj(loaded),
       ModuleClosure(ModuleReactions.importLoaded, promise, 1),
@@ -456,7 +456,8 @@ function AsyncModuleExecutionRejected(m: Obj, error: Value): void {
 
 /**
  * The module builtins' entry for Rust and the compiler (one intrinsic: each costs the
- * shipped module table space): `this` undefined is `import(target, key)` from referrer a
+ * shipped module table space): `this` undefined is `import(target, key)` from referrer a,
+ * with fromModule true for module code
  * ([`ImportCall`], the compiler's call); `this` 5 evaluates module record target
  * ([`ModuleEvaluate`]); a ModuleReaction is a reaction (ModuleClosure); otherwise it is a
  * namespace trap and
@@ -466,9 +467,9 @@ function AsyncModuleExecutionRejected(m: Obj, error: Value): void {
  * always false).
  * @intrinsic
  */
-function ModuleOp(this: Value, target: Value, key: Value, a: Value): Value {
+function ModuleOp(this: Value, target: Value, key: Value, a: Value, fromModule: Value): Value {
   if (this === undefined) {
-    return ImportCall(target, key, a);
+    return ImportCall(target, key, a, fromModule);
   }
   if (IsObject(this)) {
     // A ModuleReaction.

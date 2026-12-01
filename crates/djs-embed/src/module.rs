@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use djs_core::vm::{ModuleKind, ModuleLoader, ModuleSource as CoreSource};
+use djs_core::vm::{ModuleKind, ModuleLoader, ModuleReferrer, ModuleSource as CoreSource};
 
 use crate::{Data, HostFn};
 
@@ -64,6 +64,15 @@ pub trait Loader: Send + Sync {
     /// imports it; `None` for a setup [`crate::Source`]'s own name. An error becomes an
     /// `Error` with the message (a failed build, or a rejected `import()`).
     fn resolve(&self, specifier: &str, referrer: Option<&str>) -> Result<String, String>;
+    /// The error for a missing specifier. Resolvers with custom missing-module messages
+    /// use this method for ordinary misses too, so a hidden synthetic target reached
+    /// through an alias has the same diagnostic.
+    fn not_found(&self, specifier: &str, referrer: Option<&str>) -> String {
+        match referrer {
+            Some(r) => format!("cannot find module '{specifier}' imported by '{r}'"),
+            None => format!("cannot find module '{specifier}'"),
+        }
+    }
     /// The source of module `key`.
     fn load(&self, key: &str) -> Result<ModuleSource, String>;
 }
@@ -116,10 +125,7 @@ impl<K: Into<String>, S: Into<String>> FromIterator<(K, S)> for ModuleMap {
 
 impl Loader for ModuleMap {
     fn resolve(&self, specifier: &str, referrer: Option<&str>) -> Result<String, String> {
-        let missing = || match referrer {
-            Some(r) => format!("cannot find module '{specifier}' imported by '{r}'"),
-            None => format!("cannot find module '{specifier}'"),
-        };
+        let missing = || self.not_found(specifier, referrer);
         let key = if specifier.starts_with("./") || specifier.starts_with("../") {
             join(referrer.unwrap_or(""), specifier).ok_or_else(missing)?
         } else {
@@ -166,13 +172,15 @@ pub(crate) enum Export {
 
 /// A module the host defines without source (`@sdk/net`): its exports are host functions
 /// and plain data. Scripts and modules import it by its key, verbatim (`import { allowHosts }
-/// from "@sdk/net"`, `import("@sdk/net")`), without the [`Loader`]: its key wins over
-/// anything the loader would resolve the same specifier to. It has no code to run; its
+/// from "@sdk/net"`, `import("@sdk/net")`), without the [`Loader`]: a visible module's
+/// key wins over anything the loader would resolve the same specifier to. It has no code to run; its
 /// exports are set when the image is built.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SyntheticModule {
     pub(crate) key: String,
     pub(crate) exports: Vec<Export>,
+    /// The keys of the modules that may import it; `None`: any module or script
+    pub(crate) importers: Option<Vec<String>>,
 }
 
 impl SyntheticModule {
@@ -180,7 +188,22 @@ impl SyntheticModule {
         SyntheticModule {
             key: key.into(),
             exports: Vec::new(),
+            importers: None,
         }
+    }
+
+    /// Limits who may import the module to the modules with these keys: a host's own shim,
+    /// say, so that the code it loads reaches the host functions only through that shim.
+    /// For every other importer, by `import` or `import()`, the module does not exist,
+    /// including when the [`Loader`] resolves another specifier to its key. A script is
+    /// never an allowed importer, even one named like an allowed module. Without this, any
+    /// module or script may import it.
+    pub fn importable_from<K: Into<String>>(
+        mut self,
+        keys: impl IntoIterator<Item = K>,
+    ) -> SyntheticModule {
+        self.importers = Some(keys.into_iter().map(Into::into).collect());
+        self
     }
 
     /// Exports host function `f` under its name. It is not a global; the host answers its
@@ -199,6 +222,12 @@ impl SyntheticModule {
 
     pub fn key(&self) -> &str {
         &self.key
+    }
+
+    fn permits(&self, referrer: ModuleReferrer<'_>) -> bool {
+        self.importers.as_ref().is_none_or(
+            |keys| matches!(referrer, ModuleReferrer::Module(key) if keys.iter().any(|k| k == key)),
+        )
     }
 }
 
@@ -225,23 +254,33 @@ impl ModuleLoader for Adapter<'_> {
     fn resolve(
         &mut self,
         specifier: &str,
-        referrer: Option<&str>,
+        referrer: ModuleReferrer<'_>,
         // Only `type` reaches a loader; djs-core checks it against the source's kind.
         _attributes: &[(&str, &str)],
     ) -> Result<String, String> {
-        if self.synthetic.iter().any(|m| m.key == specifier)
-            || self
-                .entry
-                .is_some_and(|e| e.0 == specifier && referrer.is_none())
+        let name = referrer.name();
+        let missing = || match self.loader {
+            Some(loader) => loader.not_found(specifier, name),
+            None => format!("cannot find module '{specifier}' (the image has no module loader)"),
+        };
+        let key = if self.synthetic.iter().any(|m| m.key == specifier)
+            || (referrer == ModuleReferrer::Entry && self.entry.is_some_and(|e| e.0 == specifier))
         {
-            return Ok(specifier.to_owned());
+            specifier.to_owned()
+        } else {
+            self.loader.ok_or_else(missing)?.resolve(specifier, name)?
+        };
+        // Check the resolved key, so a loader alias cannot reach a private module. A denied
+        // import gets the same words as a missing one: who may import a private module is
+        // the host's business, not the script's.
+        if self
+            .synthetic
+            .iter()
+            .any(|m| m.key == key && !m.permits(referrer))
+        {
+            return Err(missing());
         }
-        match self.loader {
-            Some(l) => l.resolve(specifier, referrer),
-            None => Err(format!(
-                "cannot find module '{specifier}' (the image has no module loader)"
-            )),
-        }
+        Ok(key)
     }
 
     fn load(&mut self, key: &str) -> Result<CoreSource, String> {

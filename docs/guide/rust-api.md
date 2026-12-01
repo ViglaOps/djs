@@ -131,6 +131,14 @@ default export. The crate's `ModuleMap` is an in-memory loader whose keys are na
 as `lib/hosts.js`, with `./` and `../` taken relative to the importer's key. The engine
 itself reads no files. `Source::typescript_module` makes a setup module TypeScript.
 
+`SyntheticModule::importable_from(["shim.js"])` makes a synthetic module private to the
+modules with those keys: a host's own shim, say, so that the code it loads reaches the
+host functions only through that shim. Static imports and `import()` are both checked
+against the key the import resolves to, so a loader that maps another specifier to the
+private key does not get around it. Only module code can be an allowed importer: a
+Script named `shim.js` cannot import it. Every other importer gets the same error as for
+a module that does not exist.
+
 Setup loads the module and everything it imports, links the graph (a missing export
 fails the build) and evaluates it, so an instance starts with the evaluated graph.
 `start_export` and `call_export` call an exported function as `start` and `call` call a
