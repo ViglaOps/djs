@@ -139,7 +139,7 @@ that names the build.
 | Left out | Why |
 | --- | --- |
 | Sloppy mode, `with` | One set of semantics (above). `with` is a syntax error. |
-| Direct `eval` | It can see and change the caller's locals, so every function containing one would need its scopes kept by name. `eval(x)` is always an indirect eval: it compiles `x` as a strict global Script, so its `var`s stay its own. The `Function` constructors work. |
+| Direct `eval` | It can see and change the caller's locals, so every function containing one would need its scopes kept by name. `eval(x)` is always an indirect eval: it compiles `x` as a strict global Script, so its `var`s stay its own. The `Function` constructors work, unless a Rust host built the image with `dynamic_code(false)` ([Rust API](rust-api.md)). |
 | ES modules | Only for [Rust hosts](#modules). Hosts give scripts their functions as globals or [imports of host modules](#imports-in-a-body) ([host functions](js-api.md#host-functions)). |
 | `Intl` | Locale data is megabytes. `toLocaleString` and friends use a fixed, locale-independent form. |
 | `Temporal` | Not needed by the scripts djs runs; `Date` is there. |

@@ -858,6 +858,16 @@ impl Exec<'_> {
                     }
                 }
                 COMPILE_EVAL | COMPILE_FUNCTION => {
+                    // Every dynamic compile comes through here (builtins/eval.ts), so
+                    // this is the one place a host can turn it off.
+                    #[cfg(feature = "embed")]
+                    if !self.opts.dynamic_code {
+                        let err = self.new_error_here(
+                            ErrorKind::EvalError,
+                            "code generation from strings is disabled",
+                        )?;
+                        return Err(Fault::throw(err));
+                    }
                     let (src, kind, body) = if id == COMPILE_EVAL {
                         (a0, None, Value::UNDEFINED)
                     } else {

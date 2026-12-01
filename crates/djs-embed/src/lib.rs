@@ -67,7 +67,9 @@
 //! error (or a module's link error) is [`Error::Syntax`], a module the loader cannot
 //! supply [`Error::Load`], a top-level throw [`Error::Exception`]; setup code must not
 //! call host functions. The builtins are frozen by default ([`Builder::frozen_builtins`]),
-//! so a script cannot patch `Array.prototype` for the next call. The result is an image of
+//! so a script cannot patch `Array.prototype` for the next call. `eval` and the `Function`
+//! constructors work by default; [`Builder::dynamic_code`] turns them off, for a host that
+//! must know every line a script can run. The result is an image of
 //! the VM (a few hundred KB for a shim and a policy), immutable, cheap to clone and
 //! `Send + Sync`. Images exist only in memory: rebuilding from the sources is how a host
 //! gets one again.

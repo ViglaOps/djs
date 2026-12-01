@@ -123,7 +123,7 @@ pub(crate) fn exception(vm: &mut Vm, e: Raw) -> Error {
 
 impl Instance {
     pub(crate) fn new(image: Image, limits: Limits) -> Result<Instance, Error> {
-        let opts = vm_options(limits.memory, image.frozen_builtins());
+        let opts = vm_options(limits.memory, image.frozen_builtins(), image.dynamic_code());
         let bytes = image.buffer(limits.memory);
         let vm = guard_vm(|| Vm::from_bytes_trusted(bytes, opts))?.map_err(|e| match e {
             djs_core::heap::LoadError::TooLarge => Error::OutOfMemory,
@@ -152,7 +152,11 @@ impl Instance {
     /// from the next [`Instance::reset`].
     pub fn set_limits(&mut self, limits: Limits) {
         self.limits = limits;
-        let opts = vm_options(limits.memory, self.image.frozen_builtins());
+        let opts = vm_options(
+            limits.memory,
+            self.image.frozen_builtins(),
+            self.image.dynamic_code(),
+        );
         self.vm.set_options(opts);
         self.vm.set_interrupt(limits.interrupt);
     }

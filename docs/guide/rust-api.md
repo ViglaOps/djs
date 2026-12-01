@@ -32,7 +32,9 @@ A syntax error, a module that cannot be loaded or linked, or a top-level excepti
 the build, so a bad policy is rejected when it is loaded, not on its first request.
 Setup code must not call host functions. The builtins are frozen by default
 (`frozen_builtins(false)` turns that off), so a script cannot patch `Array.prototype` or
-`JSON` to influence the next call. Setup has its own heap cap and fuel budget
+`JSON` to influence the next call. `eval` and the `Function` constructors work by
+default; `dynamic_code(false)` makes them throw an `EvalError`, in setup and in every
+call, so the sources and what the loader supplies are all the code that can run. Setup has its own heap cap and fuel budget
 (`memory`, `fuel`; 64 MiB and 10⁹ by default).
 
 The image is the VM's heap at the end of setup ([images](images.md)): immutable, shared

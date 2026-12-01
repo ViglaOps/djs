@@ -151,3 +151,66 @@ fn reset_keeps_the_grown_heap_until_shrunk() {
     i.call("big", &[(1u32 << 20).into()], |_| Ok(())).unwrap();
     assert!(i.heap_size() > 4 << 20);
 }
+
+#[test]
+fn dynamic_code_can_be_turned_off() {
+    const SRC: &str = "function viaEval() { return eval('1 + 1'); }\n\
+        function viaFunction() { return new Function('return 2')(); }\n\
+        function viaPrototype() { return (function () {}).constructor('return 2')(); }\n\
+        function viaAsync() { return (async function () {}).constructor('return 2'); }\n\
+        function viaGenerator() { return (function* () {}).constructor('yield 2'); }\n\
+        function viaAsyncGenerator() { return (async function* () {}).constructor('yield 2'); }\n\
+        function notSource() { return eval(42); }\n\
+        function caught() { try { eval('1'); } catch (e) { return e.name; } }";
+    // On by default.
+    let mut on = instance(SRC);
+    assert_eq!(call(&mut on, "viaEval").unwrap(), 2.into());
+    assert_eq!(call(&mut on, "viaFunction").unwrap(), 2.into());
+    assert_eq!(call(&mut on, "viaPrototype").unwrap(), 2.into());
+
+    let off = Image::builder()
+        .dynamic_code(false)
+        .source(Source::script("t.js", SRC))
+        .build()
+        .unwrap();
+    let mut i = off.instantiate(Limits::default()).unwrap();
+    // Every way to the compiler: the global, the constructor, and the constructors that
+    // are reachable only through a function's prototype chain.
+    for f in [
+        "viaEval",
+        "viaFunction",
+        "viaPrototype",
+        "viaAsync",
+        "viaGenerator",
+        "viaAsyncGenerator",
+    ] {
+        match call(&mut i, f) {
+            Err(Error::Exception(e)) => {
+                assert!(e.message.starts_with("EvalError: "), "{f}: {}", e.message)
+            }
+            other => panic!("{f}: {other:?}"),
+        }
+    }
+    // `eval` of a non-string compiles nothing, and the error is an ordinary exception.
+    assert_eq!(call(&mut i, "notSource").unwrap(), 42.into());
+    assert_eq!(call(&mut i, "caught").unwrap(), "EvalError".into());
+    // The setting is the image's: a reset and new limits keep it.
+    i.reset().unwrap();
+    i.set_limits(Limits::default());
+    assert!(matches!(call(&mut i, "viaEval"), Err(Error::Exception(_))));
+    // Setup sources are covered too, scripts and modules.
+    for source in [
+        Source::script("t.js", "eval('1')"),
+        Source::module("m.js", "export const f = new Function('return 1');"),
+    ] {
+        let e = Image::builder()
+            .dynamic_code(false)
+            .source(source)
+            .build()
+            .unwrap_err();
+        match e {
+            Error::Exception(e) => assert!(e.message.starts_with("EvalError: "), "{}", e.message),
+            other => panic!("{other:?}"),
+        }
+    }
+}

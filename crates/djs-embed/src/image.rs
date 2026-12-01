@@ -131,6 +131,7 @@ pub struct Builder {
     loader: Option<SharedLoader>,
     sources: Vec<Source>,
     frozen_builtins: bool,
+    dynamic_code: bool,
     memory: usize,
     fuel: u64,
 }
@@ -144,6 +145,7 @@ impl Default for Builder {
             loader: None,
             sources: Vec::new(),
             frozen_builtins: true,
+            dynamic_code: true,
             memory: 64 << 20,
             fuel: 1_000_000_000,
         }
@@ -193,6 +195,15 @@ impl Builder {
         self
     }
 
+    /// Whether `eval` and the `Function` constructors (also those of generator and async
+    /// functions) may compile source text (default: on). Off, they throw an `EvalError`
+    /// in setup and in every call, so the image's sources and what its loader
+    /// supplies are all the code that can run.
+    pub fn dynamic_code(mut self, on: bool) -> Builder {
+        self.dynamic_code = on;
+        self
+    }
+
     /// The heap cap during setup in `bytes` (default 64 MiB).
     pub fn memory(mut self, bytes: usize) -> Builder {
         self.memory = bytes;
@@ -208,12 +219,13 @@ impl Builder {
     /// Runs the setup and takes the image. Setup sources must not call host functions:
     /// the image has no host to answer them ([`Error::Usage`]).
     pub fn build(self) -> Result<Image, Error> {
-        let opts = vm_options(self.memory, self.frozen_builtins);
+        let opts = vm_options(self.memory, self.frozen_builtins, self.dynamic_code);
         let mut vm = guard_vm(|| djs_prelude::new_vm(opts))?.map_err(|_| Error::OutOfMemory)?;
         let bytes = guard_vm(|| self.setup(&mut vm))??;
         Ok(Image(Arc::new(Inner {
             bytes,
             frozen_builtins: self.frozen_builtins,
+            dynamic_code: self.dynamic_code,
             host_fns: self.host_fns,
             modules: self.modules,
             loader: self.loader,
@@ -384,12 +396,13 @@ pub(crate) fn load_error(vm: &mut Vm, name: &str, e: Raw) -> Error {
 }
 
 /// The options of every VM of an image: reaching the heap cap is never catchable.
-pub(crate) fn vm_options(memory: usize, frozen_builtins: bool) -> VmOptions {
+pub(crate) fn vm_options(memory: usize, frozen_builtins: bool, dynamic_code: bool) -> VmOptions {
     VmOptions {
         memory_limit: memory,
         frozen_builtins,
         exec: ExecOptions {
             fatal_out_of_memory: true,
+            dynamic_code,
             ..ExecOptions::default()
         },
         ..VmOptions::default()
@@ -406,6 +419,7 @@ pub struct Image(Arc<Inner>);
 struct Inner {
     bytes: Vec<u8>,
     frozen_builtins: bool,
+    dynamic_code: bool,
     host_fns: Vec<HostFn>,
     modules: Vec<SyntheticModule>,
     loader: Option<SharedLoader>,
@@ -465,6 +479,10 @@ impl Image {
 
     pub(crate) fn frozen_builtins(&self) -> bool {
         self.0.frozen_builtins
+    }
+
+    pub(crate) fn dynamic_code(&self) -> bool {
+        self.0.dynamic_code
     }
 
     /// A buffer of the image with room for the heap to start growing in.

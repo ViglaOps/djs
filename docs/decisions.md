@@ -15356,3 +15356,21 @@ may be gone, and stay without a stack (pi: fine). Cost: nothing unless a sync ca
 the shipped module 500,868 -> 500,904 B gzip (+36 B), so the size ceiling goes 500,900 ->
 500,940 (tests/scores/size.tsv). Outlining the check or splitting `throw_fault` did not
 make it smaller.
+
+## D3970: djs-embed's `Builder::dynamic_code` turns off code generation from strings
+date: 2026-12-01 · by: ViglaOps · issue: -
+Amends D014 for embed builds. With `ExecOptions::dynamic_code` off (djs-embed:
+`Builder::dynamic_code(false)`, a property of the image that its instances keep), indirect
+`eval` and the four dynamic function constructors throw a catchable `EvalError` ("code
+generation from strings is disabled") before charging fuel or compiling, in setup and in
+calls. `eval` of a non-string still returns its argument. They all compile through the
+`CompileEval`/`CompileFunction` intrinsics, whose one arm in `Exec::call_intrinsic` is the
+only caller of the dynamic compiler, so one check there covers every route, including the
+constructors reachable only through a function's `.constructor`. Reason: hosts that run
+third-party scripts after reviewing them as written (a plugin system replacing Starlark,
+which has no eval) need the sources and what their loader supplies to be all the code that
+can run. Like CSP without `unsafe-eval` and Node's
+`--disallow-code-generation-from-strings`. It does not make review sufficient on its own:
+the host's capability checks remain the boundary. On by default; only with the `embed`
+feature, like `fatal_out_of_memory` (D3181), so the wasm modules and the Sandbox don't
+have it.

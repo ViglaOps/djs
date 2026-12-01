@@ -81,6 +81,15 @@ pub struct ExecOptions {
     /// with the `embed` feature: the wasm modules copy these options around a lot.
     #[cfg(feature = "embed")]
     pub fatal_out_of_memory: bool,
+    /// Indirect `eval` and the four dynamic function constructors compile source text
+    /// (the default). Off, they throw an `EvalError` before any source is compiled or
+    /// charged, so no code runs that is not in the sources the host loaded: for
+    /// embedders whose scripts are reviewed as written (djs-embed's
+    /// `Builder::dynamic_code`). `eval` of a non-string still returns its argument,
+    /// since it compiles nothing. Only in builds with the `embed` feature, like
+    /// `fatal_out_of_memory`.
+    #[cfg(feature = "embed")]
+    pub dynamic_code: bool,
 }
 
 impl Default for ExecOptions {
@@ -93,6 +102,8 @@ impl Default for ExecOptions {
             hot_fuel: hot::HOT_FUEL,
             #[cfg(feature = "embed")]
             fatal_out_of_memory: false,
+            #[cfg(feature = "embed")]
+            dynamic_code: true,
         }
     }
 }

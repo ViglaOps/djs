@@ -237,6 +237,7 @@ pub enum ErrorKind {
     SyntaxError,
     InternalError,
     UriError,
+    EvalError,
 }
 
 impl ErrorKind {
@@ -249,6 +250,7 @@ impl ErrorKind {
             ErrorKind::SyntaxError => "SyntaxError",
             ErrorKind::InternalError => "InternalError",
             ErrorKind::UriError => "URIError",
+            ErrorKind::EvalError => "EvalError",
         }
     }
 
@@ -261,6 +263,7 @@ impl ErrorKind {
             ErrorKind::SyntaxError => Intrinsic::SyntaxErrorProto,
             ErrorKind::InternalError => Intrinsic::InternalErrorProto,
             ErrorKind::UriError => Intrinsic::UriErrorProto,
+            ErrorKind::EvalError => Intrinsic::EvalErrorProto,
         }
     }
 }
